@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.ButtonDefaults
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
+import com.moneymanager.app.domain.model.AccountTypeFormSpec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
@@ -75,13 +78,21 @@ fun AccountEditScreen(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     onDeleted: () -> Unit = onBack,
+    onCreditCard: (Long) -> Unit = {},
     viewModel: AccountEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     LaunchedEffect(accountId) { viewModel.load(accountId); viewModel.checkDelete() }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
     LaunchedEffect(state.deleted) { if (state.deleted) onDeleted() }
+    LaunchedEffect(state.accountId, state.accountType) {
+        // Credit cards own billing/limit fields; the generic editor must never edit them.
+        if (state.accountId == accountId && state.accountType == AccountType.CREDIT_CARD) {
+            onCreditCard(accountId)
+        }
+    }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var bankMenuOpen by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerInset = with(LocalDensity.current) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
@@ -164,25 +175,121 @@ fun AccountEditScreen(
                 MmTextField(
                     value = state.institutionName,
                     onValueChange = viewModel::institutionName,
-                    label = "Bank / institution",
-                    placeholder = "e.g. HDFC Bank"
+                    label = AccountTypeFormSpec.institutionLabel(state.accountType),
+                    placeholder = "e.g. ${AccountTypeFormSpec.institutionLabel(state.accountType)}"
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 val sensitiveCardId = AccountTypeCatalog.info(state.accountType).isCard
+                // Source identity is fixed at creation. Import mapping/dedupe depends on it, so
+                // the editor shows it but never rewrites it.
                 MmTextField(
                     value = state.sourceAccountId,
                     onValueChange = viewModel::sourceAccountId,
                     label = if (sensitiveCardId) "Card number / reference" else "Account ID",
-                    supportingText = if (sensitiveCardId) "Hidden while editing; wallet surfaces show only the last four digits."
-                        else "Must stay unique across your accounts.",
+                    supportingText = "Fixed at creation to keep imported history mapped correctly.",
                     visualTransformation = if (sensitiveCardId) PasswordVisualTransformation()
-                        else androidx.compose.ui.text.input.VisualTransformation.None
+                        else androidx.compose.ui.text.input.VisualTransformation.None,
+                    enabled = false
                 )
+            }
+
+            if (state.archived) {
+                MmCard(backgroundColor = MmColors.surfaceContainer) {
+                    Text("Archived account", style = MmType.label, color = MmColors.accent)
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    Text(
+                        "This account is hidden from totals and pickers. Restore it explicitly before editing its status.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                    Spacer(Modifier.height(MmSpacing.md))
+                    MmPrimaryButton(
+                        text = "Restore archived account",
+                        onClick = viewModel::restore,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (state.accountType == AccountType.DEBIT_CARD) {
+                MmCard {
+                    Text("Bank link", style = MmType.label, color = MmColors.textSecondary)
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    Box {
+                        OutlinedButton(
+                            onClick = { bankMenuOpen = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(MmSpacing.radiusRow),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MmColors.textPrimary)
+                        ) {
+                            val selected = state.bankOptions.firstOrNull { it.id == state.parentBankId }
+                            Text(
+                                selected?.nickname ?: "Standalone debit card (no bank link)",
+                                style = MmType.body,
+                                maxLines = 1
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = bankMenuOpen,
+                            onDismissRequest = { bankMenuOpen = false }
+                        ) {
+                            DropdownMenuItem(onClick = {
+                                viewModel.parentBankId(null)
+                                bankMenuOpen = false
+                            }) {
+                                Text("Standalone debit card (no bank link)")
+                            }
+                            state.bankOptions.forEach { bank ->
+                                DropdownMenuItem(onClick = {
+                                    viewModel.parentBankId(bank.id)
+                                    bankMenuOpen = false
+                                }) {
+                                    Text(bank.nickname)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    Text(
+                        "A linked card spends from its bank's balance; the bank remains the owner of the money.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                }
+            }
+
+            val metadataFields = AccountTypeFormSpec.fields(state.accountType)
+            if (metadataFields.isNotEmpty()) {
+                MmCard {
+                    Text(
+                        "${AccountTypeCatalog.info(state.accountType).singularLabel} details",
+                        style = MmType.label,
+                        color = MmColors.textSecondary
+                    )
+                    Spacer(Modifier.height(MmSpacing.md))
+                    metadataFields.forEachIndexed { index, field ->
+                        MmTextField(
+                            value = when (field.key) {
+                                "cardLast4" -> state.metadata.cardLast4
+                                "expiry" -> state.metadata.expiry
+                                "holding" -> state.metadata.holding
+                                "loanReference" -> state.metadata.loanReference
+                                "interestRate" -> state.metadata.interestRate
+                                "dueDateLabel" -> state.metadata.dueDateLabel
+                                else -> ""
+                            },
+                            onValueChange = { raw -> viewModel.metadata(field.key, raw.take(field.maxLength)) },
+                            label = field.label,
+                            placeholder = field.placeholder
+                        )
+                        if (index < metadataFields.lastIndex) Spacer(Modifier.height(MmSpacing.md))
+                    }
+                }
             }
 
             if (supportsManualBalance) {
                 MmCard {
-                    Text("Balance", style = MmType.label, color = MmColors.textSecondary)
+                    Text(AccountTypeFormSpec.balanceLabel(state.accountType), style = MmType.label, color = MmColors.textSecondary)
                     MmSwitchRow(
                         title = "Use a manual balance",
                         subtitle = "Set the balance you see right now, without touching imported history",
@@ -238,26 +345,15 @@ fun AccountEditScreen(
                     }
                 )
                 Spacer(Modifier.height(MmSpacing.md))
+                // The type is fixed at creation. Showing it read-only prevents a metadata edit
+                // from reinterpreting every historical transaction's accounting semantics.
                 Text("Account type", style = MmType.label, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.sm))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
-                ) {
-                    AccountType.entries.filter { it != AccountType.UNKNOWN }.forEach { type ->
-                        val selected = type == state.accountType
-                        OutlinedButton(
-                            onClick = { viewModel.accountType(type) },
-                            shape = RoundedCornerShape(MmSpacing.radiusRow),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                backgroundColor = if (selected) MmColors.accent.copy(alpha = 0.14f) else Color.Transparent,
-                                contentColor = if (selected) MmColors.accent else MmColors.textSecondary
-                            )
-                        ) {
-                            Text(type.raw.replace('-', ' ').replaceFirstChar { it.uppercase() }, style = MmType.caption)
-                        }
-                    }
-                }
+                Text(
+                    AccountTypeCatalog.info(state.accountType).singularLabel,
+                    style = MmType.body,
+                    color = MmColors.textPrimary
+                )
             }
 
             MmCard {

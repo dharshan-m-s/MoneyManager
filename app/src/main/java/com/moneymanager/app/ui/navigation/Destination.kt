@@ -1,6 +1,7 @@
 package com.moneymanager.app.ui.navigation
 
 import android.net.Uri
+import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.ui.dashboard.DashboardBreakdownKind
 
 import androidx.compose.material.icons.Icons
@@ -77,6 +78,11 @@ sealed class Destination(val route: String, val label: String, val icon: ImageVe
     data object AccountEdit : Destination("account_edit/{accountId}", "Edit Account", Icons.Filled.AccountBalance) {
         fun route(accountId: Long) = "account_edit/$accountId"
     }
+    /** Explicit typed creation route. [accountType] is the AccountType enum name, never a bank
+     *  name or any other text the app has to interpret. */
+    data object AccountCreate : Destination("account_create/{accountType}", "Add Account", Icons.Filled.AccountBalance) {
+        fun route(accountType: AccountType) = "account_create/${accountType.name}"
+    }
     data object TransactionDetail : Destination("transaction_detail/{transactionId}", "Transaction", Icons.Filled.Description) {
         fun route(transactionId: Long) = "transaction_detail/$transactionId"
     }
@@ -98,8 +104,13 @@ sealed class Destination(val route: String, val label: String, val icon: ImageVe
         fun route(entryPoint: String) = "account_selection/$entryPoint"
     }
     data object BankSelection : Destination("bank_selection", "Select Bank", Icons.Filled.AccountBalance)
-    data object BankLinking : Destination("bank_linking?bankName={bankName}", "Link Bank Account", Icons.Filled.AccountBalance) {
-        fun route(bankName: String) = "bank_linking?bankName=$bankName"
+    data object BankLinking : Destination(
+        "bank_linking?bankName={bankName}&accountType={accountType}",
+        "Link Bank Account",
+        Icons.Filled.AccountBalance
+    ) {
+        fun route(bankName: String, accountType: AccountType = AccountType.BANK) =
+            "bank_linking?bankName=${Uri.encode(bankName)}&accountType=${accountType.name}"
     }
     data object BillHistory : Destination("bill_history/{billId}?billName={billName}", "Bill History", Icons.Filled.Description) {
         fun route(billId: Long, billName: String) =

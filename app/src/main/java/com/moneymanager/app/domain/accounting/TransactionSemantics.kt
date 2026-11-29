@@ -91,9 +91,39 @@ object TransactionClassifier {
         // effect as money returning, not an ordinary expense of a negative amount.
         if (txnKind == TxnKind.REFUND_REVERSAL) return TransactionSemantics.REFUND_REVERSAL
 
-        // Moneyview records a card bill payment as a transfer-in on the credit-card account.
-        // It is not income and must reduce card outstanding without changing an asset balance.
-        if (accountType == AccountType.CREDIT_CARD && txnKind == TxnKind.CC_BILL_PAYMENT && subType == TxnSubType.TRANSFER_IN) {
+        // Cash-forward reconciliation markers are never card payments, even when they appear on
+        // a card-shaped imported row.
+        if (subType == TxnSubType.DEBIT_CASH_FORWARD) return TransactionSemantics.CASH_FORWARD_CARRY
+        if (subType == TxnSubType.CREDIT_CASH_FORWARD) return TransactionSemantics.CASH_FORWARD_RESTORE
+
+        // A bill payment is a transfer on the paying account and a liability settlement on the
+        // card, regardless of the source's noisy SubType. Treating an EXPENSE-labelled card leg
+        // as a purchase would increase the very debt it is paying off.
+        if (txnKind == TxnKind.CC_BILL_PAYMENT) {
+            return if (accountType == AccountType.CREDIT_CARD) {
+                TransactionSemantics.CARD_PAYMENT
+            } else if (subType == TxnSubType.EXPENSE) {
+                TransactionSemantics.TRANSFER_OUT
+            } else {
+                TransactionSemantics.TRANSFER_IN
+            }
+        }
+
+        // Principal movements move balances but never become income or spending.
+        return when (txnKind) {
+            TxnKind.LOAN_DISBURSEMENT,
+            TxnKind.INVESTMENT_CONTRIBUTION,
+            TxnKind.STORED_VALUE_TOPUP -> TransactionSemantics.TRANSFER_IN
+            TxnKind.LOAN_REPAYMENT,
+            TxnKind.INVESTMENT_WITHDRAWAL -> TransactionSemantics.TRANSFER_OUT
+            else -> classifyBySubType(subType, accountType)
+        }
+    }
+
+    private fun classifyBySubType(subType: TxnSubType, accountType: AccountType): TransactionSemantics {
+        // Any credit arriving on a credit card reduces what is owed. Unless it is an explicit
+        // refund (handled above) or cash-forward marker, it cannot be income.
+        if (accountType == AccountType.CREDIT_CARD && subType == TxnSubType.TRANSFER_IN) {
             return TransactionSemantics.CARD_PAYMENT
         }
 

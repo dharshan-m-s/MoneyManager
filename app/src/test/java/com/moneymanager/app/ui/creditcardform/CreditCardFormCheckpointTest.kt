@@ -29,6 +29,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -64,6 +65,7 @@ class CreditCardFormCheckpointTest {
     private lateinit var service: AccountingService
     private lateinit var viewModel: CreditCardFormViewModel
     private lateinit var transactionRepository: TransactionRepository
+    private lateinit var accountRepository: AccountRepository
 
     @Before
     fun setUp() {
@@ -76,7 +78,7 @@ class CreditCardFormCheckpointTest {
         val backupManager = BackupManager(
             context, db, db.transactionDao(), db.accountDao(), db.categoryDao()
         )
-        val accountRepository = AccountRepository(
+        accountRepository = AccountRepository(
             db.accountDao(), backupManager, db.transactionDao(), db.billDao(), db
         )
         val attachmentRepository = AttachmentRepository(context, db.transactionAttachmentDao())
@@ -285,7 +287,7 @@ class CreditCardFormCheckpointTest {
     }
 
     @Test
-    fun deletingCardRemovesLinkedBillAndSoftDeletesAccountRow() = runBlocking {
+    fun deletingCardWithHistoryArchivesCardAndKeepsLinkedBillForAudit() = runBlocking {
         val cardId = insertCard(outstandingMinorUnits = 500_000L)
         db.transactionDao().insert(purchaseTxn(cardId, debitMinorUnits = 100_000L, occurredAt = at(2)))
         service.recalculateAccounts(setOf(cardId))
@@ -315,20 +317,72 @@ class CreditCardFormCheckpointTest {
         )
         assertTrue(db.billDao().findInstancesForBill(billId).isNotEmpty())
 
-        transactionRepository.deleteCreditCardAccount(cardId)
+        assertTrue(accountRepository.deleteAccountSafely(cardId).getOrThrow())
 
         val account = db.accountDao().findById(cardId)!!
         assertTrue("account row is kept for audit but marked deleted", account.deleted)
-        assertNull("linked bill must be removed", db.billDao().findById(billId))
+        assertNotNull("linked bill is kept with the archived card's history", db.billDao().findById(billId))
         assertTrue(
-            "bill instances cascade with the bill",
-            db.billDao().findInstancesForBill(billId).isEmpty()
+            "bill instances stay with the kept bill",
+            db.billDao().findInstancesForBill(billId).isNotEmpty()
         )
         assertEquals(
             "historical transactions stay in place",
             1,
             db.transactionDao().findByAccount(cardId).size
         )
-        assertNull("the bill-instance row cascades away", db.billDao().findInstanceById(instanceId))
+        assertNotNull("the bill-instance row stays with the kept bill", db.billDao().findInstanceById(instanceId))
+    }
+
+    @Test
+    fun archivedCardCannotBeRevivedByAnEditAndRestoresExplicitly() = runBlocking {
+        val cardId = insertCard(outstandingMinorUnits = 500_000L)
+        db.transactionDao().insert(purchaseTxn(cardId, debitMinorUnits = 100_000L, occurredAt = at(2)))
+        service.recalculateAccounts(setOf(cardId))
+        val billId = db.billDao().insert(
+            BillEntity(
+                billerName = "Test Card",
+                billerType = BillerType.CREDIT_CARD,
+                accountReferenceId = "cc-restore-$cardId",
+                nickname = "Test Card",
+                linkedAccountId = cardId,
+                billingCycle = BillingCycle.MONTHLY,
+                nextDueDateEpochMillis = at(20),
+                scheduleAnchorDay = 20,
+                estimatedAmountMinorUnits = 500_000L,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        assertTrue(accountRepository.deleteAccountSafely(cardId).getOrThrow())
+        assertFalse("archived card pauses its bill", db.billDao().findById(billId)!!.active)
+
+        viewModel.loadForEdit(cardId)
+        pumpUntil("archived card loaded") {
+            viewModel.ui.value.editingAccountId == cardId && viewModel.ui.value.archived
+        }
+        viewModel.onField { copy(inactive = false, hideAccount = false) }
+        viewModel.save()
+        pumpUntil("archived card save completes") {
+            viewModel.ui.value.saved || viewModel.ui.value.error != null
+        }
+        assertNull("archived card save error", viewModel.ui.value.error)
+
+        val afterEdit = db.accountDao().findById(cardId)!!
+        assertTrue("an edit cannot revive an archived card", afterEdit.deleted)
+        assertFalse(afterEdit.active)
+        assertTrue(afterEdit.hide)
+        assertFalse("an edit cannot resume its bill", db.billDao().findById(billId)!!.active)
+
+        viewModel.restore()
+        pumpUntil("card restored") {
+            viewModel.ui.value.editingAccountId == cardId && !viewModel.ui.value.archived
+        }
+        val restored = db.accountDao().findById(cardId)!!
+        assertFalse(restored.deleted)
+        assertTrue(restored.active)
+        assertFalse(restored.hide)
+        assertTrue("restore resumes the archived bill", db.billDao().findById(billId)!!.active)
     }
 }

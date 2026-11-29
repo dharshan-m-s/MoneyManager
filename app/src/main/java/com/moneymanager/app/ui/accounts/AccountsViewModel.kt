@@ -42,6 +42,40 @@ enum class AccountsTab(val label: String, val types: Set<AccountType>) {
     }
 }
 
+/**
+ * Total for one Accounts tab only. `FinancialSummary.isIncluded` is intentionally global: it
+ * hides linked children because their parent already represents the same money there. On a
+ * scoped tab such as Debit Cards, those children are the rows actually shown, so excluding them
+ * made the overview read zero. Only the ALL tab still deduplicates children through parents.
+ */
+internal fun totalMinorForTab(
+    accounts: List<AccountEntity>,
+    tab: AccountsTab,
+    inactive: Boolean
+): Long {
+    val candidates = accounts.filter { account ->
+        account.accountType in tab.types &&
+            !account.deleted &&
+            if (inactive) {
+                !account.active && !account.hide
+            } else {
+                account.active && !account.hide && !account.hideAccountTxns
+            }
+    }
+    val counted = if (tab == AccountsTab.ALL) {
+        candidates.filter { it.parentAccountId == null }
+    } else {
+        candidates
+    }
+    return counted.sumOf { account ->
+        if (account.accountType == AccountType.CREDIT_CARD) {
+            account.outstandingMinorUnits ?: 0L
+        } else {
+            account.currentBalanceMinorUnits
+        }
+    }
+}
+
 @HiltViewModel
 class AccountsViewModel @Inject constructor(
     accountDao: AccountDao

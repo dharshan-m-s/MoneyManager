@@ -85,9 +85,9 @@ import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
 import com.moneymanager.app.domain.model.Money
-import com.moneymanager.app.domain.reporting.FinancialSummary
 import com.moneymanager.app.ui.accounts.AccountsTab
 import com.moneymanager.app.ui.accounts.AccountsViewModel
+import com.moneymanager.app.ui.accounts.totalMinorForTab
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.rememberScrollChromeState
 import com.moneymanager.app.ui.components.scrollCollapse
@@ -126,8 +126,8 @@ fun AccountsScreen(
     onBack: () -> Unit,
     initialTab: AccountsTab = AccountsTab.BANK,
     onAccountClick: (Long) -> Unit = {},
-    onAddCreditCard: () -> Unit = {},
-    onAddAccount: () -> Unit = {},
+    /** The exact type of the Add button that was pressed. Never routed through a bank form. */
+    onAddType: (AccountType) -> Unit = {},
     onAccountSettings: () -> Unit = {},
     onEditAccount: (Long) -> Unit = {},
     onEditCreditCard: (Long) -> Unit = onEditAccount,
@@ -172,26 +172,11 @@ fun AccountsScreen(
     val inactiveAccounts = visible.filter { !it.active }
     val inactiveView = showInactive && inactiveAccounts.isNotEmpty()
     val shown = if (inactiveView) inactiveAccounts else activeAccounts
-    val total = if (inactiveView) {
-        // Linked children mirror the parent's balance; counting both would double the money.
-        inactiveAccounts.filter { it.parentAccountId == null }.sumOf { account ->
-            if (account.accountType == AccountType.CREDIT_CARD) {
-                account.outstandingMinorUnits ?: 0L
-            } else {
-                account.currentBalanceMinorUnits
-            }
-        }
-    } else {
-        filtered
-            .filter { FinancialSummary.isIncluded(it) }
-            .sumOf { account ->
-                if (account.accountType == AccountType.CREDIT_CARD) {
-                    account.outstandingMinorUnits ?: 0L
-                } else {
-                    account.currentBalanceMinorUnits
-                }
-            }
-    }
+    // The overview is scoped to this tab. On ALL, linked children are deduplicated through
+    // their parent; on a type tab such as Debit cards, the children are the rows on screen and
+    // must be counted directly. The global dashboard has its own FinancialSummary rule.
+    val total = totalMinorForTab(accounts, tab, inactiveView)
+    val addType = tab.types.firstOrNull()
 
     Box(
         Modifier.fillMaxSize()
@@ -207,12 +192,7 @@ fun AccountsScreen(
                         selectedTab = AccountsTab.entries.indexOf(AccountsTab.forType(type))
                         showInactive = false
                     },
-                    onAddType = { type ->
-                        when (type) {
-                            AccountType.CREDIT_CARD -> onAddCreditCard()
-                            else -> onAddAccount()
-                        }
-                    }
+                    onAddType = onAddType
                 )
             } else {
                 LazyColumn(
@@ -257,8 +237,13 @@ fun AccountsScreen(
                                     AccountsTab.INVESTMENTS -> "Add an investment account to track it here."
                                     AccountsTab.ALL -> "No accounts found for this selection."
                                 }
-                                emptyActionLabel = if (tab == AccountsTab.CREDIT_CARDS) "Add credit card" else "Add account"
-                                emptyAction = if (tab == AccountsTab.CREDIT_CARDS) onAddCreditCard else onAddAccount
+                                val addType = tab.types.firstOrNull()
+                                emptyActionLabel = if (addType != null) {
+                                    "Add ${AccountTypeCatalog.info(addType).singularLabel.lowercase()}"
+                                } else {
+                                    null
+                                }
+                                emptyAction = if (addType != null) { { onAddType(addType) } } else null
                             }
                             MmEmptyState(
                                 icon = tab.icon,
@@ -297,9 +282,10 @@ fun AccountsScreen(
             onBack = onBack,
             onSettings = onAccountSettings,
             onToggleEdit = { editMode = !editMode },
-            showAdd = showInlineAdd,
-            onAdd = if (tab == AccountsTab.CREDIT_CARDS) onAddCreditCard else onAddAccount,
-            addContentDescription = if (tab == AccountsTab.CREDIT_CARDS) "Add credit card" else "Add account",
+            showAdd = showInlineAdd && addType != null,
+            onAdd = { addType?.let(onAddType) },
+            addContentDescription = addType?.let { "Add ${AccountTypeCatalog.info(it).singularLabel.lowercase()}" }
+                ?: "Add account",
             showBack = false,
             onHeaderHeightChanged = { accountsHeaderHeightPx = it }
         )
@@ -703,9 +689,7 @@ private fun ModernAllAccountTypesBrowser(
             val type = info.type
             val list = accounts.filter { it.accountType == type && !it.deleted && !it.hide }
             val count = list.size
-            val total = list.filter { FinancialSummary.isIncluded(it) }.sumOf { account ->
-                if (type == AccountType.CREDIT_CARD) account.outstandingMinorUnits ?: 0L else account.currentBalanceMinorUnits
-            }
+            val total = totalMinorForTab(list, AccountsTab.forType(type), inactive = false)
             val tint = when (type) {
                 AccountType.CREDIT_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
                 AccountType.CASH -> MmColors.income

@@ -62,7 +62,6 @@ import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
 import com.moneymanager.app.domain.model.Money
-import com.moneymanager.app.domain.reporting.FinancialSummary
 import com.moneymanager.app.ui.components.AccountsFab
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmCard
@@ -107,30 +106,10 @@ fun AccountsScreen(
     // With nothing inactive to show, the inactive view can never be the one on screen.
     val inactiveView = showInactive && inactiveAccounts.isNotEmpty()
     val shown = if (inactiveView) inactiveAccounts else activeAccounts
-    // Total uses the same inclusion rule as every other combined total (FinancialSummary),
-    // so the Accounts tab header reconciles with the dashboard: exclude accounts hidden from
-    // statistics and child accounts (their money is represented by the parent). Inactive
-    // accounts are outside the statistics by definition, so their view sums them directly.
-    val total = if (inactiveView) {
-        // Linked children mirror the parent's balance; counting both would double the money.
-        inactiveAccounts.filter { it.parentAccountId == null }.sumOf { account ->
-            if (account.accountType == AccountType.CREDIT_CARD) {
-                account.outstandingMinorUnits ?: 0L
-            } else {
-                account.currentBalanceMinorUnits
-            }
-        }
-    } else {
-        filtered
-            .filter { FinancialSummary.isIncluded(it) }
-            .sumOf { account ->
-                if (account.accountType == AccountType.CREDIT_CARD) {
-                    account.outstandingMinorUnits ?: 0L
-                } else {
-                    account.currentBalanceMinorUnits
-                }
-            }
-    }
+    // The overview is scoped to this tab. On ALL, linked children are deduplicated through
+    // their parent; on a type tab such as Debit cards, the children are the rows on screen and
+    // must be counted directly. The global dashboard has its own FinancialSummary rule.
+    val total = totalMinorForTab(accounts, tab, inactiveView)
 
     Scaffold(
         backgroundColor = MmColors.background,
@@ -507,9 +486,7 @@ private fun AllAccountTypesBrowser(
             val type = info.type
             val list = accounts.filter { it.accountType == type && !it.deleted && !it.hide }
             val count = list.size
-            val total = list.filter { FinancialSummary.isIncluded(it) }.sumOf { account ->
-                if (type == AccountType.CREDIT_CARD) account.outstandingMinorUnits ?: 0L else account.currentBalanceMinorUnits
-            }
+            val total = totalMinorForTab(list, AccountsTab.forType(type), inactive = false)
             MmCard(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.fillMaxWidth().padding(MmSpacing.md)) {
                   Row(

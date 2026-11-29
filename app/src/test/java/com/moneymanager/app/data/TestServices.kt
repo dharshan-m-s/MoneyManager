@@ -31,4 +31,4 @@ internal fun MoneyManagerDatabase.creditCardBillingService(): CreditCardBillingS
     )
 
 internal fun MoneyManagerDatabase.accountingService(): AccountingService =
-    AccountingService(accountDao(), transactionDao(), billDao(), creditCardBillingService())
+    AccountingService(accountDao(), transactionDao(), billDao(), creditCardBillingService(), this)

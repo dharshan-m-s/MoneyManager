@@ -55,6 +55,11 @@ interface AccountDao {
     @Query("SELECT * FROM accounts WHERE active = 1 ORDER BY accountType, nickname")
     fun observeActive(): Flow<List<AccountEntity>>
 
+    /** Accounts that may be selected when creating/editing a transaction or transfer. Hidden,
+     *  archived and soft-deleted rows must never reappear through a picker. */
+    @Query("SELECT * FROM accounts WHERE active = 1 AND deleted = 0 AND hide = 0 ORDER BY accountType, nickname")
+    fun observeSelectable(): Flow<List<AccountEntity>>
+
     /** Legacy-data repair: Moneyview's singleton source Account Id `cash` is always the CASH
      * account. This repairs databases created by older importer versions without touching any
      * transaction rows or balances. */
@@ -75,6 +80,10 @@ interface AccountDao {
 
     @Query("UPDATE accounts SET deleted = 1, active = 0, hide = 1, updatedAtEpochMillis = :now WHERE id = :id")
     suspend fun softDeleteById(id: Long, now: Long)
+
+    /** Explicit recovery from the archive. Restored rows are active and visible again. */
+    @Query("UPDATE accounts SET deleted = 0, active = 1, hide = 0, updatedAtEpochMillis = :now WHERE id = :id")
+    suspend fun restoreById(id: Long, now: Long)
 
     @Query("DELETE FROM accounts WHERE id = :id")
     suspend fun deleteById(id: Long)

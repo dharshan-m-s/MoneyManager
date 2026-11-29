@@ -54,7 +54,12 @@ object TransactionDisplayClassifier {
         if (linkedTransfer ||
             subType == TxnSubType.TRANSFER_IN ||
             subType == TxnSubType.TRANSFER_OUT ||
-            kind == TxnKind.CC_BILL_PAYMENT
+            kind == TxnKind.CC_BILL_PAYMENT ||
+            kind == TxnKind.LOAN_DISBURSEMENT ||
+            kind == TxnKind.LOAN_REPAYMENT ||
+            kind == TxnKind.INVESTMENT_CONTRIBUTION ||
+            kind == TxnKind.INVESTMENT_WITHDRAWAL ||
+            kind == TxnKind.STORED_VALUE_TOPUP
         ) {
             return TransactionDisplayClass.TRANSFER
         }

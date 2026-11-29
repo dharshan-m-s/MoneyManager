@@ -79,6 +79,8 @@ data class CreditCardFormState(
     val saving: Boolean = false,
     val saved: Boolean = false,
     val deleted: Boolean = false,
+    /** Archived cards stay visible through their restore screen; status edits alone never revive them. */
+    val archived: Boolean = false,
     val error: String? = null,
     val deleteBlockedMessage: String? = null
 ) {
@@ -116,7 +118,19 @@ class CreditCardFormViewModel @Inject constructor(
 
     fun loadForEdit(accountId: Long) {
         viewModelScope.launch {
-            val account = accountDao.findById(accountId) ?: return@launch
+            val account = accountDao.findById(accountId) ?: run {
+                _ui.value = _ui.value.copy(error = "This card no longer exists")
+                return@launch
+            }
+            if (account.accountType != AccountType.CREDIT_CARD) {
+                // A route/deep link to a non-card id must never let card billing fields overwrite
+                // a bank, loan or investment row.
+                _ui.value = _ui.value.copy(
+                    editingAccountId = null,
+                    error = "That account is not a credit card"
+                )
+                return@launch
+            }
             val linkedBill = billDao.findByLinkedAccountId(account.id)
             val cycleStartDay = account.billingCycleStartDay ?: 1
             val now = System.currentTimeMillis()
@@ -147,6 +161,7 @@ class CreditCardFormViewModel @Inject constructor(
                 autoGenerateBills = linkedBill?.autoGenerateBills ?: true,
                 inactive = !account.active,
                 hideAccount = account.hide,
+                archived = account.deleted,
                 isBusiness = account.businessPersonal == BusinessPersonal.BUSINESS
             )
             recomputeDeleteBlockedMessage()
@@ -235,7 +250,9 @@ class CreditCardFormViewModel @Inject constructor(
                 val available = limit?.let { it - outstanding }
                 val billAmount = parseAmount(s.billAmount)
                 val business = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL
-                val active = !s.inactive
+                val requestedActive = !s.inactive
+                val requestedHide = s.hideAccount
+                var archivedCard = false
 
                 var cardId: Long = -1L
                 if (s.editingAccountId != null) {
@@ -244,7 +261,12 @@ class CreditCardFormViewModel @Inject constructor(
                         _ui.value = _ui.value.copy(saving = false, error = "This card no longer exists")
                         return@launch
                     }
+                    if (existing.accountType != AccountType.CREDIT_CARD) {
+                        _ui.value = _ui.value.copy(saving = false, error = "That account is not a credit card")
+                        return@launch
+                    }
                     cardId = existing.id
+                    archivedCard = existing.deleted
                     val derivedOutstanding = accountingService.derivedBalancesFor(existing).baseOutstandingMinorUnits
                     val effectiveOutstanding = if (s.outstandingEdited) outstanding else existing.outstandingMinorUnits ?: derivedOutstanding
                     // Keep the legacy adjustment populated for older readers and backups. The transaction
@@ -271,8 +293,9 @@ class CreditCardFormViewModel @Inject constructor(
                                 billingCycleStartDay = s.billingCycleStartDay,
                                 dueDate = s.dueDateEpochMillis ?: existing.dueDate,
                                 autoPay = s.autoPay,
-                                active = active,
-                                hide = s.hideAccount,
+                                // An archived card cannot be revived by a metadata/status edit.
+                                active = if (archivedCard) false else requestedActive,
+                                hide = if (archivedCard) true else requestedHide,
                                 businessPersonal = business,
                                 updatedAtEpochMillis = now
                             )
@@ -309,8 +332,8 @@ class CreditCardFormViewModel @Inject constructor(
                                 billingCycleStartDay = s.billingCycleStartDay,
                                 dueDate = s.dueDateEpochMillis,
                                 autoPay = s.autoPay,
-                                active = active,
-                                hide = s.hideAccount,
+                                active = requestedActive,
+                                hide = requestedHide,
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
                             )
@@ -330,7 +353,7 @@ class CreditCardFormViewModel @Inject constructor(
                     estimateWasEdited = s.estimateEdited,
                     autoPay = s.autoPay,
                     business = business,
-                    active = active,
+                    active = if (archivedCard) false else requestedActive,
                     autoGenerateBills = s.autoGenerateBills,
                     now = now
                 )
@@ -417,11 +440,28 @@ class CreditCardFormViewModel @Inject constructor(
         return existing.id
     }
 
+    /** Explicit recovery from the archive. Saving an archived card never revives it. */
+    fun restore() {
+        val id = _ui.value.editingAccountId ?: return
+        viewModelScope.launch {
+            accountRepository.restoreAccount(id)
+                .onSuccess { loadForEdit(id) }
+                .onFailure { e ->
+                    _ui.value = _ui.value.copy(error = e.message ?: "Could not restore card")
+                }
+        }
+    }
+
     fun delete() {
         val id = _ui.value.editingAccountId ?: return
         viewModelScope.launch {
             try {
-                transactionRepository.deleteCreditCardAccount(id)
+                // One policy for every card delete screen: a card with financial history is
+                // archived with its bill kept for audit; a clean card and its bill are removed.
+                val result = accountRepository.deleteAccountSafely(id)
+                if (result.isFailure) {
+                    throw result.exceptionOrNull() ?: IllegalStateException("Delete failed")
+                }
                 _ui.value = _ui.value.copy(deleted = true)
             } catch (e: Exception) {
                 Timber.e(e, "Failed to delete credit card")

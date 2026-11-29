@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import com.moneymanager.app.ui.components.LocalMmAnimatedVisibilityScope
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -19,6 +20,9 @@ import androidx.navigation.navArgument
 import com.moneymanager.app.ui.modern.screens.accountdetail.AccountDetailScreen
 import com.moneymanager.app.ui.modern.screens.accounts.AccountsScreen
 import com.moneymanager.app.ui.accounts.AccountsTab
+import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeFormSpec
+import com.moneymanager.app.ui.modern.screens.accounts.AccountCreateScreen
 import com.moneymanager.app.ui.modern.screens.accounts.BankLinkingScreen
 import com.moneymanager.app.ui.modern.screens.accounts.BankSelectionScreen
 import com.moneymanager.app.ui.modern.screens.accounts.AccountSelectionScreen
@@ -64,6 +68,7 @@ private val SHEET_ROUTES = setOf(
     Destination.BillForm.route,
     Destination.CreditCardForm.route,
     Destination.AccountEdit.route,
+    Destination.AccountCreate.route,
     Destination.TransactionEdit.route,
     Destination.CategoryEditor.route,
     Destination.AccountSelection.route,
@@ -176,8 +181,8 @@ fun ModernNavHost(
                 onBack = { safeBack() },
                 initialTab = AccountsTab.LOANS,
                 onAccountClick = { id -> go(Destination.AccountDetail.route(id)) },
-                onAddAccount = { go(Destination.BankSelection.route) }
-                )
+                onAddType = { type -> go(Destination.AccountCreate.route(type)) }
+            )
             }
         }
         composable(Destination.Accounts.route) {
@@ -185,8 +190,13 @@ fun ModernNavHost(
                 AccountsScreen(
                 onBack = { safeBack() },
                 onAccountClick = { id -> go(Destination.AccountDetail.route(id)) },
-                onAddCreditCard = { go(Destination.CreditCardForm.route(null)) },
-                onAddAccount = { go(Destination.BankSelection.route) },
+                onAddType = { type ->
+                    if (type == AccountType.CREDIT_CARD) {
+                        go(Destination.CreditCardForm.route(null))
+                    } else {
+                        go(Destination.AccountCreate.route(type))
+                    }
+                },
                 onAccountSettings = { go(Destination.Settings.route) },
                 onEditAccount = { id -> go(Destination.AccountEdit.route(id)) },
                 onEditCreditCard = { id -> go(Destination.CreditCardForm.route(id)) },
@@ -257,6 +267,25 @@ fun ModernNavHost(
         }
 
         composable(
+            route = Destination.AccountCreate.route,
+            arguments = listOf(navArgument("accountType") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val rawType = backStackEntry.arguments?.getString("accountType").orEmpty()
+            val accountType = runCatching { AccountType.valueOf(rawType) }.getOrNull()
+            if (accountType == null || !AccountTypeFormSpec.supportsCreation(accountType)) {
+                LaunchedEffect(Unit) { safeBack() }
+            } else {
+                CompositionLocalProvider(LocalMmAnimatedVisibilityScope provides this) {
+                    AccountCreateScreen(
+                        accountType = accountType,
+                        onBack = { safeBack() },
+                        onSaved = { safeBack() }
+                    )
+                }
+            }
+        }
+
+        composable(
             route = Destination.AccountEdit.route,
             arguments = listOf(navArgument("accountId") { type = NavType.LongType })
         ) { backStackEntry ->
@@ -265,7 +294,8 @@ fun ModernNavHost(
                 accountId = accountId,
                 onBack = { safeBack() },
                 onSaved = { safeBack() },
-                onDeleted = { returnToAccountsAfterDelete() }
+                onDeleted = { returnToAccountsAfterDelete() },
+                onCreditCard = { id -> go(Destination.CreditCardForm.route(id)) }
             )
         }
 
@@ -399,18 +429,25 @@ fun ModernNavHost(
             BankSelectionScreen(
                 onBack = { safeBack() },
                 onBankSelected = { bankName ->
-                    go(Destination.BankLinking.route(bankName))
+                    go(Destination.BankLinking.route(bankName, AccountType.BANK))
                 }
             )
         }
 
         composable(
             route = Destination.BankLinking.route,
-            arguments = listOf(navArgument("bankName") { type = NavType.StringType })
+            arguments = listOf(
+                navArgument("bankName") { type = NavType.StringType },
+                navArgument("accountType") { type = NavType.StringType; defaultValue = AccountType.BANK.name }
+            )
         ) { backStackEntry ->
             val bankName = backStackEntry.arguments?.getString("bankName") ?: "Bank"
+            val accountType = runCatching {
+                AccountType.valueOf(backStackEntry.arguments?.getString("accountType").orEmpty())
+            }.getOrNull() ?: AccountType.BANK
             BankLinkingScreen(
                 bankName = bankName,
+                accountType = accountType,
                 onBack = { safeBack() },
                 onSaved = {
                     safeBack()

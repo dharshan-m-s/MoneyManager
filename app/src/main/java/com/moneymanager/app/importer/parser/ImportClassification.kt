@@ -165,7 +165,12 @@ object ImportClassifier {
         TxnKind.EMI_INSTALLMENT -> ImportClassification.EXPENSE
         TxnKind.CASH_INCOME,
         TxnKind.INTEREST -> ImportClassification.INCOME
-        TxnKind.CC_BILL_PAYMENT -> ImportClassification.TRANSFER
+        TxnKind.CC_BILL_PAYMENT,
+        TxnKind.LOAN_DISBURSEMENT,
+        TxnKind.LOAN_REPAYMENT,
+        TxnKind.INVESTMENT_CONTRIBUTION,
+        TxnKind.INVESTMENT_WITHDRAWAL,
+        TxnKind.STORED_VALUE_TOPUP -> ImportClassification.TRANSFER
         TxnKind.CASH_FORWARD,
         TxnKind.RD -> ImportClassification.NOT_A_SPEND
         TxnKind.REFUND_REVERSAL,

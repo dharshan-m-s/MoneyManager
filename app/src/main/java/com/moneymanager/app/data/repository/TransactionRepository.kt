@@ -66,17 +66,39 @@ class TransactionRepository @Inject constructor(
                 input.merchantReceiverSender, input.rawCategoryName
             )
 
-            val isCard = accountDao.findById(input.accountId)?.accountType == AccountType.CREDIT_CARD
+            val accountType = accountDao.findById(input.accountId)?.accountType ?: AccountType.UNKNOWN
+            val isCard = accountType == AccountType.CREDIT_CARD
+            // Principal movements are account-type facts, never text/category guesses. They move
+            // a balance without being reported as income or spending.
+            val principalKind = when {
+                isCard -> null
+                input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_DISBURSEMENT
+                !input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_REPAYMENT
+                input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_CONTRIBUTION
+                !input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_WITHDRAWAL
+                input.isIncome && (accountType == AccountType.WALLET || accountType == AccountType.PREPAID_CARD) ->
+                    TxnKind.STORED_VALUE_TOPUP
+                else -> null
+            }
+            val isPrincipalMovement = principalKind != null
             val entity = TransactionEntity(
                 occurredAtEpochMillis = input.occurredAtEpochMillis,
                 rawDateString = "",
                 txnType = if (input.isIncome) TxnType.CREDIT_TRANSACTION else TxnType.DEBIT_TRANSACTION,
-                txnSubType = if (input.isIncome) TxnSubType.INCOME else TxnSubType.EXPENSE,
+                // Principal movements use transfer subtypes so dashboards and SQL analytics agree:
+                // they are never income/expense, even before the transaction kind is inspected.
+                txnSubType = when {
+                    isPrincipalMovement && input.isIncome -> TxnSubType.TRANSFER_IN
+                    isPrincipalMovement -> TxnSubType.TRANSFER_OUT
+                    input.isIncome -> TxnSubType.INCOME
+                    else -> TxnSubType.EXPENSE
+                },
                 // Money credited BACK to a credit card is a refund, not income: it reduces
                 // what the card owes and must never inflate the app's income totals. The
                 // refund-reversal kind is exactly that meaning in the engine's decision table.
                 txnKind = when {
                     isCard && input.isIncome -> TxnKind.REFUND_REVERSAL
+                    principalKind != null -> principalKind
                     input.paymentType == PaymentType.CASH ->
                         if (input.isIncome) TxnKind.CASH_INCOME else TxnKind.CASH_SPEND
                     else -> TxnKind.REGULAR

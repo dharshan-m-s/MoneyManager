@@ -5,10 +5,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
+import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.repository.AccountRepository
 import com.moneymanager.app.data.repository.AccountingService
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeCatalog
+import com.moneymanager.app.domain.model.AccountTypeMetadata
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.Money
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,13 @@ data class AccountEditState(
     val active: Boolean = true,
     val hide: Boolean = false,
     val hideTransactions: Boolean = false,
+    /** Structured, type-specific fields stored in metadataJson. */
+    val metadata: AccountTypeMetadata = AccountTypeMetadata(),
+    /** Selectable bank owners for a linked debit card. */
+    val bankOptions: List<AccountEntity> = emptyList(),
+    val parentBankId: Long? = null,
+    /** Archived rows stay out of normal edits until explicitly restored. */
+    val archived: Boolean = false,
     val saved: Boolean = false,
     val error: String? = null,
     val deleted: Boolean = false,
@@ -71,6 +82,9 @@ class AccountEditViewModel @Inject constructor(
                 sourceAccountId = a.sourceAccountId,
                 accountType = a.accountType,
                 businessPersonal = a.businessPersonal,
+                metadata = AccountTypeMetadataCodec.decode(a.metadataJson),
+                parentBankId = a.parentAccountId,
+                archived = a.deleted,
                 // Show the EFFECTIVE current balance, never the older checkpoint value. The
                 // checkpoint is an offset applied to the ledger; the effective balance already
                 // includes every movement after (and around) that checkpoint.
@@ -84,13 +98,34 @@ class AccountEditViewModel @Inject constructor(
                 hide = a.hide,
                 hideTransactions = a.hideAccountTxns
             )
+            if (a.accountType == AccountType.DEBIT_CARD) {
+                accountDao.observeByType(AccountType.BANK).collect { banks ->
+                    _state.value = _state.value.copy(
+                        bankOptions = banks.filter { it.active && !it.deleted && !it.hide }
+                    )
+                }
+            }
         }
     }
     fun nickname(v: String) { _state.value = _state.value.copy(nickname = v) }
     fun institutionName(v: String) { _state.value = _state.value.copy(institutionName = v) }
     fun sourceAccountId(v: String) { _state.value = _state.value.copy(sourceAccountId = v) }
-    fun accountType(v: AccountType) { _state.value = _state.value.copy(accountType = v) }
     fun businessPersonal(v: BusinessPersonal) { _state.value = _state.value.copy(businessPersonal = v) }
+    /** Account type is immutable after creation; changing it would reinterpret all history. */
+    fun metadata(fieldKey: String, value: String) {
+        val current = _state.value.metadata
+        val updated = when (fieldKey) {
+            "cardLast4" -> current.copy(cardLast4 = value.filter(Char::isDigit).take(4))
+            "expiry" -> current.copy(expiry = value.take(5))
+            "holding" -> current.copy(holding = value.take(120))
+            "loanReference" -> current.copy(loanReference = value.take(80))
+            "interestRate" -> current.copy(interestRate = value.filter { it.isDigit() || it == '.' }.take(8))
+            "dueDateLabel" -> current.copy(dueDateLabel = value.take(40))
+            else -> current
+        }
+        _state.value = _state.value.copy(metadata = updated)
+    }
+    fun parentBankId(value: Long?) { _state.value = _state.value.copy(parentBankId = value) }
     fun currentBalance(v: String) { _state.value = _state.value.copy(currentBalance = v, balanceDirty = true) }
     fun manualBalanceEnabled(v: Boolean) {
         _state.value = _state.value.copy(manualBalanceEnabled = v, manualModeDirty = true)
@@ -110,9 +145,9 @@ class AccountEditViewModel @Inject constructor(
             // A linked debit card spends from its parent bank, so the manual balance belongs to
             // the parent. The card row itself remains only a labelled view of the same balance.
             val checkpointTarget = a.parentAccountId?.let { accountDao.findById(it) } ?: a
-            val supportsManualBalance = s.accountType == AccountType.BANK ||
-                s.accountType == AccountType.CASH || s.accountType == AccountType.WALLET ||
-                s.accountType == AccountType.DEBIT_CARD || s.accountType == AccountType.PREPAID_CARD
+            // The persisted type is the single source of truth. Editing metadata can never
+            // reinterpret history or silently enable/disable a checkpoint rule.
+            val supportsManualBalance = AccountTypeCatalog.supportsManualBalance(a.accountType)
             val manualEnabled = supportsManualBalance && s.manualBalanceEnabled
 
             // Explicitly turning manual mode off is the ONLY action that discards a durable
@@ -162,10 +197,15 @@ class AccountEditViewModel @Inject constructor(
                 nickname = s.nickname.ifBlank { s.institutionName.ifBlank { a.institutionName } },
                 institutionName = s.institutionName.ifBlank { a.institutionName },
                 sourceAccountId = sourceId,
-                accountType = s.accountType,
+                // Frozen at creation. The persisted value wins over any stale UI state.
+                accountType = a.accountType,
                 businessPersonal = s.businessPersonal,
-                active = s.active,
-                hide = s.hide,
+                metadataJson = AccountTypeMetadataCodec.encode(s.metadata),
+                parentAccountId = if (a.accountType == AccountType.DEBIT_CARD) s.parentBankId else a.parentAccountId,
+                // An archived row can never be resurrected into active=1/deleted=1 by a metadata
+                // edit; it must be restored explicitly first.
+                active = if (a.deleted) false else s.active,
+                hide = if (a.deleted) true else s.hide,
                 hideAccountTxns = s.hideTransactions,
                 manualBalanceOverrideMinorUnits = if (checkpointTarget.id == a.id) override else null,
                 manualBalanceOverrideAtEpochMillis = if (checkpointTarget.id == a.id) overrideAt else null,
@@ -186,9 +226,12 @@ class AccountEditViewModel @Inject constructor(
                 database.withTransaction {
                     accountDao.update(updated)
                     if (updatedCheckpoint != null) accountDao.update(updatedCheckpoint)
-                    accountingService.recalculateAccounts(
-                        setOf(updated.id) + if (updatedCheckpoint != null) setOf(updatedCheckpoint.id) else emptySet()
-                    )
+                    val parentChanged = a.parentAccountId != updated.parentAccountId
+                    if (parentChanged) accountingService.preserveExistingLinkedBalances()
+                    val affected = setOf(updated.id) +
+                        (if (updatedCheckpoint != null) setOf(updatedCheckpoint.id) else emptySet()) +
+                        setOfNotNull(a.parentAccountId, updated.parentAccountId)
+                    accountingService.recalculateAccounts(affected)
                 }
                 _state.value = _state.value.copy(saved = true, saving = false, error = null)
                 backupManager.scheduleAfterWrite()
@@ -198,6 +241,18 @@ class AccountEditViewModel @Inject constructor(
                     saving = false,
                     error = "Could not save: ${e.message ?: "unknown error"}"
                 )
+            }
+        }
+    }
+
+    fun restore() {
+        val id = _state.value.accountId ?: return
+        viewModelScope.launch {
+            accountRepository.restoreAccount(id).onSuccess {
+                load(id)
+                checkDelete()
+            }.onFailure { error ->
+                _state.value = _state.value.copy(error = error.message ?: "Could not restore account")
             }
         }
     }

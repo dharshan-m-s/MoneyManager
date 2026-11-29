@@ -302,21 +302,23 @@ class AccountEditViewModelCheckpointTest {
     }
 
     /**
-     * Changing the account type is a metadata edit. It must never wipe a durable
-     * reconciliation checkpoint, even though the type change re-runs the balance path.
+     * Account type is fixed at creation. Editing an account's metadata must never reinterpret
+     * its historical transactions, and must never wipe its reconciliation checkpoint.
      */
     @Test
-    fun changingAccountTypePreservesTheCheckpoint() = runBlocking {
+    fun editCannotChangeAccountTypeAndPreservesTheCheckpoint() = runBlocking {
         val accountId = insertCheckpointedBankAccount()
 
         viewModel.load(accountId)
         pumpUntil("form loaded") { viewModel.state.value.accountId == accountId }
-        viewModel.accountType(AccountType.WALLET)
+        assertEquals(AccountType.BANK, viewModel.state.value.accountType)
+        viewModel.nickname("Renamed bank")
         viewModel.save()
         pumpUntil("save completes") { viewModel.state.value.saved }
 
         val persisted = db.accountDao().findById(accountId)!!
-        assertEquals(AccountType.WALLET, persisted.accountType)
+        assertEquals(AccountType.BANK, persisted.accountType)
+        assertEquals("Renamed bank", persisted.nickname)
         assertEquals(500_000L, persisted.manualBalanceOverrideMinorUnits)
         assertEquals(499_000L, persisted.manualBalanceAdjustmentMinorUnits)
         assertEquals(500_000L, persisted.currentBalanceMinorUnits)

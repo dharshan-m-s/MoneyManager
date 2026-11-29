@@ -201,24 +201,33 @@ class AccountRepository @Inject constructor(
      */
     suspend fun deleteAccountSafely(accountId: Long): Result<Boolean> {
         val account = accountDao.findById(accountId) ?: return Result.failure(Exception("Account not found"))
-        // Credit cards have their own safe path that also cleans up linked bills.
+        // Credit cards use the same archive-on-history policy as every other account. The
+        // linked bill is kept for audit with the archived card and is paused with it.
         if (account.accountType == AccountType.CREDIT_CARD) {
-            return runCatching {
-                val billCount = billDao.countByLinkedAccountId(accountId)
+            val result = runCatching {
                 val txCount = transactionDao.countByAccountId(accountId)
                 val allocCount = billDao.countAllocationsForAccount(accountId)
                 if (txCount > 0 || allocCount > 0) {
                     val now = System.currentTimeMillis()
-                    accountDao.softDeleteById(accountId, now)
-                    true
+                    database.withTransaction {
+                        accountDao.softDeleteById(accountId, now)
+                        // Legacy databases can contain more than one projection bill for a card.
+                        // Pause every row so no archived card keeps generating live bills.
+                        billDao.findAll()
+                            .filter { it.linkedAccountId == accountId && it.active }
+                            .forEach { bill ->
+                                billDao.update(bill.copy(active = false, updatedAtEpochMillis = now))
+                            }
+                    }
                 } else {
                     database.withTransaction {
                         billDao.deleteByLinkedAccountId(accountId)
                         accountDao.deleteById(accountId)
                     }
-                    true
                 }
+                true
             }
+            return result.also { if (it.isSuccess) backupManager.scheduleAfterWrite() }
         }
         val check = checkDeletion(accountId)
         return runCatching {
@@ -229,9 +238,42 @@ class AccountRepository @Inject constructor(
                 }
                 true
             } else {
-                accountDao.softDeleteById(accountId, now)
+                database.withTransaction {
+                    accountDao.softDeleteById(accountId, now)
+                    // An archived parent must not leave an active child pointing at a deleted
+                    // owner. Children keep their history and are archived with the parent.
+                    accountDao.findAll()
+                        .filter { it.parentAccountId == accountId && !it.deleted }
+                        .forEach { accountDao.softDeleteById(it.id, now) }
+                }
                 true
             }
         }.also { if (it.isSuccess) backupManager.scheduleAfterWrite() }
     }
+
+    /** Restore an archived account. Explicit by design: a metadata edit must never revive a
+     *  deleted row into the invalid active + deleted state. */
+    suspend fun restoreAccount(accountId: Long): Result<Unit> = runCatching {
+        database.withTransaction {
+            val now = System.currentTimeMillis()
+            val account = accountDao.findById(accountId)
+                ?: throw IllegalArgumentException("Account not found")
+            accountDao.restoreById(accountId, now)
+            // A credit-card bill archived with its card resumes only on explicit restore.
+            if (account.accountType == AccountType.CREDIT_CARD) {
+                billDao.findAll()
+                    .filter { it.linkedAccountId == accountId && !it.active }
+                    .forEach { bill ->
+                        billDao.update(bill.copy(active = true, updatedAtEpochMillis = now))
+                    }
+            }
+            // A linked card cannot be independently live while its bank is still archived.
+            account.parentAccountId?.let { parentId ->
+                accountDao.findById(parentId)?.takeIf { it.deleted }?.let {
+                    accountDao.restoreById(parentId, now)
+                }
+            }
+            Unit
+        }
+    }.also { if (it.isSuccess) backupManager.scheduleAfterWrite() }
 }

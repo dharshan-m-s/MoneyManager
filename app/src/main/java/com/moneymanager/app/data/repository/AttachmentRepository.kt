@@ -16,8 +16,9 @@ import javax.inject.Singleton
 
 /**
  * Owns receipt/bill attachments: copies the user's picked or captured image into the app's
- * private storage (so it survives the source being deleted, app restarts and backup restores)
- * and records one row per attachment against the transaction id.
+ * private storage (so it survives the source being deleted and app restarts) and records one
+ * row per attachment against the transaction id. The image bytes are not part of a database
+ * backup; the backup/restore UI warns about this explicitly.
  */
 @Singleton
 class AttachmentRepository @Inject constructor(

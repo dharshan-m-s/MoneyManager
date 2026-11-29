@@ -1,8 +1,10 @@
 package com.moneymanager.app.data.repository
 
+import androidx.room.withTransaction
 import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.data.local.dao.TransactionDao
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountBalanceSource
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
@@ -29,7 +31,8 @@ class AccountingService @Inject constructor(
     private val accountDao: AccountDao,
     private val transactionDao: TransactionDao,
     private val billDao: BillDao,
-    private val creditCardBillingService: CreditCardBillingService
+    private val creditCardBillingService: CreditCardBillingService,
+    private val database: MoneyManagerDatabase
 ) {
 
     /**
@@ -55,8 +58,12 @@ class AccountingService @Inject constructor(
             reportedAvailableLimitMinorUnits = availableLimitSnapshotMinorUnits
         )
 
-    private fun ownerOf(account: AccountEntity, byId: Map<Long, AccountEntity>): AccountEntity =
-        account.parentAccountId?.let { byId[it] } ?: account
+    private fun ownerOf(account: AccountEntity, byId: Map<Long, AccountEntity>): AccountEntity {
+        val parent = account.parentAccountId?.let { byId[it] }
+        // A deleted parent no longer owns live money. Treat the child as its own owner so an
+        // archived bank cannot keep resurrecting a hidden ledger for a visible linked card.
+        return if (parent != null && !parent.deleted) parent else account
+    }
 
     private fun contextFor(account: AccountEntity, all: List<AccountEntity>): LedgerContext {
         val byId = all.associateBy { it.id }
@@ -184,9 +191,11 @@ class AccountingService @Inject constructor(
 
     /** Repair legacy imported account metadata before any screen reads derived balances. */
     suspend fun repairAndRecalculateAll() {
-        accountDao.repairMoneyviewCashAccount()
-        preserveExistingLinkedBalances()
-        recalculateAll()
+        database.withTransaction {
+            accountDao.repairMoneyviewCashAccount()
+            preserveExistingLinkedBalances()
+            recalculateAll()
+        }
     }
 
     suspend fun recalculateAll() {

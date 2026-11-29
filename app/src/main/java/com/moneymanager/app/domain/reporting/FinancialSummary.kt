@@ -116,9 +116,26 @@ object FinancialSummary {
         return TransactionClassifier.classify(transaction.txnSubType, transaction.txnKind, type)
     }
 
+    /** A transfer-like row can never be promoted to income or spending by an import correction.
+     *  This keeps the dashboard, drill-downs and the SQL analytics in agreement even when a
+     *  historical export carried a misleading reporting override. */
+    private fun isForcedTransfer(transaction: TransactionEntity): Boolean =
+        transaction.linkedTransferTransactionId != null ||
+            transaction.isCreditCardBillPayment ||
+            transaction.paysOffAccountId != null ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.CC_BILL_PAYMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.LOAN_DISBURSEMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.LOAN_REPAYMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.INVESTMENT_CONTRIBUTION ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.INVESTMENT_WITHDRAWAL ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.STORED_VALUE_TOPUP ||
+            transaction.txnSubType == com.moneymanager.app.domain.model.TxnSubType.TRANSFER_IN ||
+            transaction.txnSubType == com.moneymanager.app.domain.model.TxnSubType.TRANSFER_OUT
+
     fun isSpendRow(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
         if (!transaction.includeInStatistics) return false
         if (!accountIncludedForStats(transaction, accounts)) return false
+        if (isForcedTransfer(transaction)) return false
         when (overrideClass(transaction)) {
             TransactionDisplayClass.EXPENSE,
             TransactionDisplayClass.REFUND -> return true
@@ -138,6 +155,7 @@ object FinancialSummary {
     fun isIncomeRow(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
         if (!transaction.includeInStatistics) return false
         if (!accountIncludedForStats(transaction, accounts)) return false
+        if (isForcedTransfer(transaction)) return false
         when (overrideClass(transaction)) {
             TransactionDisplayClass.INCOME -> return true
             TransactionDisplayClass.EXPENSE,

@@ -47,11 +47,13 @@ import com.moneymanager.app.ui.theme.MMWhite
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
+import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.ui.components.MmPrimaryButton
 
 @Composable
 fun BankLinkingScreen(
     bankName: String,
+    accountType: AccountType = AccountType.BANK,
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: BankLinkingViewModel = hiltViewModel()
@@ -63,21 +65,9 @@ fun BankLinkingScreen(
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
     fun save() {
+        // The selected category is passed explicitly; no bank-name text inference.
         if (!state.saving && accountNumber.isNotBlank()) {
-            val lower = bankName.lowercase()
-            val type = when {
-                lower.contains("loan") -> com.moneymanager.app.domain.model.AccountType.LOAN
-                lower.contains("wallet") -> com.moneymanager.app.domain.model.AccountType.WALLET
-                lower.contains("prepaid") -> com.moneymanager.app.domain.model.AccountType.PREPAID_CARD
-                lower.contains("invest") -> com.moneymanager.app.domain.model.AccountType.INVESTMENT
-                lower.contains("cash") -> com.moneymanager.app.domain.model.AccountType.CASH
-                else -> com.moneymanager.app.domain.model.AccountType.BANK
-            }
-            if (type == com.moneymanager.app.domain.model.AccountType.BANK) {
-                viewModel.save(bankName, accountNumber, debitCardLast4, isBusiness)
-            } else {
-                viewModel.save(bankName, accountNumber, debitCardLast4, isBusiness, type)
-            }
+            viewModel.save(bankName, accountNumber, debitCardLast4, isBusiness, accountType)
         }
     }
 

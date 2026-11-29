@@ -188,24 +188,11 @@ fun AccountEditScreen(
                 Spacer(Modifier.height(MmSpacing.md))
                 Text("Account type", style = MmType.label, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.sm))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
-                ) {
-                    AccountType.entries.filter { it != AccountType.UNKNOWN }.forEach { type ->
-                        val selected = type == state.accountType
-                        OutlinedButton(
-                            onClick = { viewModel.accountType(type) },
-                            shape = RoundedCornerShape(MmSpacing.radiusRow),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                backgroundColor = if (selected) MmColors.accent.copy(alpha = 0.14f) else Color.Transparent,
-                                contentColor = if (selected) MmColors.accent else MmColors.textSecondary
-                            )
-                        ) {
-                            Text(type.raw.replace('-', ' ').replaceFirstChar { it.uppercase() }, style = MmType.caption)
-                        }
-                    }
-                }
+                Text(
+                    AccountTypeCatalog.info(state.accountType).singularLabel,
+                    style = MmType.body,
+                    color = MmColors.textPrimary
+                )
             }
 
             MmCard {

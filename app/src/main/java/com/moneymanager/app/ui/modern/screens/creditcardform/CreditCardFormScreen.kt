@@ -174,6 +174,24 @@ fun CreditCardFormScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            if (state.archived) {
+                MmCard(backgroundColor = MmColors.surfaceContainer) {
+                    Text("Archived credit card", style = MmType.label, color = MmColors.accent)
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    Text(
+                        "This card and its bill are hidden from totals and pickers. Restore it explicitly before changing its status.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                    Spacer(Modifier.height(MmSpacing.md))
+                    MmPrimaryButton(
+                        text = "Restore archived card",
+                        onClick = viewModel::restore,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             MmCard {
                 Text("01  ·  CARD IDENTITY", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
                 Spacer(Modifier.height(MmSpacing.md))
@@ -345,6 +363,11 @@ fun CreditCardFormScreen(
                 ) {
                     Text("Delete this credit card", color = MmColors.expense, style = MmType.label)
                 }
+                // The ViewModel computes the dependency warning; hiding it was misleading. A card
+                // with history is archived instead of hard-deleted, and its bill is kept for audit.
+                state.deleteBlockedMessage?.let { warning ->
+                    Text(warning, style = MmType.caption, color = MmColors.textSecondary)
+                }
             }
         }
     }
@@ -357,9 +380,13 @@ fun CreditCardFormScreen(
             contentColor = MmColors.textPrimary,
             title = { Text("Delete this credit card?") },
             text = {
+                val warning = state.deleteBlockedMessage
                 Text(
-                    "The card and its linked biller are removed. Transactions already recorded stay " +
-                        "in your history.",
+                    text = if (warning == null) {
+                        "The card and its linked biller are removed. There is no financial history to keep."
+                    } else {
+                        "$warning The card is archived with its transactions and linked bill kept for audit."
+                    },
                     style = MmType.body,
                     color = MmColors.textSecondary
                 )

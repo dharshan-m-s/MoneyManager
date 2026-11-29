@@ -101,7 +101,7 @@ class AddTransactionViewModel @Inject constructor(
                     flowOf(emptyList())
                 }
             } else {
-                accountDao.observeActive()
+                accountDao.observeSelectable()
             }
             combine(
                 categoryDao.observeAll(),

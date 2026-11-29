@@ -2,7 +2,9 @@ package com.moneymanager.app.ui.accounts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.moneymanager.app.data.local.dao.AccountDao
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.repository.AccountRepository
 import com.moneymanager.app.data.repository.AccountingService
@@ -20,6 +22,7 @@ data class BankLinkingState(val saving: Boolean = false, val saved: Boolean = fa
 @HiltViewModel
 class BankLinkingViewModel @Inject constructor(
     private val accountDao: AccountDao,
+    private val database: MoneyManagerDatabase,
     private val backupManager: BackupManager,
     private val accountRepository: AccountRepository,
     private val accountingService: AccountingService
@@ -27,10 +30,7 @@ class BankLinkingViewModel @Inject constructor(
     private val _state = MutableStateFlow(BankLinkingState())
     val state: StateFlow<BankLinkingState> = _state
 
-    fun save(bankName: String, accountLast4: String, debitCardLast4: String, isBusiness: Boolean) {
-        save(bankName, accountLast4, debitCardLast4, isBusiness, AccountType.BANK)
-    }
-
+    /** [accountType] must be supplied explicitly by the caller. It is never inferred here. */
     fun save(bankName: String, accountLast4: String, debitCardLast4: String, isBusiness: Boolean, accountType: AccountType) {
         if (accountType == AccountType.BANK || accountType == AccountType.DEBIT_CARD) {
             val accountSuffix = accountLast4.filter(Char::isDigit).takeLast(4)

@@ -1,0 +1,400 @@
+package com.moneymanager.app.ui.accounts
+
+import android.os.Looper
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.moneymanager.app.data.accountingService
+import com.moneymanager.app.data.billRecurrenceService
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
+import com.moneymanager.app.data.local.entity.AccountEntity
+import com.moneymanager.app.data.repository.AccountRepository
+import com.moneymanager.app.data.repository.AccountingService
+import com.moneymanager.app.data.repository.AttachmentRepository
+import com.moneymanager.app.data.repository.BackupManager
+import com.moneymanager.app.data.repository.BillRepository
+import com.moneymanager.app.data.repository.TransactionRepository
+import com.moneymanager.app.domain.accounting.TransactionClassifier
+import com.moneymanager.app.domain.accounting.TransactionSemantics
+import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeFormSpec
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
+import com.moneymanager.app.domain.model.BusinessPersonal
+import com.moneymanager.app.data.repository.NewTransactionInput
+import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.domain.model.PaymentType
+import com.moneymanager.app.domain.model.TxnKind
+import com.moneymanager.app.domain.model.TxnSubType
+import com.moneymanager.app.domain.reporting.FinancialSummary
+import com.moneymanager.app.domain.reporting.TransactionDisplayClass
+import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
+import com.moneymanager.app.ui.accountedit.AccountEditViewModel
+import com.moneymanager.app.ui.navigation.Destination
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.math.BigDecimal
+
+/**
+ * End-to-end lifecycle coverage for every user-creatable account category.
+ *
+ * These tests use the real Room database and the real ViewModels/repositories so a category that
+ * is only reachable through dormant legacy UI cannot pass by accident. The explicit type comes
+ * from navigation, is persisted unchanged, and drives fields, balances, transaction semantics and
+ * deletion behaviour.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class AccountTypeLifecycleTest {
+
+    private lateinit var db: MoneyManagerDatabase
+    private lateinit var service: AccountingService
+    private lateinit var backupManager: BackupManager
+    private lateinit var accountRepository: AccountRepository
+    private lateinit var transactionRepository: TransactionRepository
+    private val viewModels = mutableListOf<androidx.lifecycle.ViewModel>()
+
+    @Before
+    fun setUp() {
+        val context = RuntimeEnvironment.getApplication()
+        db = Room.inMemoryDatabaseBuilder(context, MoneyManagerDatabase::class.java)
+            .allowMainThreadQueries().build()
+        service = db.accountingService()
+        backupManager = BackupManager(context, db, db.transactionDao(), db.accountDao(), db.categoryDao())
+        accountRepository = AccountRepository(
+            db.accountDao(), backupManager, db.transactionDao(), db.billDao(), db
+        )
+        transactionRepository = TransactionRepository(
+            db, db.transactionDao(), db.accountDao(), db.categoryDao(), db.billDao(),
+            service, backupManager, AttachmentRepository(context, db.transactionAttachmentDao()),
+            BillRepository(
+                database = db,
+                billDao = db.billDao(),
+                transactionDao = db.transactionDao(),
+                accountDao = db.accountDao(),
+                accountingService = service,
+                billRecurrenceService = db.billRecurrenceService(),
+                backupManager = backupManager
+            )
+        )
+    }
+
+    @After
+    fun tearDown() {
+        viewModels.forEach { vm -> runCatching { vm.viewModelScope.cancel() } }
+        db.close()
+    }
+
+    private fun pumpUntil(description: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 15_000
+        while (!condition()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            if (System.currentTimeMillis() > deadline) fail("Timed out waiting for $description")
+            Thread.sleep(5)
+        }
+    }
+
+    private fun createViewModel(): AccountCreateViewModel =
+        AccountCreateViewModel(db.accountDao(), db, service, backupManager)
+            .also { viewModels.add(it) }
+
+    private fun editViewModel(): AccountEditViewModel =
+        AccountEditViewModel(db.accountDao(), service, backupManager, db, accountRepository)
+            .also { viewModels.add(it) }
+
+    private suspend fun insertAccount(
+        type: AccountType,
+        source: String = "lifecycle-${type.name}-${System.nanoTime()}",
+        balance: Long = 0L,
+        parentId: Long? = null,
+        active: Boolean = true,
+        hide: Boolean = false,
+        deleted: Boolean = false,
+        metadata: String? = null
+    ): Long = db.accountDao().insert(
+        AccountEntity(
+            sourceAccountId = source,
+            institutionName = "Provider ${type.name}",
+            nickname = "${type.name} account",
+            accountType = type,
+            businessPersonal = BusinessPersonal.PERSONAL,
+            openingBalanceMinorUnits = balance,
+            currentBalanceMinorUnits = balance,
+            parentAccountId = parentId,
+            metadataJson = metadata,
+            active = active,
+            hide = hide,
+            deleted = deleted,
+            createdAtEpochMillis = 1L,
+            updatedAtEpochMillis = 1L
+        )
+    )
+
+    @Test
+    fun everyCreatableTypeIsPersistedWithItsExplicitTypeAndOnlyItsOwnFields() {
+        val types = AccountType.entries.filter { AccountTypeFormSpec.supportsCreation(it) }
+        assertEquals(
+            setOf(
+                AccountType.BANK, AccountType.DEBIT_CARD, AccountType.PREPAID_CARD,
+                AccountType.WALLET, AccountType.CASH, AccountType.INVESTMENT, AccountType.LOAN
+            ),
+            types.toSet()
+        )
+
+        types.forEach { type ->
+            val vm = createViewModel()
+            vm.initialize(type)
+            pumpUntil("$type form ready") { vm.state.value.accountType == type }
+            vm.nickname("${type.name} account")
+            vm.institutionName("Provider ${type.name}")
+            vm.reference("REF-${type.name}-1234")
+            vm.openingBalance("100")
+            when (type) {
+                AccountType.DEBIT_CARD, AccountType.PREPAID_CARD -> {
+                    vm.metadata("cardLast4", "1234")
+                    vm.metadata("expiry", "12/29")
+                }
+                AccountType.INVESTMENT -> vm.metadata("holding", "Nifty index fund")
+                AccountType.LOAN -> {
+                    vm.metadata("loanReference", "LOAN-9")
+                    vm.metadata("interestRate", "8.5")
+                    vm.metadata("dueDateLabel", "05 Dec 2026")
+                }
+                else -> Unit
+            }
+            vm.save()
+            pumpUntil("$type saved") { vm.state.value.saved || vm.state.value.error != null }
+
+            val state = vm.state.value
+            assertNull("$type save error", state.error)
+            val persisted = runBlocking { db.accountDao().findAll().last { it.accountType == type } }
+            assertEquals(type, persisted.accountType)
+            assertEquals("${type.name} account", persisted.nickname)
+            assertEquals(10_000L, persisted.openingBalanceMinorUnits)
+            assertEquals(10_000L, persisted.currentBalanceMinorUnits)
+            if (AccountTypeFormSpec.showInstitution(type)) {
+                assertEquals("Provider ${type.name}", persisted.institutionName)
+            } else {
+                assertEquals("Cash", persisted.institutionName)
+            }
+            val metadata = AccountTypeMetadataCodec.decode(persisted.metadataJson)
+            when (type) {
+                AccountType.DEBIT_CARD, AccountType.PREPAID_CARD -> {
+                    assertEquals("1234", metadata.cardLast4)
+                    assertEquals("12/29", metadata.expiry)
+                }
+                AccountType.INVESTMENT -> assertEquals("Nifty index fund", metadata.holding)
+                AccountType.LOAN -> {
+                    assertEquals("LOAN-9", metadata.loanReference)
+                    assertEquals("8.5", metadata.interestRate)
+                    assertEquals("05 Dec 2026", metadata.dueDateLabel)
+                }
+                else -> assertNull(persisted.metadataJson)
+            }
+        }
+    }
+
+    @Test
+    fun creditCardCannotBeCreatedThroughTheGenericTypedForm() {
+        val vm = createViewModel()
+        vm.initialize(AccountType.CREDIT_CARD)
+        assertNotNull(vm.state.value.error)
+        assertTrue(vm.state.value.error!!.contains("credit card form"))
+        assertTrue(runBlocking { db.accountDao().findAll() }.none { it.accountType == AccountType.CREDIT_CARD })
+    }
+
+    @Test
+    fun typedCreationRouteCarriesTheExactEnumName() {
+        assertEquals("account_create/LOAN", Destination.AccountCreate.route(AccountType.LOAN))
+        assertEquals("account_create/PREPAID_CARD", Destination.AccountCreate.route(AccountType.PREPAID_CARD))
+        assertTrue(Destination.AccountCreate.route.contains("{accountType}"))
+    }
+
+    @Test
+    fun linkedDebitCardStartsFromZeroAndMirrorsItsBank() = runBlocking {
+        val parentId = insertAccount(AccountType.BANK, balance = 50_000L)
+        val vm = createViewModel()
+        vm.initialize(AccountType.DEBIT_CARD)
+        pumpUntil("bank options loaded") { vm.state.value.bankOptions.any { it.id == parentId } }
+        vm.nickname("ATM card")
+        vm.institutionName("Issuer")
+        vm.reference("9999")
+        vm.parentBankId(parentId)
+        vm.openingBalance("900")
+        vm.save()
+        pumpUntil("card saved") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNull(vm.state.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.DEBIT_CARD }
+        assertEquals(parentId, card.parentAccountId)
+        assertEquals(0L, card.openingBalanceMinorUnits)
+        assertEquals(db.accountDao().findById(parentId)!!.currentBalanceMinorUnits, card.currentBalanceMinorUnits)
+    }
+
+    @Test
+    fun loanAndInvestmentManualBalancesArePersistedLikeOtherSupportedTypes() {
+        listOf(AccountType.LOAN, AccountType.INVESTMENT).forEach { type ->
+            val accountId = runBlocking { insertAccount(type) }
+            val vm = editViewModel()
+            vm.load(accountId)
+            pumpUntil("$type editor loaded") { vm.state.value.accountId == accountId }
+            vm.manualBalanceEnabled(true)
+            vm.currentBalance("1234.56")
+            vm.save()
+            pumpUntil("$type checkpoint saved") { vm.state.value.saved || vm.state.value.error != null }
+
+            assertNull(vm.state.value.error)
+            val persisted = runBlocking { db.accountDao().findById(accountId)!! }
+            assertEquals(123_456L, persisted.manualBalanceOverrideMinorUnits)
+            assertEquals(123_456L, persisted.currentBalanceMinorUnits)
+            assertEquals(type, persisted.accountType)
+        }
+    }
+
+    @Test
+    fun archivedAccountCannotBeResurrectedByAMetadataEditButCanBeRestoredExplicitly() = runBlocking {
+        val accountId = insertAccount(AccountType.WALLET)
+        db.accountDao().softDeleteById(accountId, 10L)
+
+        val vm = editViewModel()
+        vm.load(accountId)
+        pumpUntil("archived editor loaded") { vm.state.value.accountId == accountId }
+        assertTrue(vm.state.value.archived)
+        vm.active(true)
+        vm.hide(false)
+        vm.save()
+        pumpUntil("metadata save completed") { vm.state.value.saved || vm.state.value.error != null }
+
+        val afterEdit = db.accountDao().findById(accountId)!!
+        assertTrue("still archived", afterEdit.deleted)
+        assertFalse("metadata edit cannot revive it", afterEdit.active)
+        assertTrue("metadata edit cannot make it visible", afterEdit.hide)
+
+        assertTrue(accountRepository.restoreAccount(accountId).isSuccess)
+        val restored = db.accountDao().findById(accountId)!!
+        assertFalse(restored.deleted)
+        assertTrue(restored.active)
+        assertFalse(restored.hide)
+    }
+
+    @Test
+    fun archivingAParentBankAlsoArchivesItsLinkedDebitCard() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK)
+        val cardId = insertAccount(AccountType.DEBIT_CARD, parentId = bankId)
+
+        assertTrue(accountRepository.deleteAccountSafely(bankId).getOrThrow())
+
+        assertTrue(db.accountDao().findById(bankId)!!.deleted)
+        assertTrue("linked card must not stay live under an archived parent", db.accountDao().findById(cardId)!!.deleted)
+    }
+
+    @Test
+    fun transactionPickersOnlyOfferLiveVisibleAccounts() = runBlocking {
+        val live = insertAccount(AccountType.WALLET)
+        insertAccount(AccountType.CASH, active = false)
+        insertAccount(AccountType.PREPAID_CARD, hide = true)
+        insertAccount(AccountType.BANK, deleted = true)
+
+        val selectable = db.accountDao().observeSelectable().first()
+        assertEquals(listOf(live), selectable.map { it.id })
+    }
+
+    @Test
+    fun principalMovementsAreTransfersNeverIncomeOrSpend() = runBlocking {
+        val cases = listOf(
+            Triple(AccountType.LOAN, true, TxnKind.LOAN_DISBURSEMENT),
+            Triple(AccountType.LOAN, false, TxnKind.LOAN_REPAYMENT),
+            Triple(AccountType.INVESTMENT, true, TxnKind.INVESTMENT_CONTRIBUTION),
+            Triple(AccountType.INVESTMENT, false, TxnKind.INVESTMENT_WITHDRAWAL),
+            Triple(AccountType.WALLET, true, TxnKind.STORED_VALUE_TOPUP),
+            Triple(AccountType.PREPAID_CARD, true, TxnKind.STORED_VALUE_TOPUP)
+        )
+        cases.forEach { (type, isIncome, expectedKind) ->
+            val accountId = insertAccount(type)
+            val txnId = transactionRepository.addTransaction(
+                NewTransactionInput(
+                    occurredAtEpochMillis = 1_760_000_000_000L,
+                    accountId = accountId,
+                    categoryId = null,
+                    rawCategoryName = "principal",
+                    merchantReceiverSender = "principal",
+                    amount = Money.fromRupees(BigDecimal("100")),
+                    isIncome = isIncome,
+                    paymentType = PaymentType.UPI,
+                    businessPersonal = BusinessPersonal.PERSONAL,
+                    notes = null,
+                    reimbursable = false
+                )
+            )
+            val txn = db.transactionDao().findById(txnId)!!
+            assertEquals(expectedKind, txn.txnKind)
+            assertEquals(if (isIncome) TxnSubType.TRANSFER_IN else TxnSubType.TRANSFER_OUT, txn.txnSubType)
+            assertEquals(TransactionDisplayClass.TRANSFER, TransactionDisplayClassifier.classify(txn))
+
+            // Even a misleading import correction cannot promote a transfer to spend/income.
+            val overridden = txn.copy(reportingClassOverride = if (isIncome) "INCOME" else "EXPENSE")
+            val accounts = mapOf(accountId to db.accountDao().findById(accountId)!!)
+            assertFalse(FinancialSummary.isIncomeRow(overridden, accounts))
+            assertFalse(FinancialSummary.isSpendRow(overridden, accounts))
+        }
+    }
+
+    @Test
+    fun cardBillPaymentWithExpenseSubtypeIsASettlementNotAPurchase() = runBlocking {
+        assertEquals(
+            TransactionSemantics.CARD_PAYMENT,
+            TransactionClassifier.classify(TxnSubType.EXPENSE, TxnKind.CC_BILL_PAYMENT, AccountType.CREDIT_CARD)
+        )
+        assertEquals(
+            TransactionSemantics.TRANSFER_OUT,
+            TransactionClassifier.classify(TxnSubType.EXPENSE, TxnKind.CC_BILL_PAYMENT, AccountType.BANK)
+        )
+
+        val cardId = insertAccount(AccountType.CREDIT_CARD)
+        val card = db.accountDao().findById(cardId)!!
+        val payment = com.moneymanager.app.data.local.entity.TransactionEntity(
+            occurredAtEpochMillis = 1L,
+            rawDateString = "",
+            txnType = com.moneymanager.app.domain.model.TxnType.DEBIT_TRANSACTION,
+            txnSubType = TxnSubType.EXPENSE,
+            txnKind = TxnKind.CC_BILL_PAYMENT,
+            paymentType = PaymentType.UPI,
+            rawPaymentType = PaymentType.UPI.raw,
+            businessPersonal = BusinessPersonal.PERSONAL,
+            merchantReceiverSender = null,
+            categoryId = null,
+            rawCategoryName = null,
+            accountId = cardId,
+            creditMinorUnits = 0L,
+            debitMinorUnits = 10_000L,
+            balanceSnapshotMinorUnits = null,
+            outstandingSnapshotMinorUnits = null,
+            availableLimitSnapshotMinorUnits = null,
+            notes = null,
+            reimbursable = false,
+            reimbursed = false,
+            isHistoricalImport = false,
+            dedupeFingerprint = "cc-expense-leg",
+            reportingClassOverride = "EXPENSE",
+            createdAtEpochMillis = 1L,
+            updatedAtEpochMillis = 1L
+        )
+        val accounts = mapOf(cardId to card)
+        assertFalse(FinancialSummary.isSpendRow(payment, accounts))
+        assertFalse(FinancialSummary.isIncomeRow(payment, accounts))
+    }
+}

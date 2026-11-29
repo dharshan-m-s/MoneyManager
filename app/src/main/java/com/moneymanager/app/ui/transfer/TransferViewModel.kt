@@ -37,7 +37,7 @@ class TransferViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            accountDao.observeActive().collect { accounts ->
+            accountDao.observeSelectable().collect { accounts ->
                 val selectedTo = _ui.value.toAccountId?.takeIf { id -> accounts.any { it.id == id } }
                     ?: accounts.getOrNull(1)?.id
                     ?: accounts.firstOrNull()?.id
