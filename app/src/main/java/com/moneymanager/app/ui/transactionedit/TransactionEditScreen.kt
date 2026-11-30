@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.PaymentType
+import com.moneymanager.app.ui.components.MmAccountPickerSheet
+import com.moneymanager.app.ui.components.rememberHideAmounts
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmLoadingState
@@ -74,6 +76,7 @@ fun TransactionEditScreen(
     viewModel: TransactionEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.ui.collectAsState()
+    val hideAmounts = rememberHideAmounts()
     val categories by viewModel.categories.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val originalInactiveAccountName by viewModel.originalAccountName.collectAsState()
@@ -338,25 +341,16 @@ fun TransactionEditScreen(
     }
 
     if (accountSheet) {
-        MmPickerSheet(
+        MmAccountPickerSheet(
             title = "Choose account",
-            options = accounts
-                .filter { !it.deleted }
-                .map {
-                    MmOption(
-                        id = it.id,
-                        label = it.nickname.ifBlank { it.institutionName },
-                        subtitle = it.accountType.name.replace('_', ' ').lowercase()
-                            .replaceFirstChar { c -> c.uppercase() }
-                    )
-                },
-            selectedId = state.accountId,
-            onSelect = { option ->
-                viewModel.onField { copy(accountId = option.id) }
+            accounts = accounts.filter { !it.deleted },
+            selectedAccountId = state.accountId,
+            onSelect = {
+                viewModel.onField { copy(accountId = it) }
                 accountSheet = false
             },
             onDismiss = { accountSheet = false },
-            searchHint = "Search accounts"
+            hideAmounts = hideAmounts
         )
     }
 

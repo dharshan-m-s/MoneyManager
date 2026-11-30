@@ -11,6 +11,7 @@ import com.moneymanager.app.domain.accounting.AccountingEngine
 import com.moneymanager.app.domain.accounting.AccountingEngine.BillingCycleWindow
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.ui.components.AccountNumberDisplay
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,7 +174,7 @@ class AccountDetailViewModel @Inject constructor(
         AccountDetailUiState(
             account = account,
             isCreditCard = isCard,
-            maskedCardNumber = maskedNumber(account?.sourceAccountId),
+            maskedCardNumber = account?.let(AccountNumberDisplay::forAccount).orEmpty(),
             monthGroups = monthGroups,
             cycleGroups = cycleGroups,
             currentCycle = currentCycle,
@@ -183,11 +184,6 @@ class AccountDetailViewModel @Inject constructor(
             statementDueDateEpochMillis = statementDueDate
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AccountDetailUiState())
-
-    private fun maskedNumber(sourceId: String?): String {
-        val digits = sourceId?.filter { it.isDigit() }.orEmpty()
-        return if (digits.length >= 4) "xxxx${digits.takeLast(4)}" else ""
-    }
 
     fun loadMore() {
         limitFlow.value += PAGE_SIZE

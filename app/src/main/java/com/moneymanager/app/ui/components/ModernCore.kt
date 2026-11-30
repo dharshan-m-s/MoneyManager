@@ -747,9 +747,14 @@ fun MmBottomSheet(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        // Move the whole sheet above the IME. imePadding on the inner content alone is not
+        // enough inside a dialog window, so the keyboard previously covered the lower rows.
+        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -781,7 +786,6 @@ fun MmBottomSheet(
                     Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .imePadding()
                         .padding(horizontal = MmSpacing.screen)
                         .padding(bottom = MmSpacing.xl),
                     content = content

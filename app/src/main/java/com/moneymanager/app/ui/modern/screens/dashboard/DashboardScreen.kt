@@ -785,78 +785,103 @@ private fun SpendingBreakdown(
         addAll(positiveSegments)
         if (restTotal > 0L) add(Triple(MmColors.surfaceMuted, restTotal, "Other"))
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            val reveal by animateFloatAsState(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 640),
-                label = "categoryDonutReveal"
-            )
-            Canvas(Modifier.size(112.dp)) {
-                val stroke = 15.dp.toPx()
-                val gap = 3.5f
-                var startAngle = -90f
-                chartSegments.forEach { (tint, amount, _) ->
-                    val fullSweep = amount.toFloat() / ringTotal.toFloat() * 360f
-                    val sweep = fullSweep * reveal
-                    drawArc(
-                        color = tint,
-                        startAngle = startAngle + gap / 2f,
-                        sweepAngle = (sweep - gap).coerceAtLeast(0f),
-                        useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
-                    )
-                    startAngle += fullSweep
-                }
-            }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            ) {
-                Text("SPENT", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.7.sp), color = MmColors.textTertiary)
-                Text(
-                    MoneyFormat.rupeesNoDecimals(monthSpend),
-                    style = MmType.caption.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                    color = MmColors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+    // The donut is constrained by the card width, not a fixed dp size, so it never collides
+    // with the card border on smaller screens or when the legend has many entries.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val chartSize = (maxWidth * 0.30f).coerceAtLeast(76.dp).coerceAtMost(108.dp)
+        val ringStroke = chartSize * 0.12f
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = MmSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(chartSize), contentAlignment = Alignment.Center) {
+                val reveal by animateFloatAsState(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 640),
+                    label = "categoryDonutReveal"
                 )
-            }
-        }
-        Spacer(Modifier.width(MmSpacing.lg))
-        Column(Modifier.weight(1f)) {
-            chartSegments.forEachIndexed { index, (tint, amount, name) ->
-                if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    MmLegendDot(tint)
-                    Spacer(Modifier.width(MmSpacing.sm))
+                Canvas(Modifier.size(chartSize)) {
+                    val strokePx = ringStroke.toPx()
+                    // Stroke is painted on both sides of the arc path. Inset by half its width
+                    // so the outer edge stays inside the canvas and is never clipped.
+                    val inset = strokePx / 2f + 1.dp.toPx()
+                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                    val arcTopLeft = Offset(inset, inset)
+                    val gap = 2.5f
+                    var startAngle = -90f
+                    chartSegments.forEach { (tint, amount, _) ->
+                        val fullSweep = amount.toFloat() / ringTotal.toFloat() * 360f
+                        val sweep = (fullSweep * reveal - gap).coerceAtLeast(0f)
+                        if (sweep > 0f) {
+                            drawArc(
+                                color = tint,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                startAngle = startAngle + gap / 2f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                            )
+                        }
+                        startAngle += fullSweep
+                    }
+                }
+                val spentText = MoneyFormat.rupeesNoDecimals(monthSpend)
+                val amountFontSize = when {
+                    spentText.length <= 6 -> 11.sp
+                    spentText.length <= 9 -> 9.sp
+                    else -> 8.sp
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) {
                     Text(
-                        name,
-                        style = MmType.body,
+                        "SPENT",
+                        style = MmType.caption.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
+                        color = MmColors.textTertiary
+                    )
+                    Text(
+                        spentText,
+                        style = MmType.caption.copy(fontSize = amountFontSize, fontWeight = FontWeight.Bold),
                         color = MmColors.textPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        MoneyFormat.rupeesNoDecimals(Money(amount)),
-                        style = MmType.caption,
-                        color = MmColors.textSecondary,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        "${amount * 100L / ringTotal}%",
-                        style = MmType.caption,
-                        color = MmColors.textTertiary,
-                        modifier = Modifier.width(34.dp),
-                        maxLines = 1
-                    )
+                }
+            }
+            Spacer(Modifier.width(MmSpacing.md))
+            Column(Modifier.weight(1f)) {
+                chartSegments.forEachIndexed { index, (tint, amount, name) ->
+                    if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        MmLegendDot(tint)
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            name,
+                            style = MmType.body,
+                            color = MmColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            MoneyFormat.rupeesNoDecimals(Money(amount)),
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            "${amount * 100L / ringTotal}%",
+                            style = MmType.caption,
+                            color = MmColors.textTertiary,
+                            modifier = Modifier.width(34.dp),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

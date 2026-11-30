@@ -46,6 +46,7 @@ import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.MmTopBarAction
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.bankAccountPickerValue
+import com.moneymanager.app.ui.components.rememberHideAmounts
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -58,6 +59,7 @@ fun AccountCreateScreen(
     viewModel: AccountCreateViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val hideAmounts = rememberHideAmounts()
     LaunchedEffect(accountType) { viewModel.initialize(accountType) }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
@@ -147,7 +149,7 @@ fun AccountCreateScreen(
                         isDebit && state.bankAccountMode == BankAccountLinkMode.CREATE_NEW ->
                             "New ${state.institutionName.ifBlank { "bank" }} account  ·  •••• ${state.newBankAccountNumber.takeLast(4)}"
                         state.bankAccountMode == BankAccountLinkMode.EXISTING ->
-                            bankAccountPickerValue(selectedBank)
+                            bankAccountPickerValue(selectedBank, hideAmounts)
                         else ->
                             if (isDebit) "Standalone debit card (no bank link)" else "No linked bank account"
                     }
@@ -287,7 +289,8 @@ fun AccountCreateScreen(
             standaloneLabel = if (isDebit) "Standalone debit card (no bank link)" else "No linked bank account",
             allowCreateNew = isDebit,
             onCreateNew = { viewModel.bankAccountMode(BankAccountLinkMode.CREATE_NEW) },
-            institutionFilter = state.institutionName.takeIf { isDebit }
+            institutionFilter = state.institutionName.takeIf { isDebit },
+            hideAmounts = hideAmounts
         )
     }
 }

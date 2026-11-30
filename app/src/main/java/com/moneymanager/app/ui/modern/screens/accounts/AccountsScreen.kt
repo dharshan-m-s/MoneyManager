@@ -589,7 +589,7 @@ private fun AccountRow(
         else -> "Available balance"
     }
     val issuer = account.institutionName.orEmpty().ifBlank { account.nickname.orEmpty() }
-    val masked = com.moneymanager.app.ui.components.maskedCardNumberFromSourceId(account.sourceAccountId)
+    val masked = com.moneymanager.app.ui.components.AccountNumberDisplay.forAccount(account)
     val secondary = listOfNotNull(
         issuer.takeIf { it.isNotBlank() && it != account.nickname },
         masked?.takeIf { it.isNotBlank() },

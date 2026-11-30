@@ -41,13 +41,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.ui.components.accountTypePickerSubtitle
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPickerField
-import com.moneymanager.app.ui.components.MmPickerSheet
+import com.moneymanager.app.ui.components.MmAccountPickerSheet
+import com.moneymanager.app.ui.components.rememberHideAmounts
 import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.mmGlassHighlight
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
@@ -65,6 +67,7 @@ fun TransferScreen(
     viewModel: TransferViewModel = hiltViewModel()
 ) {
     val state by viewModel.ui.collectAsState()
+    val hideAmounts = rememberHideAmounts()
     var fromSheet by remember { mutableStateOf(false) }
     var toSheet by remember { mutableStateOf(false) }
 
@@ -77,7 +80,7 @@ fun TransferScreen(
         MmOption(
             id = it.id,
             label = it.nickname.ifBlank { it.institutionName },
-            subtitle = it.accountType.name.replace('_', ' ').lowercase().replaceFirstChar { c -> c.uppercase() }
+            subtitle = accountTypePickerSubtitle(it)
         )
     }
     val fromName = options.firstOrNull { it.id == state.fromAccountId }?.label.orEmpty()
@@ -245,23 +248,23 @@ fun TransferScreen(
     }
 
     if (fromSheet) {
-        MmPickerSheet(
+        MmAccountPickerSheet(
             title = "Transfer from",
-            options = options,
-            selectedId = state.fromAccountId,
-            onSelect = { option -> viewModel.onFromSelected(option.id); fromSheet = false },
+            accounts = state.accounts,
+            selectedAccountId = state.fromAccountId,
+            onSelect = { viewModel.onFromSelected(it); fromSheet = false },
             onDismiss = { fromSheet = false },
-            searchHint = "Search accounts"
+            hideAmounts = hideAmounts
         )
     }
     if (toSheet) {
-        MmPickerSheet(
+        MmAccountPickerSheet(
             title = "Transfer to",
-            options = options,
-            selectedId = state.toAccountId,
-            onSelect = { option -> viewModel.onToSelected(option.id); toSheet = false },
+            accounts = state.accounts,
+            selectedAccountId = state.toAccountId,
+            onSelect = { viewModel.onToSelected(it); toSheet = false },
             onDismiss = { toSheet = false },
-            searchHint = "Search accounts"
+            hideAmounts = hideAmounts
         )
     }
 }

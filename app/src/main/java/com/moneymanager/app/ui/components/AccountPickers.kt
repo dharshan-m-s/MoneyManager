@@ -27,9 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.data.local.entity.AccountEntity
-import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.Institution
 import com.moneymanager.app.domain.model.InstitutionCatalog
+import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -54,8 +54,10 @@ fun MmInstitutionPickerField(
 }
 
 /**
- * Searchable issuer sheet with real bundled logos. Custom entry is available only as an explicit
- * last resort; common banks such as SBI are always selected from the directory.
+ * Searchable issuer sheet with real bundled logos. Banks, wallets, prepaid issuers and cards that
+ * are in the directory are always choose-and-tap. "Others" is a permanent, explicit escape hatch
+ * for an institution that is genuinely not listed; it opens a name field instead of filling the
+ * form with free text by default.
  */
 @Composable
 fun MmInstitutionPickerSheet(
@@ -67,17 +69,15 @@ fun MmInstitutionPickerSheet(
     allowCustom: Boolean = true
 ) {
     MmBottomSheet(title = title, onDismiss = onDismiss) {
-        var query = rememberSaveable { mutableStateOf("") }
-        val value = query.value
+        val queryState = rememberSaveable { mutableStateOf("") }
+        val customNameState = rememberSaveable { mutableStateOf("") }
+        val customModeState = rememberSaveable { mutableStateOf(false) }
+        val value = queryState.value
         val filtered = remember(value, institutions) {
             val q = value.trim()
             if (q.isBlank()) institutions else institutions.filter {
                 it.name.contains(q, ignoreCase = true) || it.aliases.any { alias -> alias.contains(q, ignoreCase = true) }
             }
-        }
-        val exactMatch = remember(value, institutions) {
-            val q = value.trim()
-            q.isNotBlank() && institutions.any { it.matches(q) }
         }
         val currentIsListed = remember(selectedName, institutions) {
             selectedName.isBlank() || institutions.any { it.matches(selectedName) }
@@ -85,84 +85,123 @@ fun MmInstitutionPickerSheet(
 
         MmSearchField(
             value = value,
-            onValueChange = { query.value = it },
+            onValueChange = { queryState.value = it },
             hint = "Search by bank or issuer name",
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(MmSpacing.sm))
 
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
-            if (value.isBlank() && !currentIsListed) {
-                item {
-                    PickerSectionLabel("Current selection")
-                    MmCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
-                        onClick = { onSelect(selectedName); onDismiss() }
-                    ) {
-                        PickerRowContent(
-                            name = selectedName,
-                            subtitle = "Keep the name already on this account",
-                            selected = true
-                        )
+        if (customModeState.value) {
+            PickerSectionLabel("Other institution")
+            MmTextField(
+                value = customNameState.value,
+                onValueChange = { customNameState.value = it },
+                label = "Institution name",
+                placeholder = "Enter the name exactly as you know it",
+                supportingText = "Only use this when the institution is not listed above."
+            )
+            Spacer(Modifier.height(MmSpacing.md))
+            MmPrimaryButton(
+                text = "Use this name",
+                onClick = {
+                    val name = customNameState.value.trim()
+                    if (name.isNotBlank()) {
+                        onSelect(name)
+                        onDismiss()
                     }
-                }
+                },
+                enabled = customNameState.value.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(MmSpacing.sm))
+            MmCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { customModeState.value = false }
+            ) {
+                Text(
+                    "Back to directory",
+                    style = MmType.body,
+                    color = MmColors.textSecondary
+                )
             }
-
-            val popular = if (value.isBlank()) filtered.filter { it.popular } else emptyList()
-            if (popular.isNotEmpty()) {
-                item { PickerSectionLabel("Popular") }
-                items(popular, key = { "popular-${it.name}" }) { institution ->
-                    InstitutionRow(institution, selectedName, onSelect, onDismiss)
-                }
-            }
-
-            val regular = if (value.isBlank()) filtered.filter { !it.popular } else filtered
-            if (regular.isNotEmpty()) {
-                item {
-                    PickerSectionLabel(if (value.isBlank()) "All institutions" else "Matching institutions")
-                }
-                items(regular, key = { "institution-${it.name}" }) { institution ->
-                    InstitutionRow(institution, selectedName, onSelect, onDismiss)
-                }
-            }
-
-            if (allowCustom && value.isNotBlank() && !exactMatch) {
-                item {
-                    PickerSectionLabel("Not in the directory")
-                    MmCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
-                        onClick = { onSelect(value.trim()); onDismiss() }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
-                            Spacer(Modifier.width(MmSpacing.md))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Use \"${value.trim()}\"",
-                                    style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MmColors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "Only choose this when the institution is not listed above",
-                                    style = MmType.caption,
-                                    color = MmColors.textSecondary
-                                )
-                            }
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+                if (value.isBlank() && !currentIsListed) {
+                    item {
+                        PickerSectionLabel("Current selection")
+                        MmCard(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                            onClick = { onSelect(selectedName); onDismiss() }
+                        ) {
+                            PickerRowContent(
+                                name = selectedName,
+                                subtitle = "Keep the name already on this account",
+                                selected = true
+                            )
                         }
                     }
                 }
-            }
 
-            if (filtered.isEmpty() && (!allowCustom || value.isBlank())) {
-                item {
-                    Text(
-                        "No institution matches \"$value\".",
-                        style = MmType.caption,
-                        color = MmColors.textSecondary,
-                        modifier = Modifier.padding(vertical = MmSpacing.lg)
-                    )
+                val popular = if (value.isBlank()) filtered.filter { it.popular } else emptyList()
+                if (popular.isNotEmpty()) {
+                    item { PickerSectionLabel("Popular") }
+                    items(popular, key = { "popular-${it.name}" }) { institution ->
+                        InstitutionRow(institution, selectedName, onSelect, onDismiss)
+                    }
+                }
+
+                val regular = if (value.isBlank()) filtered.filter { !it.popular } else filtered
+                if (regular.isNotEmpty()) {
+                    item {
+                        PickerSectionLabel(if (value.isBlank()) "All institutions" else "Matching institutions")
+                    }
+                    items(regular, key = { "institution-${it.name}" }) { institution ->
+                        InstitutionRow(institution, selectedName, onSelect, onDismiss)
+                    }
+                }
+
+                if (regular.isEmpty() && popular.isEmpty() && !allowCustom) {
+                    item {
+                        Text(
+                            "No institution matches \"$value\".",
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            modifier = Modifier.padding(vertical = MmSpacing.lg)
+                        )
+                    }
+                }
+
+                if (allowCustom) {
+                    item {
+                        PickerSectionLabel("Other")
+                        MmCard(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                            onClick = {
+                                customNameState.value = value.trim()
+                                customModeState.value = true
+                            }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
+                                Spacer(Modifier.width(MmSpacing.md))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Others",
+                                        style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MmColors.textPrimary
+                                    )
+                                    Text(
+                                        if (value.isBlank()) "Use a bank or provider not listed above"
+                                        else "Add \"${value.trim()}\" as written",
+                                        style = MmType.caption,
+                                        color = MmColors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -194,7 +233,9 @@ private fun PickerRowContent(
     logoName: String? = null,
     name: String,
     subtitle: String,
-    selected: Boolean
+    selected: Boolean,
+    balance: Money? = null,
+    hideAmounts: Boolean = false
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (logoName != null) {
@@ -209,9 +250,38 @@ private fun PickerRowContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(subtitle, style = MmType.caption, color = MmColors.textSecondary)
+            Text(
+                subtitle,
+                style = MmType.caption,
+                color = MmColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (balance != null) {
+            Spacer(Modifier.width(MmSpacing.sm))
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.width(104.dp)
+            ) {
+                Text(
+                    if (hideAmounts) "••••" else MoneyFormat.rupeesCompact(balance),
+                    style = MmType.caption.copy(fontWeight = FontWeight.SemiBold),
+                    color = MmColors.textPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "Balance",
+                    style = MmType.caption,
+                    color = MmColors.textTertiary,
+                    maxLines = 1
+                )
+            }
         }
         if (selected) {
+            Spacer(Modifier.width(MmSpacing.sm))
             Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MmColors.accent)
         }
     }
@@ -234,13 +304,14 @@ fun accountPickerSubtitle(account: AccountEntity): String {
     return if (reference.isNullOrBlank()) bank else "$bank  ·  $reference"
 }
 
-/** Last four digits for a user-created bank account, with imported IDs as a safe fallback. */
-fun maskedAccountReference(account: AccountEntity): String? {
-    val stored = AccountTypeMetadataCodec.decode(account.metadataJson).accountNumberLast4
-        .filter(Char::isDigit)
-        .takeLast(4)
-        .takeIf { it.length == 4 }
-    return stored?.let { "•••• $it" } ?: maskedCardNumberFromSourceId(account.sourceAccountId)
+/** Last four digits for a user-created account, with imported IDs as a safe fallback. */
+fun maskedAccountReference(account: AccountEntity): String? = AccountNumberDisplay.forAccount(account)
+
+/** Type followed by the institution and masked number, for generic account pickers. */
+fun accountTypePickerSubtitle(account: AccountEntity): String {
+    val type = account.accountType.name.replace('_', ' ').lowercase()
+        .replaceFirstChar { it.uppercase() }
+    return "$type  ·  ${accountPickerSubtitle(account)}"
 }
 
 @Composable
@@ -253,7 +324,8 @@ fun MmBankAccountPickerSheet(
     standaloneLabel: String = "Continue without a bank account",
     allowCreateNew: Boolean = false,
     onCreateNew: () -> Unit = {},
-    institutionFilter: String? = null
+    institutionFilter: String? = null,
+    hideAmounts: Boolean = false
 ) {
     MmBottomSheet(title = title, onDismiss = onDismiss) {
         var query = rememberSaveable { mutableStateOf("") }
@@ -346,7 +418,9 @@ fun MmBankAccountPickerSheet(
                             logoName = account.institutionName.ifBlank { account.nickname },
                             name = account.nickname.ifBlank { account.institutionName },
                             subtitle = accountPickerSubtitle(account),
-                            selected = account.id == selectedAccountId
+                            selected = account.id == selectedAccountId,
+                            balance = Money(account.currentBalanceMinorUnits),
+                            hideAmounts = hideAmounts
                         )
                     }
                 }
@@ -355,6 +429,82 @@ fun MmBankAccountPickerSheet(
     }
 }
 
-/** Field value that always includes the bank name and masked number when both are known. */
-fun bankAccountPickerValue(account: AccountEntity?): String =
-    if (account == null) "" else "${account.nickname.ifBlank { "Bank account" }}  ·  ${accountPickerSubtitle(account)}"
+/**
+ * Generic account sheet for transfers and transaction editing. Every row keeps the bundled
+ * institution artwork next to the account name and the type/institution/masked-number subtitle.
+ */
+@Composable
+fun MmAccountPickerSheet(
+    title: String,
+    accounts: List<AccountEntity>,
+    selectedAccountId: Long?,
+    onSelect: (Long) -> Unit,
+    onDismiss: () -> Unit,
+    searchHint: String = "Search accounts",
+    hideAmounts: Boolean = false
+) {
+    MmBottomSheet(title = title, onDismiss = onDismiss) {
+        val queryState = rememberSaveable { mutableStateOf("") }
+        val query = queryState.value
+        val filtered = remember(query, accounts, hideAmounts) {
+            val q = query.trim()
+            if (q.isBlank()) accounts else accounts.filter { account ->
+                buildList {
+                    add(account.nickname)
+                    add(account.institutionName)
+                    add(accountTypePickerSubtitle(account))
+                    if (!hideAmounts) {
+                        add(MoneyFormat.rupeesCompact(Money(account.currentBalanceMinorUnits)))
+                    }
+                }.any { it.contains(q, ignoreCase = true) }
+            }
+        }
+        MmSearchField(
+            value = query,
+            onValueChange = { queryState.value = it },
+            hint = searchHint,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(MmSpacing.sm))
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+            if (filtered.isEmpty()) {
+                item {
+                    Text(
+                        "No account matches \"$query\".",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
+                        modifier = Modifier.padding(vertical = MmSpacing.lg)
+                    )
+                }
+            } else {
+                items(filtered, key = { it.id }) { account ->
+                    MmCard(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                        onClick = { onSelect(account.id); onDismiss() }
+                    ) {
+                        PickerRowContent(
+                            logoName = account.institutionName.ifBlank { account.nickname },
+                            name = account.nickname.ifBlank { account.institutionName },
+                            subtitle = accountTypePickerSubtitle(account),
+                            selected = account.id == selectedAccountId,
+                            balance = Money(account.currentBalanceMinorUnits),
+                            hideAmounts = hideAmounts
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Field value that includes the bank name, masked number and available balance when known. */
+fun bankAccountPickerValue(account: AccountEntity?, hideAmounts: Boolean = false): String {
+    if (account == null) return ""
+    val balance = if (hideAmounts) {
+        "••••"
+    } else {
+        MoneyFormat.rupeesCompact(Money(account.currentBalanceMinorUnits))
+    }
+    return "${account.nickname.ifBlank { "Bank account" }}  ·  ${accountPickerSubtitle(account)}" +
+        "  ·  $balance"
+}

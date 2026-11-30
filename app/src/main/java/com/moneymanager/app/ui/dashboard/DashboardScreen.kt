@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,6 +57,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.dao.CategoryTotal
 import com.moneymanager.app.domain.model.Money
@@ -753,90 +757,104 @@ private fun SpendingBreakdown(
     categoryNames: Map<Long, String>,
     monthSpend: Money
 ) {
-    val total = rows.sumOf { it.total }.takeIf { it > 0L } ?: 1L
-    val restTotal = (monthSpend.minorUnits - total).coerceAtLeast(0L)
     val segments = rows.map { row ->
         val name = categoryNames[row.categoryId] ?: "Uncategorised"
         Triple(mmCategoryTint(name), row.total, name)
+    }.filter { it.second > 0L }
+    val categoryTotal = segments.sumOf { it.second }
+    val restTotal = (monthSpend.minorUnits - categoryTotal).coerceAtLeast(0L)
+    val ringTotal = (categoryTotal + restTotal).coerceAtLeast(1L)
+    val chartSegments = buildList {
+        addAll(segments)
+        if (restTotal > 0L) add(Triple(MmColors.surfaceMuted, restTotal, "Other"))
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            val restColor = MmColors.surfaceMuted
-            Canvas(Modifier.size(104.dp)) {
-                val stroke = 15f
-                val gap = 3.5f
-                var startAngle = -90f
-                val ringTotal = (total + restTotal).toFloat()
-                fun sweepOf(amount: Long): Float = (amount.toFloat() / ringTotal) * 360f
-                segments.forEach { (tint, amount, _) ->
-                    val sweep = sweepOf(amount)
-                    if (sweep > 0.5f) {
-                        drawArc(
-                            color = tint,
-                            startAngle = startAngle + gap / 2f,
-                            sweepAngle = (sweep - gap).coerceAtLeast(1f),
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val chartSize = (maxWidth * 0.30f).coerceAtLeast(76.dp).coerceAtMost(108.dp)
+        val ringStroke = chartSize * 0.12f
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = MmSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(chartSize), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(chartSize)) {
+                    val strokePx = ringStroke.toPx()
+                    // Keep the full stroke inside the canvas; a centered stroke was clipped
+                    // at the card edge and hid parts of the ring.
+                    val inset = strokePx / 2f + 1.dp.toPx()
+                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                    val arcTopLeft = Offset(inset, inset)
+                    val gap = 2.5f
+                    var startAngle = -90f
+                    chartSegments.forEach { (tint, amount, _) ->
+                        val fullSweep = amount.toFloat() / ringTotal.toFloat() * 360f
+                        val sweep = fullSweep - gap
+                        if (sweep > 0f) {
+                            drawArc(
+                                color = tint,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                startAngle = startAngle + gap / 2f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                            )
+                        }
+                        startAngle += fullSweep
                     }
-                    startAngle += sweep
                 }
-                if (restTotal > 0L) {
-                    val sweep = sweepOf(restTotal)
-                    drawArc(
-                        color = restColor,
-                        startAngle = startAngle + gap / 2f,
-                        sweepAngle = (sweep - gap).coerceAtLeast(1f),
-                        useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                    )
+                val spentText = MoneyFormat.rupeesNoDecimals(monthSpend)
+                val amountFontSize = when {
+                    spentText.length <= 6 -> 11.sp
+                    spentText.length <= 9 -> 9.sp
+                    else -> 8.sp
                 }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Spent", style = MmType.caption, color = MmColors.textSecondary)
-                Text(
-                    MoneyFormat.rupeesNoDecimals(monthSpend),
-                    style = MmType.label,
-                    fontWeight = FontWeight.Bold,
-                    color = MmColors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-        Spacer(Modifier.width(MmSpacing.lg))
-        Column(Modifier.weight(1f)) {
-            segments.forEachIndexed { index, (tint, amount, name) ->
-                if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    MmLegendDot(tint)
-                    Spacer(Modifier.width(MmSpacing.sm))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) {
+                    Text("Spent", style = MmType.caption, color = MmColors.textSecondary)
                     Text(
-                        name,
-                        style = MmType.body,
+                        spentText,
+                        style = MmType.label.copy(fontSize = amountFontSize),
+                        fontWeight = FontWeight.Bold,
                         color = MmColors.textPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        MoneyFormat.rupeesNoDecimals(Money(amount)),
-                        style = MmType.caption,
-                        color = MmColors.textSecondary,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        "${amount * 100 / total}%",
-                        style = MmType.caption,
-                        color = MmColors.textTertiary,
-                        modifier = Modifier.width(34.dp),
-                        maxLines = 1
-                    )
+                }
+            }
+            Spacer(Modifier.width(MmSpacing.md))
+            Column(Modifier.weight(1f)) {
+                chartSegments.forEachIndexed { index, (tint, amount, name) ->
+                    if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        MmLegendDot(tint)
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            name,
+                            style = MmType.body,
+                            color = MmColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            MoneyFormat.rupeesNoDecimals(Money(amount)),
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            "${amount * 100L / ringTotal}%",
+                            style = MmType.caption,
+                            color = MmColors.textTertiary,
+                            modifier = Modifier.width(34.dp),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

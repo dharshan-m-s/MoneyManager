@@ -335,10 +335,13 @@ fun MmWalletCard(
     maskedNumberOverride: String? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val suffix = if (account.accountType == AccountType.CREDIT_CARD || account.accountType == AccountType.DEBIT_CARD) {
-        maskedCardNumberFromSourceId(account.sourceAccountId)
+    val suffix = if (account.accountType == AccountType.CREDIT_CARD ||
+        account.accountType == AccountType.DEBIT_CARD ||
+        account.accountType == AccountType.PREPAID_CARD
+    ) {
+        AccountNumberDisplay.forAccount(account)
     } else null
-    val overrideSuffix = maskedCardNumberFromSourceId(maskedNumberOverride)
+    val overrideSuffix = AccountNumberDisplay.masked(maskedNumberOverride)
     val typeLabel = when (account.accountType) {
         AccountType.CREDIT_CARD -> "Credit"
         AccountType.DEBIT_CARD -> "Debit"
@@ -565,7 +568,7 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
                     )
                 }
                 Text(
-                    "••••  " + account.sourceAccountId.filter(Char::isDigit).takeLast(4).ifBlank { "----" },
+                    AccountNumberDisplay.forAccount(account) ?: "ACCOUNT DETAILS PRIVATE",
                     color = Color.White.copy(alpha = 0.70f),
                     fontSize = 9.sp,
                     letterSpacing = 0.8.sp
@@ -588,8 +591,7 @@ fun MmBankAccountCard(
     val issuer = account.institutionName.ifBlank { "Bank" }
     val palette = bankAccountPalette(issuer)
     val shape = RoundedCornerShape(26.dp)
-    val suffix = account.sourceAccountId.filter(Char::isDigit).takeLast(4)
-    val numberText = if (suffix.length == 4) "••••  $suffix" else "ACCOUNT DETAILS PRIVATE"
+    val numberText = AccountNumberDisplay.forAccount(account) ?: "ACCOUNT DETAILS PRIVATE"
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -763,10 +765,7 @@ private fun bankAccountPalette(issuer: String): List<Color> = when {
 }
 
 /** Returns a display-safe last-four value; the original identifier is never returned. */
-internal fun maskedCardNumberFromSourceId(sourceId: String?): String? {
-    val suffix = sourceId?.filter(Char::isDigit)?.takeLast(4)?.takeIf { it.length == 4 } ?: return null
-    return "•••• $suffix"
-}
+internal fun maskedCardNumberFromSourceId(sourceId: String?): String? = AccountNumberDisplay.masked(sourceId)
 
 private fun walletPalette(issuer: String): List<Color> = when {
     issuer.contains("FEDERAL", ignoreCase = true) ->

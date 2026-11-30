@@ -62,7 +62,8 @@ import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
 import com.moneymanager.app.ui.components.MmPickerField
 import com.moneymanager.app.ui.components.MmWalletCard
 import com.moneymanager.app.ui.components.bankAccountPickerValue
-import com.moneymanager.app.ui.components.maskedCardNumberFromSourceId
+import com.moneymanager.app.ui.components.AccountNumberDisplay
+import com.moneymanager.app.ui.components.rememberHideAmounts
 import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
@@ -86,6 +87,7 @@ fun AccountEditScreen(
     viewModel: AccountEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    val hideAmounts = rememberHideAmounts()
     LaunchedEffect(accountId) { viewModel.load(accountId); viewModel.checkDelete() }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
     LaunchedEffect(state.deleted) { if (state.deleted) onDeleted() }
@@ -110,9 +112,8 @@ fun AccountEditScreen(
         state.fundingBankId
     }
     val selectedBank = state.bankOptions.firstOrNull { it.id == linkedBankId }
-    val cardMaskedNumber = state.metadata.cardLast4.takeIf { it.length == 4 }
-        ?.let { "•••• $it" }
-        ?: maskedCardNumberFromSourceId(state.sourceAccountId)
+    val cardMaskedNumber = AccountNumberDisplay.masked(state.metadata.cardLast4)
+        ?: AccountNumberDisplay.masked(state.sourceAccountId)
 
     Box(Modifier.fillMaxSize().background(MmColors.background)) {
         MoneyManagerTopBar(
@@ -243,7 +244,7 @@ fun AccountEditScreen(
                     Spacer(Modifier.height(MmSpacing.sm))
                     MmPickerField(
                         label = if (isDebit) "Bank account" else "Funding bank account",
-                        value = bankAccountPickerValue(selectedBank),
+                        value = bankAccountPickerValue(selectedBank, hideAmounts),
                         onClick = { bankSheetOpen = true },
                         placeholder = if (isDebit) "Standalone debit card" else "No linked bank account"
                     )
@@ -474,7 +475,8 @@ fun AccountEditScreen(
             onDismiss = { bankSheetOpen = false },
             standaloneLabel = if (isDebit) "Standalone debit card (no bank link)" else "No linked bank account",
             allowCreateNew = false,
-            institutionFilter = state.institutionName.takeIf { isDebit }
+            institutionFilter = state.institutionName.takeIf { isDebit },
+            hideAmounts = hideAmounts
         )
     }
 }
