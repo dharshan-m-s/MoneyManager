@@ -51,7 +51,6 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -212,14 +211,15 @@ fun CreditCardFormScreen(
                 Spacer(Modifier.height(MmSpacing.md))
                 MmTextField(
                     value = state.cardNumber,
-                    onValueChange = { viewModel.onField { copy(cardNumber = it) } },
-                    label = "Card number / reference",
-                    placeholder = "Enter card number",
-                    keyboardType = KeyboardType.NumberPassword,
-                    visualTransformation = PasswordVisualTransformation(),
+                    onValueChange = { raw ->
+                        viewModel.onField { copy(cardNumber = raw.filter(Char::isDigit).take(4)) }
+                    },
+                    label = "Card last 4 digits",
+                    placeholder = "1234",
+                    keyboardType = KeyboardType.Number,
                     isError = state.cardNumberError != null,
                     supportingText = state.cardNumberError
-                        ?: "Hidden while typing. Only the last four digits appear on card previews."
+                        ?: "Only the last four digits are needed. They appear on card previews."
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 MmTextField(

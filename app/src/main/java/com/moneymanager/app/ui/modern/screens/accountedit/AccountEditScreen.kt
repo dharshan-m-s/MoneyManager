@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -201,18 +200,17 @@ fun AccountEditScreen(
                     )
                     Spacer(Modifier.height(MmSpacing.md))
                 }
-                val sensitiveCardId = AccountTypeCatalog.info(state.accountType).isCard
-                // Source identity is fixed at creation. Import mapping/dedupe depends on it, so
-                // the editor shows it but never rewrites it.
-                MmTextField(
-                    value = state.sourceAccountId,
-                    onValueChange = viewModel::sourceAccountId,
-                    label = if (sensitiveCardId) "Card number / reference" else "Account ID",
-                    supportingText = "Fixed at creation to keep imported history mapped correctly.",
-                    visualTransformation = if (sensitiveCardId) PasswordVisualTransformation()
-                        else androidx.compose.ui.text.input.VisualTransformation.None,
-                    enabled = false
-                )
+                // Cards expose their last four once, in the type-specific details section below.
+                // The internal source id is fixed at creation for import mapping and is not a PIN.
+                if (!AccountTypeCatalog.info(state.accountType).isCard) {
+                    MmTextField(
+                        value = state.sourceAccountId,
+                        onValueChange = viewModel::sourceAccountId,
+                        label = "Account ID",
+                        supportingText = "Fixed at creation to keep imported history mapped correctly.",
+                        enabled = false
+                    )
+                }
             }
 
             if (state.archived) {
@@ -286,7 +284,12 @@ fun AccountEditScreen(
                                 viewModel.metadata(field.key, value.take(field.maxLength))
                             },
                             label = if (field.required) "${field.label} *" else field.label,
-                            placeholder = field.placeholder
+                            placeholder = field.placeholder,
+                            keyboardType = if (field.digitsOnly) {
+                                androidx.compose.ui.text.input.KeyboardType.Number
+                            } else {
+                                androidx.compose.ui.text.input.KeyboardType.Text
+                            }
                         )
                         if (index < metadataFields.lastIndex) Spacer(Modifier.height(MmSpacing.md))
                     }

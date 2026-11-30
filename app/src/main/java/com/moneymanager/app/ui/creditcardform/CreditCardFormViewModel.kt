@@ -21,6 +21,8 @@ import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadata
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.domain.model.Money
@@ -32,6 +34,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import javax.inject.Inject
 
 data class CreditCardFormState(
@@ -135,10 +138,17 @@ class CreditCardFormViewModel @Inject constructor(
             val linkedBill = billDao.findByLinkedAccountId(account.id)
             val cycleStartDay = account.billingCycleStartDay ?: 1
             val now = System.currentTimeMillis()
+            val storedLast4 = AccountTypeMetadataCodec.decode(account.metadataJson).cardLast4
+                .filter(Char::isDigit)
+            val legacyLast4 = if (storedLast4.length == 4) {
+                storedLast4
+            } else {
+                account.sourceAccountId.filter(Char::isDigit).takeLast(4)
+            }
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
                 billerName = InstitutionCatalog.resolve(account.institutionName),
-                cardNumber = account.sourceAccountId,
+                cardNumber = legacyLast4,
                 nickname = account.nickname,
                 outstanding = account.outstandingMinorUnits?.let { plain(Money(it)) }.orEmpty(),
                 outstandingEdited = false,
@@ -226,11 +236,10 @@ class CreditCardFormViewModel @Inject constructor(
     fun save() {
         val s = _ui.value
         val billerError = if (s.billerName.isBlank()) "Choose the card issuer" else null
-        val cardDigits = s.cardNumber.filter { it.isDigit() }
+        val cardDigits = s.cardNumber.filter(Char::isDigit)
         val cardError = when {
-            s.cardNumber.isBlank() -> "Enter the card number or reference id"
-            cardDigits.length > 19 -> "That card number looks too long"
-            cardDigits.length in 1..3 -> "Enter at least the last 4 digits"
+            s.cardNumber.isBlank() -> "Enter the last 4 digits of the card"
+            cardDigits.length != 4 -> "Enter exactly the last 4 digits of the card"
             else -> null
         }
         val outstandingError = if (s.outstanding.isNotBlank() && parseAmount(s.outstanding) == null) "Enter a valid amount" else null
@@ -277,6 +286,9 @@ class CreditCardFormViewModel @Inject constructor(
                     // Keep the legacy adjustment populated for older readers and backups. The transaction
                     // watermark is authoritative for current calculations, so this does not double-count.
                     val adjustment = if (s.outstandingEdited) outstanding else existing.outstandingAdjustmentMinorUnits
+                    val updatedMetadata = AccountTypeMetadataCodec.encode(
+                        AccountTypeMetadataCodec.decode(existing.metadataJson).copy(cardLast4 = cardDigits)
+                    )
                     database.withTransaction {
                         // Read the event boundary in the same SQLite transaction as the checkpoint.
                         val checkpointWatermark = if (s.outstandingEdited) {
@@ -285,7 +297,9 @@ class CreditCardFormViewModel @Inject constructor(
                         accountDao.update(
                             existing.copy(
                                 institutionName = s.billerName.trim(),
-                                sourceAccountId = s.cardNumber.trim(),
+                                // Source identity stays fixed for import/dedupe history.
+                                sourceAccountId = existing.sourceAccountId,
+                                metadataJson = updatedMetadata,
                                 nickname = s.nickname.ifBlank { s.billerName.trim() },
                                 outstandingMinorUnits = effectiveOutstanding,
                                 outstandingCheckpointMinorUnits = if (s.outstandingEdited) outstanding else existing.outstandingCheckpointMinorUnits,
@@ -308,18 +322,24 @@ class CreditCardFormViewModel @Inject constructor(
                         accountingService.recalculateAccounts(setOf(cardId))
                     }
                 } else {
-                    val clash = accountDao.findBySourceAccountId(s.cardNumber.trim())
+                    // Only the last four digits are user input. The source id remains a unique
+                    // internal identity, ending in those digits for imported-data fallbacks.
+                    val sourceAccountId = "CC-${UUID.randomUUID().toString().take(8)}-$cardDigits"
+                    val clash = accountDao.findBySourceAccountId(sourceAccountId)
                     if (clash != null) {
                         _ui.value = _ui.value.copy(
                             saving = false,
-                            cardNumberError = "Another account already uses this number"
+                            cardNumberError = "Could not create a unique card reference"
                         )
                         return@launch
                     }
                     database.withTransaction {
                         cardId = accountDao.insert(
                             AccountEntity(
-                                sourceAccountId = s.cardNumber.trim(),
+                                sourceAccountId = sourceAccountId,
+                                metadataJson = AccountTypeMetadataCodec.encode(
+                                    AccountTypeMetadata(cardLast4 = cardDigits)
+                                ),
                                 institutionName = s.billerName.trim(),
                                 nickname = s.nickname.ifBlank { s.billerName.trim() },
                                 accountType = AccountType.CREDIT_CARD,
@@ -350,7 +370,7 @@ class CreditCardFormViewModel @Inject constructor(
                 val billId = upsertLinkedBill(
                     cardId = cardId,
                     billerName = s.billerName.trim(),
-                    cardNumber = s.cardNumber.trim(),
+                    cardLast4 = cardDigits,
                     nickname = s.nickname.ifBlank { s.billerName.trim() },
                     dueEpoch = s.dueDateEpochMillis,
                     dueDateWasEdited = s.dueDateEdited,
@@ -380,7 +400,7 @@ class CreditCardFormViewModel @Inject constructor(
     private suspend fun upsertLinkedBill(
         cardId: Long,
         billerName: String,
-        cardNumber: String,
+        cardLast4: String,
         nickname: String,
         dueEpoch: Long?,
         dueDateWasEdited: Boolean,
@@ -404,7 +424,7 @@ class CreditCardFormViewModel @Inject constructor(
                 BillEntity(
                     billerName = billerName,
                     billerType = BillerType.CREDIT_CARD,
-                    accountReferenceId = cardNumber,
+                    accountReferenceId = cardLast4,
                     nickname = nickname,
                     linkedAccountId = cardId,
                     billingCycle = BillingCycle.MONTHLY,
@@ -430,7 +450,7 @@ class CreditCardFormViewModel @Inject constructor(
         billDao.update(
             existing.copy(
                 billerName = billerName,
-                accountReferenceId = cardNumber,
+                accountReferenceId = cardLast4,
                 nickname = nickname,
                 nextDueDateEpochMillis = nextDue,
                 scheduleAnchorDay = anchor,

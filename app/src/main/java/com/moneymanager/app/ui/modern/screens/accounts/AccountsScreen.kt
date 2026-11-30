@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.accounts
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -87,6 +88,7 @@ import com.moneymanager.app.domain.model.AccountTypeCatalog
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.accounts.AccountsTab
 import com.moneymanager.app.ui.accounts.AccountsViewModel
+import com.moneymanager.app.ui.accounts.accountsBackTarget
 import com.moneymanager.app.ui.accounts.totalMinorForTab
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.rememberScrollChromeState
@@ -138,6 +140,7 @@ fun AccountsScreen(
 ) {
     val accounts by viewModel.accounts.collectAsState()
     var selectedTab by rememberSaveable { mutableIntStateOf(AccountsTab.entries.indexOf(initialTab).coerceAtLeast(0)) }
+    var enteredTypeFromAll by rememberSaveable { mutableStateOf(false) }
     var editMode by rememberSaveable { mutableStateOf(false) }
     var showInactive by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -159,6 +162,18 @@ fun AccountsScreen(
     val accountsHeaderInset = with(density) { headerInsetPx.toDp() }
     val accountsOverviewInset = with(density) { overviewInsetPx.toDp() }
     val tab = AccountsTab.entries[selectedTab]
+    // Selecting a type from All is a local drill-down, not a new NavHost destination. Keep it on
+    // the back stack until Back has unwound it, including after visiting a detail or editor screen.
+    val allTypesBackTarget = accountsBackTarget(tab, enteredTypeFromAll)
+    val returnToAllTypes = {
+        val target = accountsBackTarget(AccountsTab.entries[selectedTab], enteredTypeFromAll)
+        if (target != null) {
+            selectedTab = AccountsTab.entries.indexOf(target)
+            enteredTypeFromAll = false
+            showInactive = false
+        }
+    }
+    BackHandler(enabled = allTypesBackTarget != null, onBack = returnToAllTypes)
     val filtered = accounts.filter { it.accountType in tab.types && !it.deleted }
     val visible = filtered.filter { account ->
         !account.hide && (
@@ -189,6 +204,7 @@ fun AccountsScreen(
                     accounts = accounts,
                     topInset = accountsHeaderInset + accountsOverviewInset + MmSpacing.md,
                     onSelectType = { type ->
+                        enteredTypeFromAll = true
                         selectedTab = AccountsTab.entries.indexOf(AccountsTab.forType(type))
                         showInactive = false
                     },
@@ -279,14 +295,14 @@ fun AccountsScreen(
             collapseProgress = scrollChrome.progress,
             query = query,
             onQueryChange = { query = it },
-            onBack = onBack,
+            onBack = returnToAllTypes,
             onSettings = onAccountSettings,
             onToggleEdit = { editMode = !editMode },
             showAdd = showInlineAdd && addType != null,
             onAdd = { addType?.let(onAddType) },
             addContentDescription = addType?.let { "Add ${AccountTypeCatalog.info(it).singularLabel.lowercase()}" }
                 ?: "Add account",
-            showBack = false,
+            showBack = allTypesBackTarget != null,
             onHeaderHeightChanged = { accountsHeaderHeightPx = it }
         )
 
@@ -327,6 +343,7 @@ fun AccountsScreen(
                             selected = selectedTab,
                             onSelect = {
                                 selectedTab = it
+                                enteredTypeFromAll = false
                                 showInactive = false
                             },
                             horizontalInset = 0.dp
@@ -721,7 +738,10 @@ private fun ModernAllAccountTypesBrowser(
                             color = MmColors.textSecondary
                         )
                     }
-                    androidx.compose.material.TextButton(onClick = { onSelectType(type) }) { Text("View") }
+                    androidx.compose.material.TextButton(
+                        onClick = { onSelectType(type) },
+                        modifier = Modifier.testTag("accounts.type.${type.name.lowercase()}.view")
+                    ) { Text("View") }
                   }
                   androidx.compose.material.TextButton(onClick = { onAddType(type) }, modifier = Modifier.fillMaxWidth()) { Text("Add ${info.singularLabel}") }
                 }

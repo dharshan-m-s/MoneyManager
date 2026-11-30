@@ -168,11 +168,14 @@ fun CreditCardFormScreen(
                 Spacer(Modifier.height(MmSpacing.md))
                 MmTextField(
                     value = state.cardNumber,
-                    onValueChange = { viewModel.onField { copy(cardNumber = it) } },
-                    label = "Credit card number",
-                    placeholder = "Last 4 digits or full number",
+                    onValueChange = { raw ->
+                        viewModel.onField { copy(cardNumber = raw.filter(Char::isDigit).take(4)) }
+                    },
+                    label = "Card last 4 digits",
+                    placeholder = "1234",
                     isError = state.cardNumberError != null,
                     supportingText = state.cardNumberError
+                        ?: "Only the last four digits are needed."
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 MmTextField(

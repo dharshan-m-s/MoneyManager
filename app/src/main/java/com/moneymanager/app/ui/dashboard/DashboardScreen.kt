@@ -76,6 +76,7 @@ import com.moneymanager.app.ui.components.MmProgressBar
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.MmSectionHeader
 import com.moneymanager.app.ui.components.MmTransactionRow
+import com.moneymanager.app.ui.components.DonutChartMath
 import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.components.mmCategoryTint
 import com.moneymanager.app.ui.components.pressableClick
@@ -783,11 +784,11 @@ private fun SpendingBreakdown(
                     val inset = strokePx / 2f + 1.dp.toPx()
                     val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
                     val arcTopLeft = Offset(inset, inset)
-                    val gap = 2.5f
                     var startAngle = -90f
                     chartSegments.forEach { (tint, amount, _) ->
                         val fullSweep = amount.toFloat() / ringTotal.toFloat() * 360f
-                        val sweep = fullSweep - gap
+                        val gap = DonutChartMath.gapDegrees(chartSegments.size, fullSweep)
+                        val sweep = DonutChartMath.sweepDegrees(fullSweep, gap)
                         if (sweep > 0f) {
                             drawArc(
                                 color = tint,

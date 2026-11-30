@@ -19,6 +19,7 @@ import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnKind
@@ -384,6 +385,25 @@ class CreditCardFormCheckpointTest {
         assertTrue(restored.active)
         assertFalse(restored.hide)
         assertTrue("restore resumes the archived bill", db.billDao().findById(billId)!!.active)
+    }
+
+    @Test
+    fun cardFormAcceptsOnlyFourVisibleDigitsAndStoresThemAsMetadata() = runBlocking {
+        viewModel.issuer("SBI")
+        viewModel.onField { copy(cardNumber = "123") }
+        viewModel.save()
+        assertEquals("Enter exactly the last 4 digits of the card", viewModel.ui.value.cardNumberError)
+
+        viewModel.onField { copy(cardNumber = "1234") }
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        assertEquals("1234", AccountTypeMetadataCodec.decode(card.metadataJson).cardLast4)
+        assertTrue("source id stays an internal unique value", card.sourceAccountId != "1234")
+        assertTrue("import fallback still ends with the card suffix", card.sourceAccountId.endsWith("1234"))
+        assertEquals("1234", db.billDao().findByLinkedAccountId(card.id)?.accountReferenceId)
     }
 
     @Test
