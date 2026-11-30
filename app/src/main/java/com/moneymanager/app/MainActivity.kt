@@ -146,6 +146,6 @@ class MainActivity : FragmentActivity() {
 
     private companion object {
         /** Bump when the persisted derived-balance format or accounting formulas change. */
-        const val ACCOUNTING_REPAIR_VERSION = 5
+        const val ACCOUNTING_REPAIR_VERSION = 6
     }
 }

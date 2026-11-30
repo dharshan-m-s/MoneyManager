@@ -165,6 +165,7 @@ class AccountTypeLifecycleTest {
             vm.openingBalance("100")
             when (type) {
                 AccountType.DEBIT_CARD, AccountType.PREPAID_CARD -> {
+                    // Cards are identified by last four digits only; no duplicate full card number.
                     vm.metadata("cardLast4", "1234")
                     vm.metadata("expiry", "12/29")
                 }
@@ -193,6 +194,7 @@ class AccountTypeLifecycleTest {
             }
             val metadata = AccountTypeMetadataCodec.decode(persisted.metadataJson)
             when (type) {
+                AccountType.BANK -> assertEquals("1234", metadata.accountNumberLast4)
                 AccountType.DEBIT_CARD, AccountType.PREPAID_CARD -> {
                     assertEquals("1234", metadata.cardLast4)
                     assertEquals("12/29", metadata.expiry)
@@ -231,8 +233,8 @@ class AccountTypeLifecycleTest {
         vm.initialize(AccountType.DEBIT_CARD)
         pumpUntil("bank options loaded") { vm.state.value.bankOptions.any { it.id == parentId } }
         vm.nickname("ATM card")
-        vm.institutionName("Issuer")
-        vm.reference("9999")
+        vm.institutionName("Provider BANK")
+        vm.metadata("cardLast4", "9999")
         vm.parentBankId(parentId)
         vm.openingBalance("900")
         vm.save()
@@ -396,5 +398,140 @@ class AccountTypeLifecycleTest {
         val accounts = mapOf(cardId to card)
         assertFalse(FinancialSummary.isSpendRow(payment, accounts))
         assertFalse(FinancialSummary.isIncomeRow(payment, accounts))
+    }
+
+    @Test
+    fun institutionCatalogProvidesTypedIssuerDirectories() {
+        assertEquals("State Bank of India", com.moneymanager.app.domain.model.InstitutionCatalog.resolve("SBI"))
+        assertTrue(
+            com.moneymanager.app.domain.model.InstitutionCatalog.forType(AccountType.CREDIT_CARD)
+                .any { it.name == "HDFC Bank" }
+        )
+        assertTrue(
+            com.moneymanager.app.domain.model.InstitutionCatalog.forType(AccountType.PREPAID_CARD)
+                .any { it.name == "SBI Metro Card" }
+        )
+        assertTrue(
+            com.moneymanager.app.domain.model.InstitutionCatalog.forType(AccountType.WALLET)
+                .none { it.kind == com.moneymanager.app.domain.model.InstitutionKind.BANK }
+        )
+    }
+
+    @Test
+    fun issuerOnlyPrepaidCardDoesNotCreateOrLinkABankAccount() {
+        val vm = createViewModel()
+        vm.initialize(AccountType.PREPAID_CARD)
+        pumpUntil("prepaid form ready") { vm.state.value.accountType == AccountType.PREPAID_CARD }
+        vm.nickname("SBI Metro card")
+        vm.institutionName("SBI Metro Card")
+        vm.metadata("cardLast4", "4821")
+        vm.openingBalance("500")
+
+        vm.save()
+        pumpUntil("prepaid saved") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNull(vm.state.value.error)
+        val cards = runBlocking { db.accountDao().findAll() }
+        assertEquals(1, cards.size)
+        val card = cards.single()
+        assertEquals(AccountType.PREPAID_CARD, card.accountType)
+        assertEquals("SBI Metro Card", card.institutionName)
+        assertNull(card.parentAccountId)
+        val metadata = AccountTypeMetadataCodec.decode(card.metadataJson)
+        assertEquals("4821", metadata.cardLast4)
+        assertEquals("", metadata.fundingBankAccountId)
+        assertEquals(50_000L, card.currentBalanceMinorUnits)
+    }
+
+    @Test
+    fun prepaidCardCanLinkAFundingBankWithoutMirroringItsBalance() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, source = "hdfc-linked", balance = 500_000L)
+        db.accountDao().update(db.accountDao().findById(bankId)!!.copy(institutionName = "HDFC Bank"))
+        val vm = createViewModel()
+        vm.initialize(AccountType.PREPAID_CARD)
+        pumpUntil("prepaid form ready") { vm.state.value.bankOptions.any { it.id == bankId } }
+        vm.nickname("HDFC prepaid")
+        vm.institutionName("HDFC Bank")
+        vm.metadata("cardLast4", "7712")
+        vm.parentBankId(bankId)
+        vm.openingBalance("800")
+
+        vm.save()
+        pumpUntil("prepaid saved") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNull(vm.state.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.PREPAID_CARD }
+        assertNull("prepaid is not a spending child of the bank", card.parentAccountId)
+        assertEquals(bankId.toString(), AccountTypeMetadataCodec.decode(card.metadataJson).fundingBankAccountId)
+        assertEquals(80_000L, card.currentBalanceMinorUnits)
+        assertEquals(500_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)
+    }
+
+    @Test
+    fun debitCardCanCreateItsBankAccountInTheSameExplicitFlow() {
+        val vm = createViewModel()
+        vm.initialize(AccountType.DEBIT_CARD)
+        pumpUntil("debit form ready") { vm.state.value.accountType == AccountType.DEBIT_CARD }
+        vm.nickname("ATM card")
+        vm.institutionName("HDFC Bank")
+        vm.metadata("cardLast4", "2468")
+        vm.bankAccountMode(BankAccountLinkMode.CREATE_NEW)
+        vm.newBankAccountNumber("9876543210")
+        vm.newBankAccountName("Salary account")
+        vm.openingBalance("25000")
+
+        vm.save()
+        pumpUntil("debit with new bank saved") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNull(vm.state.value.error)
+        val accounts = runBlocking { db.accountDao().findAll() }
+        val bank = accounts.first { it.accountType == AccountType.BANK }
+        val card = accounts.first { it.accountType == AccountType.DEBIT_CARD }
+        assertEquals("HDFC Bank", bank.institutionName)
+        assertEquals("Salary account", bank.nickname)
+        assertEquals("3210", AccountTypeMetadataCodec.decode(bank.metadataJson).accountNumberLast4)
+        assertEquals(2_500_000L, bank.currentBalanceMinorUnits)
+        assertEquals(bank.id, card.parentAccountId)
+        assertEquals(0L, card.openingBalanceMinorUnits)
+        assertEquals(bank.currentBalanceMinorUnits, card.currentBalanceMinorUnits)
+    }
+
+    @Test
+    fun debitCardCannotLinkAnAccountFromADifferentBank() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, source = "other-bank")
+        db.accountDao().update(db.accountDao().findById(bankId)!!.copy(institutionName = "Provider BANK"))
+        val vm = createViewModel()
+        vm.initialize(AccountType.DEBIT_CARD)
+        pumpUntil("debit form ready") { vm.state.value.bankOptions.any { it.id == bankId } }
+        vm.nickname("Wrong bank card")
+        vm.institutionName("HDFC Bank")
+        vm.metadata("cardLast4", "1357")
+        vm.parentBankId(bankId)
+
+        vm.save()
+        pumpUntil("validation completed") { vm.state.value.error != null || vm.state.value.saved }
+
+        assertNotNull(vm.state.value.error)
+        assertTrue(db.accountDao().findAll().none { it.accountType == AccountType.DEBIT_CARD })
+    }
+
+    @Test
+    fun legacyPrepaidFundingLinkMigratesToMetadataWithoutMovingEitherBalance() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, source = "legacy-hdfc", balance = 500_000L)
+        val cardId = insertAccount(
+            AccountType.PREPAID_CARD,
+            source = "legacy-prepaid",
+            balance = 80_000L,
+            parentId = bankId
+        )
+
+        service.repairAndRecalculateAll()
+
+        val bank = db.accountDao().findById(bankId)!!
+        val card = db.accountDao().findById(cardId)!!
+        assertNull("prepaid no longer mirrors the bank ledger", card.parentAccountId)
+        assertEquals(bankId.toString(), AccountTypeMetadataCodec.decode(card.metadataJson).fundingBankAccountId)
+        assertEquals(500_000L, bank.currentBalanceMinorUnits)
+        assertEquals(80_000L, card.currentBalanceMinorUnits)
     }
 }

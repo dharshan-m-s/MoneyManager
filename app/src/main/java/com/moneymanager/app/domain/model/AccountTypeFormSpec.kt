@@ -16,7 +16,14 @@ data class AccountTypeMetadata(
     val holding: String = "",
     val loanReference: String = "",
     val interestRate: String = "",
-    val dueDateLabel: String = ""
+    val dueDateLabel: String = "",
+    /** Last four digits of a manually created bank account, kept separately from generated IDs. */
+    val accountNumberLast4: String = "",
+    /**
+     * Optional funding bank for a prepaid card. This is intentionally NOT parentAccountId: a
+     * prepaid card owns its own stored value even when a bank account can top it up.
+     */
+    val fundingBankAccountId: String = ""
 )
 
 object AccountTypeMetadataCodec {
@@ -38,7 +45,8 @@ data class AccountMetadataField(
     val label: String,
     val placeholder: String,
     val digitsOnly: Boolean = false,
-    val maxLength: Int = 40
+    val maxLength: Int = 40,
+    val required: Boolean = false
 )
 
 /** Labels and field visibility for the typed account creation/edit forms. */
@@ -46,11 +54,17 @@ object AccountTypeFormSpec {
 
     fun showInstitution(type: AccountType): Boolean = type != AccountType.CASH
 
+    /** Prepaid cards may be issuer-only (metro/top-up card) or have no issuer at all. */
+    fun institutionRequired(type: AccountType): Boolean = when (type) {
+        AccountType.PREPAID_CARD, AccountType.CASH -> false
+        else -> type != AccountType.UNKNOWN
+    }
+
     fun institutionLabel(type: AccountType): String = when (type) {
         AccountType.BANK -> "Bank name"
         AccountType.DEBIT_CARD -> "Card issuer"
         AccountType.CREDIT_CARD -> "Card issuer"
-        AccountType.PREPAID_CARD -> "Card provider"
+        AccountType.PREPAID_CARD -> "Card provider / issuer"
         AccountType.WALLET -> "Wallet provider"
         AccountType.INVESTMENT -> "Broker / institution"
         AccountType.LOAN -> "Lender"
@@ -58,26 +72,25 @@ object AccountTypeFormSpec {
         AccountType.UNKNOWN -> "Institution"
     }
 
-    fun showReference(type: AccountType): Boolean = type != AccountType.CASH
+    /**
+     * Cards use their last-four metadata instead of a second full card-number field. A prepaid
+     * card's last four is entered once under "Prepaid card details".
+     */
+    fun showReference(type: AccountType): Boolean = when (type) {
+        AccountType.BANK, AccountType.WALLET, AccountType.INVESTMENT, AccountType.LOAN -> true
+        else -> false
+    }
 
     fun referenceLabel(type: AccountType): String = when (type) {
         AccountType.BANK -> "Account number"
-        AccountType.DEBIT_CARD -> "Card number / reference"
-        AccountType.CREDIT_CARD -> "Card number / reference"
-        AccountType.PREPAID_CARD -> "Card number / reference"
         AccountType.WALLET -> "Wallet reference"
         AccountType.INVESTMENT -> "Holding reference"
         AccountType.LOAN -> "Loan account number"
-        AccountType.CASH -> "Reference"
-        AccountType.UNKNOWN -> "Reference"
+        else -> "Reference"
     }
 
     fun referenceRequired(type: AccountType): Boolean = when (type) {
-        AccountType.BANK,
-        AccountType.DEBIT_CARD,
-        AccountType.PREPAID_CARD,
-        AccountType.INVESTMENT,
-        AccountType.LOAN -> true
+        AccountType.BANK, AccountType.INVESTMENT, AccountType.LOAN -> true
         else -> false
     }
 
@@ -95,9 +108,13 @@ object AccountTypeFormSpec {
     }
 
     fun fields(type: AccountType): List<AccountMetadataField> = when (type) {
-        AccountType.DEBIT_CARD, AccountType.PREPAID_CARD -> listOf(
-            AccountMetadataField("cardLast4", "Card last 4 digits", "1234", digitsOnly = true, maxLength = 4),
+        AccountType.DEBIT_CARD -> listOf(
+            AccountMetadataField("cardLast4", "Card last 4 digits", "1234", digitsOnly = true, maxLength = 4, required = true),
             AccountMetadataField("expiry", "Expiry", "MM/YY", maxLength = 5)
+        )
+        AccountType.PREPAID_CARD -> listOf(
+            AccountMetadataField("cardLast4", "Card last 4 digits", "1234", digitsOnly = true, maxLength = 4, required = true),
+            AccountMetadataField("expiry", "Expiry / valid thru", "MM/YY", maxLength = 5)
         )
         AccountType.INVESTMENT -> listOf(
             AccountMetadataField("holding", "Holding", "e.g. Nifty 50 index fund")

@@ -385,4 +385,19 @@ class CreditCardFormCheckpointTest {
         assertFalse(restored.hide)
         assertTrue("restore resumes the archived bill", db.billDao().findById(billId)!!.active)
     }
+
+    @Test
+    fun issuerPickerCanonicalisesTheIssuerAndPersistsItOnTheCard() = runBlocking {
+        viewModel.issuer("SBI")
+        assertEquals("State Bank of India", viewModel.ui.value.billerName)
+        viewModel.onField { copy(cardNumber = "1234", nickname = "SBI credit card") }
+
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        assertEquals("State Bank of India", card.institutionName)
+        assertEquals("SBI credit card", card.nickname)
+    }
 }

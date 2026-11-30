@@ -22,6 +22,7 @@ import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.BusinessPersonal
+import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.domain.model.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,7 +137,7 @@ class CreditCardFormViewModel @Inject constructor(
             val now = System.currentTimeMillis()
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
-                billerName = account.institutionName,
+                billerName = InstitutionCatalog.resolve(account.institutionName),
                 cardNumber = account.sourceAccountId,
                 nickname = account.nickname,
                 outstanding = account.outstandingMinorUnits?.let { plain(Money(it)) }.orEmpty(),
@@ -182,6 +183,9 @@ class CreditCardFormViewModel @Inject constructor(
         }
     }
 
+    /** Issuer is always an explicit directory choice (or an explicit custom entry). */
+    fun issuer(name: String) = onField { copy(billerName = InstitutionCatalog.resolve(name)) }
+
     fun onBillingCycleStartDayChange(day: Int) = onField {
         val next = copy(billingCycleStartDay = day, billingCycleSet = true)
         if (next.dueDateEdited) next
@@ -221,11 +225,12 @@ class CreditCardFormViewModel @Inject constructor(
 
     fun save() {
         val s = _ui.value
-        val billerError = if (s.billerName.isBlank()) "Enter the biller / bank name" else null
+        val billerError = if (s.billerName.isBlank()) "Choose the card issuer" else null
         val cardDigits = s.cardNumber.filter { it.isDigit() }
         val cardError = when {
             s.cardNumber.isBlank() -> "Enter the card number or reference id"
-            cardDigits.length >= 4 && cardDigits.length !in 4..19 -> "That card number looks too short"
+            cardDigits.length > 19 -> "That card number looks too long"
+            cardDigits.length in 1..3 -> "Enter at least the last 4 digits"
             else -> null
         }
         val outstandingError = if (s.outstanding.isNotBlank() && parseAmount(s.outstanding) == null) "Enter a valid amount" else null

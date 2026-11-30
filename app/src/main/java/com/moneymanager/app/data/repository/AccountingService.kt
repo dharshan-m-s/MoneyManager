@@ -14,6 +14,7 @@ import com.moneymanager.app.domain.accounting.AccountingEngine.LedgerRow
 import com.moneymanager.app.domain.accounting.TransactionClassifier
 import com.moneymanager.app.domain.accounting.TransactionSemantics
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -189,11 +190,54 @@ class AccountingService @Inject constructor(
         }
     }
 
+    /**
+     * Older builds treated a prepaid card's funding bank as `parentAccountId`, which made the
+     * card mirror the bank's ledger. A prepaid card owns its own stored value, so move that link
+     * into metadata and freeze the balance the user already sees before recalculation. The bank
+     * row is never duplicated, deleted or credited by this migration.
+     */
+    suspend fun repairPrepaidFundingLinks() {
+        val all = accountDao.findAll()
+        val byId = all.associateBy { it.id }
+        val now = System.currentTimeMillis()
+        for (card in all.filter {
+            it.accountType == AccountType.PREPAID_CARD && it.parentAccountId != null
+        }) {
+            val bank = card.parentAccountId?.let { byId[it] }
+            if (bank == null || bank.accountType != AccountType.BANK) continue
+            val standaloneDerived = derivedBalancesFor(card.copy(parentAccountId = null))
+                .autoBalanceMinorUnits
+            val metadata = AccountTypeMetadataCodec.decode(card.metadataJson)
+            val statedBalance = card.currentBalanceMinorUnits
+            accountDao.update(
+                card.copy(
+                    parentAccountId = null,
+                    metadataJson = AccountTypeMetadataCodec.encode(
+                        metadata.copy(
+                            fundingBankAccountId = metadata.fundingBankAccountId
+                                .takeIf { it.isNotBlank() } ?: bank.id.toString()
+                        )
+                    ),
+                    manualBalanceOverrideMinorUnits = statedBalance,
+                    manualBalanceOverrideAtEpochMillis = card.manualBalanceOverrideAtEpochMillis ?: now,
+                    manualBalanceAdjustmentMinorUnits = AccountingEngine.checkpointAdjustment(
+                        enteredBalanceMinorUnits = statedBalance,
+                        derivedBalanceMinorUnits = standaloneDerived
+                    ),
+                    updatedAtEpochMillis = now
+                )
+            )
+        }
+    }
+
     /** Repair legacy imported account metadata before any screen reads derived balances. */
     suspend fun repairAndRecalculateAll() {
         database.withTransaction {
             accountDao.repairMoneyviewCashAccount()
+            // Anchor both sides of a legacy prepaid funding link BEFORE detaching it: the bank's
+            // visible balance came from the old consolidated ledger and must not move either.
             preserveExistingLinkedBalances()
+            repairPrepaidFundingLinks()
             recalculateAll()
         }
     }

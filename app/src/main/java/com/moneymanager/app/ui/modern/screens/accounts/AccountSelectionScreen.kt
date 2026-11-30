@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import com.moneymanager.app.ui.components.MmAnimatedAmount
+import com.moneymanager.app.ui.components.accountPickerSubtitle
 import com.moneymanager.app.ui.components.revealOnAppear
 import androidx.compose.foundation.lazy.itemsIndexed
 
@@ -255,10 +256,11 @@ private fun AccountChoiceRow(
 ) {
     val title = account.nickname.ifBlank { account.institutionName }.ifBlank { "Unnamed account" }
     val isCard = AccountTypeCatalog.info(account.accountType).isCard
-    val subtitle = listOfNotNull(
-        account.institutionName.takeIf { it.isNotBlank() && it != title },
-        account.sourceAccountId.takeIf { it.isNotBlank() && !isCard }
-    ).distinct().joinToString(" • ")
+    val subtitle = if (isCard) {
+        account.institutionName.takeIf { it.isNotBlank() && it != title }.orEmpty()
+    } else {
+        accountPickerSubtitle(account)
+    }
     val isCreditCard = account.accountType == AccountType.CREDIT_CARD
     val balance = if (isCreditCard) account.outstandingMinorUnits ?: 0L else account.currentBalanceMinorUnits
 

@@ -41,59 +41,15 @@ import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.components.revealOnAppear
 import androidx.compose.foundation.lazy.itemsIndexed
+import com.moneymanager.app.domain.model.InstitutionCatalog
 
 data class BankInfo(val name: String, val iconRes: String = "")
 
-private val POPULAR_BANKS = listOf(
-    BankInfo("SBI Group Bank"),
-    BankInfo("HDFC Bank"),
-    BankInfo("ICICI Bank"),
-    BankInfo("Axis Bank"),
-)
+private val POPULAR_BANKS = InstitutionCatalog.popularBanks.map { BankInfo(it.name) }
 
-private val OTHER_BANKS = listOf(
-    BankInfo("Akola Urban Cooperative Bank"),
-    BankInfo("The Nawanagar Co-operative Bank"),
-    BankInfo("Andhra Bank"),
-    BankInfo("Bank of Baroda"),
-    BankInfo("Bank of India"),
-    BankInfo("Bank of Maharashtra"),
-    BankInfo("Canara Bank"),
-    BankInfo("Central Bank of India"),
-    BankInfo("Corporation Bank"),
-    BankInfo("DBS Bank"),
-    BankInfo("DCB Bank"),
-    BankInfo("Deutsche Bank"),
-    BankInfo("Dhanlaxmi Bank"),
-    BankInfo("Federal Bank"),
-    BankInfo("IDBI Bank"),
-    BankInfo("Indian Bank"),
-    BankInfo("Indian Overseas Bank"),
-    BankInfo("IndusInd Bank"),
-    BankInfo("ING Vysya Bank"),
-    BankInfo("Jammu & Kashmir Bank"),
-    BankInfo("Karnataka Bank"),
-    BankInfo("Karur Vysya Bank"),
-    BankInfo("Kotak Mahindra Bank"),
-    BankInfo("Lakshmi Vilas Bank"),
-    BankInfo("Nainital Bank"),
-    BankInfo("Oriental Bank of Commerce"),
-    BankInfo("Punjab & Sind Bank"),
-    BankInfo("Punjab National Bank"),
-    BankInfo("South Indian Bank"),
-    BankInfo("State Bank of Bikaner & Jaipur"),
-    BankInfo("State Bank of Hyderabad"),
-    BankInfo("State Bank of Mysore"),
-    BankInfo("State Bank of Patiala"),
-    BankInfo("State Bank of Travancore"),
-    BankInfo("Syndicate Bank"),
-    BankInfo("Tamilnad Mercantile Bank"),
-    BankInfo("UCO Bank"),
-    BankInfo("Union Bank of India"),
-    BankInfo("United Bank of India"),
-    BankInfo("Vijaya Bank"),
-    BankInfo("YES Bank"),
-)
+private val OTHER_BANKS = InstitutionCatalog.banks
+    .filterNot { it.popular }
+    .map { BankInfo(it.name) }
 
 @Composable
 fun BankSelectionScreen(

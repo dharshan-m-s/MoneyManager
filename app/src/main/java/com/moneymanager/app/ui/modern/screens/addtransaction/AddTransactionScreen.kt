@@ -65,6 +65,7 @@ import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.accountPickerSubtitle
 import com.moneymanager.app.ui.addtransaction.AddTransactionEntryPoint
 import com.moneymanager.app.ui.addtransaction.AddTransactionViewModel
 
@@ -203,10 +204,7 @@ fun AddTransactionScreen(
                             )
                         } else if (selectedAccount != null) {
                             Text(
-                                listOfNotNull(
-                                    selectedAccount.institutionName.takeIf { it.isNotBlank() },
-                                    selectedAccount.sourceAccountId.takeIf { it.isNotBlank() }
-                                ).distinct().joinToString(" • "),
+                                accountPickerSubtitle(selectedAccount),
                                 style = MmType.caption,
                                 color = MmColors.textSecondary,
                                 maxLines = 1,

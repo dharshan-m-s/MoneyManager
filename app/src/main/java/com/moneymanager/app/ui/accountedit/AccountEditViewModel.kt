@@ -11,10 +11,13 @@ import com.moneymanager.app.data.repository.AccountingService
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
+import com.moneymanager.app.domain.model.AccountTypeFormSpec
 import com.moneymanager.app.domain.model.AccountTypeMetadata
 import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
+import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.ui.accounts.BankAccountLinkMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -43,9 +46,12 @@ data class AccountEditState(
     val hideTransactions: Boolean = false,
     /** Structured, type-specific fields stored in metadataJson. */
     val metadata: AccountTypeMetadata = AccountTypeMetadata(),
-    /** Selectable bank owners for a linked debit card. */
+    /** Selectable bank owners for a linked debit card or prepaid funding source. */
     val bankOptions: List<AccountEntity> = emptyList(),
+    val bankAccountMode: BankAccountLinkMode = BankAccountLinkMode.NONE,
     val parentBankId: Long? = null,
+    /** Prepaid funding bank. Distinct from parentAccountId so the prepaid keeps its own balance. */
+    val fundingBankId: Long? = null,
     /** Archived rows stay out of normal edits until explicitly restored. */
     val archived: Boolean = false,
     val saved: Boolean = false,
@@ -75,15 +81,20 @@ class AccountEditViewModel @Inject constructor(
             // can see how the ledger value differs from their reconciliation. Movement values
             // for cards are the outstanding, but this editor only handles cash-like balances.
             val derived = accountingService.derivedBalancesFor(checkpointTarget).autoBalanceMinorUnits
+            val metadata = AccountTypeMetadataCodec.decode(a.metadataJson)
+            val fundingBankId = metadata.fundingBankAccountId.toLongOrNull()
+            val linkedBankId = if (a.accountType == AccountType.PREPAID_CARD) fundingBankId else a.parentAccountId
             _state.value = AccountEditState(
                 accountId = a.id,
                 nickname = a.nickname,
-                institutionName = a.institutionName,
+                institutionName = InstitutionCatalog.resolve(a.institutionName),
                 sourceAccountId = a.sourceAccountId,
                 accountType = a.accountType,
                 businessPersonal = a.businessPersonal,
-                metadata = AccountTypeMetadataCodec.decode(a.metadataJson),
+                metadata = metadata,
+                bankAccountMode = if (linkedBankId == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
                 parentBankId = a.parentAccountId,
+                fundingBankId = fundingBankId,
                 archived = a.deleted,
                 // Show the EFFECTIVE current balance, never the older checkpoint value. The
                 // checkpoint is an offset applied to the ledger; the effective balance already
@@ -98,7 +109,7 @@ class AccountEditViewModel @Inject constructor(
                 hide = a.hide,
                 hideTransactions = a.hideAccountTxns
             )
-            if (a.accountType == AccountType.DEBIT_CARD) {
+            if (a.accountType == AccountType.DEBIT_CARD || a.accountType == AccountType.PREPAID_CARD) {
                 accountDao.observeByType(AccountType.BANK).collect { banks ->
                     _state.value = _state.value.copy(
                         bankOptions = banks.filter { it.active && !it.deleted && !it.hide }
@@ -108,7 +119,9 @@ class AccountEditViewModel @Inject constructor(
         }
     }
     fun nickname(v: String) { _state.value = _state.value.copy(nickname = v) }
-    fun institutionName(v: String) { _state.value = _state.value.copy(institutionName = v) }
+    fun institutionName(v: String) {
+        _state.value = _state.value.copy(institutionName = InstitutionCatalog.resolve(v), error = null)
+    }
     fun sourceAccountId(v: String) { _state.value = _state.value.copy(sourceAccountId = v) }
     fun businessPersonal(v: BusinessPersonal) { _state.value = _state.value.copy(businessPersonal = v) }
     /** Account type is immutable after creation; changing it would reinterpret all history. */
@@ -121,11 +134,36 @@ class AccountEditViewModel @Inject constructor(
             "loanReference" -> current.copy(loanReference = value.take(80))
             "interestRate" -> current.copy(interestRate = value.filter { it.isDigit() || it == '.' }.take(8))
             "dueDateLabel" -> current.copy(dueDateLabel = value.take(40))
+            "accountNumberLast4" -> current.copy(accountNumberLast4 = value.filter(Char::isDigit).take(4))
+            "fundingBankAccountId" -> current.copy(fundingBankAccountId = value.filter(Char::isDigit))
             else -> current
         }
         _state.value = _state.value.copy(metadata = updated)
     }
-    fun parentBankId(value: Long?) { _state.value = _state.value.copy(parentBankId = value) }
+    fun clearBankLink() {
+        _state.value = _state.value.copy(
+            bankAccountMode = BankAccountLinkMode.NONE,
+            parentBankId = null,
+            fundingBankId = null,
+            error = null
+        )
+    }
+    fun parentBankId(value: Long?) {
+        _state.value = _state.value.copy(
+            bankAccountMode = if (value == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
+            parentBankId = value,
+            fundingBankId = null,
+            error = null
+        )
+    }
+    fun fundingBankId(value: Long?) {
+        _state.value = _state.value.copy(
+            bankAccountMode = if (value == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
+            fundingBankId = value,
+            parentBankId = null,
+            error = null
+        )
+    }
     fun currentBalance(v: String) { _state.value = _state.value.copy(currentBalance = v, balanceDirty = true) }
     fun manualBalanceEnabled(v: Boolean) {
         _state.value = _state.value.copy(manualBalanceEnabled = v, manualModeDirty = true)
@@ -172,6 +210,36 @@ class AccountEditViewModel @Inject constructor(
                 return@launch
             }
 
+            if (AccountTypeFormSpec.institutionRequired(a.accountType) && s.institutionName.isBlank()) {
+                _state.value = s.copy(error = "Choose ${AccountTypeFormSpec.institutionLabel(a.accountType).lowercase()}")
+                return@launch
+            }
+            if (a.accountType == AccountType.DEBIT_CARD || a.accountType == AccountType.PREPAID_CARD) {
+                // Imported cards may predate last-four metadata. Preserve them; only validate
+                // a value the user actually entered in this form.
+                if (s.metadata.cardLast4.isNotBlank() && s.metadata.cardLast4.length != 4) {
+                    _state.value = s.copy(error = "Enter exactly the last 4 digits of the card")
+                    return@launch
+                }
+            }
+            if (a.accountType == AccountType.DEBIT_CARD && s.parentBankId != null &&
+                s.parentBankId != a.parentAccountId
+            ) {
+                // Only a NEW link must be checked against the live picker. An unchanged legacy
+                // link must keep editing normally even if its bank is currently hidden/archived.
+                val parent = s.bankOptions.firstOrNull { it.id == s.parentBankId }
+                if (parent == null || !InstitutionCatalog.sameFamily(parent.institutionName, s.institutionName)) {
+                    _state.value = s.copy(error = "Choose an active ${s.institutionName} account for this card")
+                    return@launch
+                }
+            }
+            if (a.accountType == AccountType.PREPAID_CARD && s.fundingBankId != null &&
+                s.bankOptions.none { it.id == s.fundingBankId }
+            ) {
+                _state.value = s.copy(error = "Choose an active funding bank account")
+                return@launch
+            }
+
             val derived = accountingService.derivedBalancesFor(checkpointTarget).autoBalanceMinorUnits
             val now = System.currentTimeMillis()
             // The entered amount is a live reconciliation checkpoint, not an invented opening
@@ -193,6 +261,13 @@ class AccountEditViewModel @Inject constructor(
                     .checkpointAdjustment(entered!!, derived)
                 else -> checkpointTarget.manualBalanceAdjustmentMinorUnits
             }
+            val metadataToSave = when (a.accountType) {
+                AccountType.PREPAID_CARD -> s.metadata.copy(
+                    fundingBankAccountId = s.fundingBankId?.toString().orEmpty()
+                )
+                AccountType.DEBIT_CARD -> s.metadata.copy(fundingBankAccountId = "")
+                else -> s.metadata
+            }
             val updated = a.copy(
                 nickname = s.nickname.ifBlank { s.institutionName.ifBlank { a.institutionName } },
                 institutionName = s.institutionName.ifBlank { a.institutionName },
@@ -200,7 +275,7 @@ class AccountEditViewModel @Inject constructor(
                 // Frozen at creation. The persisted value wins over any stale UI state.
                 accountType = a.accountType,
                 businessPersonal = s.businessPersonal,
-                metadataJson = AccountTypeMetadataCodec.encode(s.metadata),
+                metadataJson = AccountTypeMetadataCodec.encode(metadataToSave),
                 parentAccountId = if (a.accountType == AccountType.DEBIT_CARD) s.parentBankId else a.parentAccountId,
                 // An archived row can never be resurrected into active=1/deleted=1 by a metadata
                 // edit; it must be restored explicitly first.

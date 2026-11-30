@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.AlertDialog
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Icon
 import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
@@ -54,10 +52,16 @@ import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
 import com.moneymanager.app.domain.model.AccountTypeFormSpec
 import com.moneymanager.app.domain.model.BusinessPersonal
+import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.ui.components.MmAmountField
+import com.moneymanager.app.ui.components.MmBankAccountPickerSheet
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmBankLogo
+import com.moneymanager.app.ui.components.MmInstitutionPickerField
+import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
+import com.moneymanager.app.ui.components.MmPickerField
 import com.moneymanager.app.ui.components.MmWalletCard
+import com.moneymanager.app.ui.components.bankAccountPickerValue
 import com.moneymanager.app.ui.components.maskedCardNumberFromSourceId
 import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
@@ -92,13 +96,23 @@ fun AccountEditScreen(
         }
     }
     var showDeleteConfirm by remember { mutableStateOf(false) }
-    var bankMenuOpen by remember { mutableStateOf(false) }
+    var institutionSheetOpen by remember { mutableStateOf(false) }
+    var bankSheetOpen by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerInset = with(LocalDensity.current) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
     }
 
     val supportsManualBalance = AccountTypeCatalog.supportsManualBalance(state.accountType)
+    val linkedBankId = if (state.accountType == AccountType.DEBIT_CARD) {
+        state.parentBankId
+    } else {
+        state.fundingBankId
+    }
+    val selectedBank = state.bankOptions.firstOrNull { it.id == linkedBankId }
+    val cardMaskedNumber = state.metadata.cardLast4.takeIf { it.length == 4 }
+        ?.let { "•••• $it" }
+        ?: maskedCardNumberFromSourceId(state.sourceAccountId)
 
     Box(Modifier.fillMaxSize().background(MmColors.background)) {
         MoneyManagerTopBar(
@@ -149,7 +163,7 @@ fun AccountEditScreen(
                         issuer = state.institutionName,
                         title = state.nickname.ifBlank { state.institutionName },
                         typeLabel = cardTypeLabel,
-                        maskedNumber = maskedCardNumberFromSourceId(state.sourceAccountId),
+                        maskedNumber = cardMaskedNumber,
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
@@ -171,14 +185,21 @@ fun AccountEditScreen(
                     label = "Account name",
                     placeholder = "Shown across the app"
                 )
-                Spacer(Modifier.height(MmSpacing.md))
-                MmTextField(
-                    value = state.institutionName,
-                    onValueChange = viewModel::institutionName,
-                    label = AccountTypeFormSpec.institutionLabel(state.accountType),
-                    placeholder = "e.g. ${AccountTypeFormSpec.institutionLabel(state.accountType)}"
-                )
-                Spacer(Modifier.height(MmSpacing.md))
+                if (AccountTypeFormSpec.showInstitution(state.accountType)) {
+                    Spacer(Modifier.height(MmSpacing.md))
+                    val institutionLabel = AccountTypeFormSpec.institutionLabel(state.accountType)
+                    MmInstitutionPickerField(
+                        label = if (AccountTypeFormSpec.institutionRequired(state.accountType)) {
+                            institutionLabel
+                        } else {
+                            "$institutionLabel (optional)"
+                        },
+                        value = state.institutionName,
+                        onClick = { institutionSheetOpen = true },
+                        placeholder = "Choose ${institutionLabel.lowercase()}"
+                    )
+                    Spacer(Modifier.height(MmSpacing.md))
+                }
                 val sensitiveCardId = AccountTypeCatalog.info(state.accountType).isCard
                 // Source identity is fixed at creation. Import mapping/dedupe depends on it, so
                 // the editor shows it but never rewrites it.
@@ -211,47 +232,28 @@ fun AccountEditScreen(
                 }
             }
 
-            if (state.accountType == AccountType.DEBIT_CARD) {
+            if (state.accountType == AccountType.DEBIT_CARD || state.accountType == AccountType.PREPAID_CARD) {
+                val isDebit = state.accountType == AccountType.DEBIT_CARD
                 MmCard {
-                    Text("Bank link", style = MmType.label, color = MmColors.textSecondary)
+                    Text(
+                        if (isDebit) "Bank link" else "Linked bank account (optional)",
+                        style = MmType.label,
+                        color = MmColors.textSecondary
+                    )
                     Spacer(Modifier.height(MmSpacing.sm))
-                    Box {
-                        OutlinedButton(
-                            onClick = { bankMenuOpen = true },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(MmSpacing.radiusRow),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MmColors.textPrimary)
-                        ) {
-                            val selected = state.bankOptions.firstOrNull { it.id == state.parentBankId }
-                            Text(
-                                selected?.nickname ?: "Standalone debit card (no bank link)",
-                                style = MmType.body,
-                                maxLines = 1
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = bankMenuOpen,
-                            onDismissRequest = { bankMenuOpen = false }
-                        ) {
-                            DropdownMenuItem(onClick = {
-                                viewModel.parentBankId(null)
-                                bankMenuOpen = false
-                            }) {
-                                Text("Standalone debit card (no bank link)")
-                            }
-                            state.bankOptions.forEach { bank ->
-                                DropdownMenuItem(onClick = {
-                                    viewModel.parentBankId(bank.id)
-                                    bankMenuOpen = false
-                                }) {
-                                    Text(bank.nickname)
-                                }
-                            }
-                        }
-                    }
+                    MmPickerField(
+                        label = if (isDebit) "Bank account" else "Funding bank account",
+                        value = bankAccountPickerValue(selectedBank),
+                        onClick = { bankSheetOpen = true },
+                        placeholder = if (isDebit) "Standalone debit card" else "No linked bank account"
+                    )
                     Spacer(Modifier.height(MmSpacing.sm))
                     Text(
-                        "A linked card spends from its bank's balance; the bank remains the owner of the money.",
+                        if (isDebit) {
+                            "A linked card spends from its bank's balance; the bank remains the owner of the money."
+                        } else {
+                            "The prepaid card keeps its own stored-value balance. This bank is only a funding source."
+                        },
                         style = MmType.caption,
                         color = MmColors.textSecondary
                     )
@@ -278,8 +280,11 @@ fun AccountEditScreen(
                                 "dueDateLabel" -> state.metadata.dueDateLabel
                                 else -> ""
                             },
-                            onValueChange = { raw -> viewModel.metadata(field.key, raw.take(field.maxLength)) },
-                            label = field.label,
+                            onValueChange = { raw ->
+                                val value = if (field.digitsOnly) raw.filter(Char::isDigit) else raw
+                                viewModel.metadata(field.key, value.take(field.maxLength))
+                            },
+                            label = if (field.required) "${field.label} *" else field.label,
                             placeholder = field.placeholder
                         )
                         if (index < metadataFields.lastIndex) Spacer(Modifier.height(MmSpacing.md))
@@ -438,6 +443,38 @@ fun AccountEditScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (institutionSheetOpen) {
+        MmInstitutionPickerSheet(
+            title = "Choose ${AccountTypeFormSpec.institutionLabel(state.accountType).lowercase()}",
+            institutions = InstitutionCatalog.forType(state.accountType),
+            selectedName = state.institutionName,
+            onSelect = viewModel::institutionName,
+            onDismiss = { institutionSheetOpen = false }
+        )
+    }
+
+    if (bankSheetOpen) {
+        val isDebit = state.accountType == AccountType.DEBIT_CARD
+        MmBankAccountPickerSheet(
+            title = if (isDebit) "Link debit card to a bank" else "Choose a funding bank account",
+            accounts = state.bankOptions,
+            selectedAccountId = linkedBankId,
+            onSelect = { id ->
+                if (id == null) {
+                    viewModel.clearBankLink()
+                } else if (isDebit) {
+                    viewModel.parentBankId(id)
+                } else {
+                    viewModel.fundingBankId(id)
+                }
+            },
+            onDismiss = { bankSheetOpen = false },
+            standaloneLabel = if (isDebit) "Standalone debit card (no bank link)" else "No linked bank account",
+            allowCreateNew = false,
+            institutionFilter = state.institutionName.takeIf { isDebit }
         )
     }
 }

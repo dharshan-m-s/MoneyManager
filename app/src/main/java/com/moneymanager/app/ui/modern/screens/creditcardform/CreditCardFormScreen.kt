@@ -57,8 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmInstitutionPickerField
+import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmSegmentedControl
@@ -85,6 +89,7 @@ fun CreditCardFormScreen(
     val state by viewModel.ui.collectAsState()
     val snackbarState = remember { SnackbarHostState() }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var issuerSheetOpen by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerInset = with(LocalDensity.current) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
@@ -195,14 +200,15 @@ fun CreditCardFormScreen(
             MmCard {
                 Text("01  ·  CARD IDENTITY", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
                 Spacer(Modifier.height(MmSpacing.md))
-                MmTextField(
+                MmInstitutionPickerField(
                     value = state.billerName,
-                    onValueChange = { viewModel.onField { copy(billerName = it) } },
-                    label = "Biller name",
-                    placeholder = "e.g. HDFC Bank",
-                    isError = state.billerNameError != null,
-                    supportingText = state.billerNameError
+                    label = "Card issuer",
+                    onClick = { issuerSheetOpen = true },
+                    placeholder = "Choose card issuer"
                 )
+                state.billerNameError?.let {
+                    Text(it, style = MmType.caption, color = MmColors.expense)
+                }
                 Spacer(Modifier.height(MmSpacing.md))
                 MmTextField(
                     value = state.cardNumber,
@@ -400,6 +406,16 @@ fun CreditCardFormScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (issuerSheetOpen) {
+        MmInstitutionPickerSheet(
+            title = "Choose card issuer",
+            institutions = InstitutionCatalog.forType(AccountType.CREDIT_CARD),
+            selectedName = state.billerName,
+            onSelect = viewModel::issuer,
+            onDismiss = { issuerSheetOpen = false }
         )
     }
 }
