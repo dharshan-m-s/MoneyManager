@@ -67,12 +67,22 @@ class CreditCardStatementTest {
     }
 
     @Test
-    fun theDefaultDueDateFollowsTheCycleStartDay() {
+    fun theDefaultDueDateIsTheLatestStatementThatHasNotFallenDueYet() {
         val due = CreditCardStatement.defaultDueDate(4, at(2026, 9, 10))
 
-        // The cycle 04 Sep - 03 Oct closes on 3 Oct; the bill is due 20 days later - the
-        // reference card's "START DATE 04 Sep / DUE DATE 24 Aug" shape.
-        assertEquals(at(2026, 10, 24), due)
+        // The cycle 04 Aug - 03 Sep closed on 3 Sep and is due on 24 Sep. The 04 Sep cycle is
+        // running, but its statement has not closed yet, so it cannot be the next payment.
+        assertEquals(at(2026, 9, 24), due)
+    }
+
+    @Test
+    fun aCycleThatJustClosedKeepsItsUpcomingDueDate() {
+        // The user's card: the cycle 28 Oct - 27 Nov closes on 28 Nov and falls due 18 Dec.
+        // On 1 Dec the following cycle is already running, but the next payment is still the
+        // statement that just closed - not the following month's cycle.
+        val due = CreditCardStatement.defaultDueDate(28, at(2026, 12, 1))
+
+        assertEquals(at(2026, 12, 18), due)
     }
 
     @Test

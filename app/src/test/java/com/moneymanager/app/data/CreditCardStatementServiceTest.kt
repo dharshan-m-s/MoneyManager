@@ -202,34 +202,132 @@ class CreditCardStatementServiceTest {
     }
 
     @Test
-    fun theBillOccurrenceAlwaysFollowsTheCardsCurrentStatement() = runBlocking {
+    fun aClosedCycleBillIgnoresPurchasesFromTheNextCycle() = runBlocking {
         val cardId = insertCard()
         purchase(cardId, 5_000L, at(2026, 10, 5))
-
-        // Spending in the next cycle used to leave the Bills occurrence on the closed-cycle
-        // snapshot while the card screen showed the full amount. Both must agree.
+        // This purchase is after the October cycle closed (31 Oct) and belongs to November.
         purchase(cardId, 3_000L, at(2026, 11, 3))
+
         billing.refreshCard(cardId, at(2026, 11, 10))
 
         val bill = db.billDao().findByLinkedAccountId(cardId)!!
-        val instances = db.billDao().findInstancesForBill(bill.id)
-        val instance = instances.first { it.dueDateEpochMillis == at(2026, 11, 21) }
-        val outstanding = db.accountDao().findById(cardId)!!.outstandingMinorUnits
+        val instance = db.billDao().findInstancesForBill(bill.id)
+            .first { it.dueDateEpochMillis == at(2026, 11, 21) }
         assertEquals(
-            "the Bills occurrence shows the same number as the card screen",
-            outstanding,
-            instance.amountDueMinorUnits
+            "the card still owes everything, but the closed bill only covers its own cycle",
+            8_000L,
+            db.accountDao().findById(cardId)!!.outstandingMinorUnits
         )
-        assertEquals(8_000L, instance.amountDueMinorUnits)
-        val unpaid = instances.filter { !it.paid }
-        assertTrue("there must be an unpaid occurrence to audit", unpaid.isNotEmpty())
-        unpaid.forEach {
-            assertEquals(
-                "every unpaid occurrence must move with the card statement",
-                outstanding,
-                it.amountDueMinorUnits
+        assertEquals(5_000L, instance.amountDueMinorUnits)
+        // The estimate is the following (November) cycle, which contains the 3,000 purchase.
+        assertEquals(3_000L, bill.estimatedAmountMinorUnits)
+    }
+
+    @Test
+    fun aPurchaseOnTheDayAfterTheCycleEndsStaysOutOfThatBill() = runBlocking {
+        // The user's card: the 28 Oct - 27 Nov cycle closes on 28 Nov. The next bill is due
+        // 18 Dec and must include only the first two purchases.
+        val cardId = insertCard(cycleStartDay = 28, dueDate = at(2026, 12, 18))
+        purchase(cardId, 5_000L, at(2026, 10, 29))
+        purchase(cardId, 2_000L, at(2026, 11, 27))
+        purchase(cardId, 3_000L, at(2026, 11, 28))
+
+        billing.refreshCard(cardId, at(2026, 12, 1))
+
+        val bill = db.billDao().findByLinkedAccountId(cardId)!!
+        val instance = db.billDao().findInstancesForBill(bill.id)
+            .first { it.dueDateEpochMillis == at(2026, 12, 18) }
+        assertEquals(10_000L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertEquals(7_000L, instance.amountDueMinorUnits)
+        // The estimate is the running 28 Nov - 27 Dec cycle: only the 3,000 purchase.
+        assertEquals(3_000L, bill.estimatedAmountMinorUnits)
+
+        // The 28 Nov purchase is not lost: the next cycle's statement carries it.
+        assertEquals(
+            10_000L,
+            db.statementService().statementDueFor(
+                db.accountDao().findById(cardId)!!,
+                at(2027, 1, 18),
+                at(2026, 12, 1)
             )
-        }
+        )
+    }
+
+    @Test
+    fun theEstimateTracksTheFollowingCycleAndKeepsWorkingAfterItCloses() = runBlocking {
+        val cardId = insertCard(cycleStartDay = 28, dueDate = at(2026, 12, 18))
+        purchase(cardId, 5_000L, at(2026, 10, 29))
+        purchase(cardId, 2_000L, at(2026, 11, 27))
+        purchase(cardId, 3_000L, at(2026, 11, 28))
+
+        // 1 Dec: the 28 Nov - 27 Dec cycle is running, so the estimate is its 3,000 purchase -
+        // not the 7,000 statement that falls due on 18 Dec.
+        assertEquals(
+            3_000L,
+            db.statementService().nextCycleEstimate(
+                db.accountDao().findById(cardId)!!,
+                at(2026, 12, 18),
+                at(2026, 12, 1)
+            )
+        )
+
+        // Spending inside the same cycle grows the estimate while the statement due freezes.
+        purchase(cardId, 1_000L, at(2026, 12, 5))
+        assertEquals(
+            4_000L,
+            db.statementService().nextCycleEstimate(
+                db.accountDao().findById(cardId)!!,
+                at(2026, 12, 18),
+                at(2026, 12, 6)
+            )
+        )
+
+        // On 2 Jan that cycle has closed. The estimate is its frozen statement (the unpaid
+        // 7,000 October statement carries into it), so it keeps calculating instead of
+        // going blank or repeating the amount already due.
+        assertEquals(
+            11_000L,
+            db.statementService().nextCycleEstimate(
+                db.accountDao().findById(cardId)!!,
+                at(2026, 12, 18),
+                at(2027, 1, 2)
+            )
+        )
+    }
+
+    @Test
+    fun aCorrectionMadeAfterTheCycleClosedDoesNotRewriteThatBill() = runBlocking {
+        val cardId = insertCard(cycleStartDay = 28, dueDate = at(2026, 12, 18))
+        purchase(cardId, 5_000L, at(2026, 10, 29))
+        purchase(cardId, 2_000L, at(2026, 11, 27))
+        purchase(cardId, 3_000L, at(2026, 11, 28))
+        billing.refreshCard(cardId, at(2026, 12, 1))
+
+        val bill = db.billDao().findByLinkedAccountId(cardId)!!
+        val instance = db.billDao().findInstancesForBill(bill.id)
+            .first { it.dueDateEpochMillis == at(2026, 12, 18) }
+        assertEquals(7_000L, instance.amountDueMinorUnits)
+
+        // Reconciling the live card after the statement closed changes what is owed now, but
+        // the closed statement the user is paying for is already a fact.
+        val card = db.accountDao().findById(cardId)!!
+        db.accountDao().update(
+            card.copy(
+                outstandingMinorUnits = 9_000L,
+                outstandingCheckpointMinorUnits = 9_000L,
+                outstandingCheckpointAtEpochMillis = at(2026, 12, 2),
+                outstandingCheckpointTransactionId = card.outstandingCheckpointTransactionId ?: 0L,
+                outstandingAdjustmentMinorUnits = 9_000L
+            )
+        )
+
+        billing.refreshCard(cardId, at(2026, 12, 2))
+
+        assertEquals(
+            7_000L,
+            db.billDao().findInstanceById(instance.id)!!.amountDueMinorUnits
+        )
+        assertEquals(9_000L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
     }
 
     @Test
@@ -370,7 +468,9 @@ class CreditCardStatementServiceTest {
         db.billRecurrenceService().reconcileAll(now)
 
         val outstanding = db.accountDao().findById(cardId)!!.outstandingMinorUnits
-        assertEquals(outstanding, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
+        // The estimate is the next (November) cycle, which has not started at "now" (22 Oct)
+        // and therefore holds no charges yet.
+        assertEquals(0L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
         assertEquals(outstanding, db.billDao().findInstanceById(instance.id)!!.amountDueMinorUnits)
     }
 
@@ -392,7 +492,8 @@ class CreditCardStatementServiceTest {
         db.billRecurrenceService().reconcileAfterEdit(bill.id, now)
 
         val outstanding = db.accountDao().findById(cardId)!!.outstandingMinorUnits
-        assertEquals(outstanding, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
+        // The estimate covers the next (November) cycle, which is still in the future.
+        assertEquals(0L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
         db.billDao().findInstancesForBill(bill.id).filter { !it.paid }.forEach {
             assertEquals(outstanding, it.amountDueMinorUnits)
         }

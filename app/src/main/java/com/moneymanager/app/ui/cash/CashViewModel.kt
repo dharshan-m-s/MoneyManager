@@ -8,11 +8,14 @@ import com.moneymanager.app.data.local.dao.CategoryDao
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.domain.reporting.CashMonthForward
+import com.moneymanager.app.domain.reporting.CashMonthForwarding
 import com.moneymanager.app.domain.reporting.FinancialSummary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class CatSpend(val categoryId: Long?, val name: String, val total: Long)
@@ -26,10 +29,13 @@ data class CashUiState(
     val openingBalancesByAccount: Map<Long, Long> = emptyMap(),
     val monthSpend: Money = Money.ZERO,
     val monthIncome: Money = Money.ZERO,
+    /** Closing cash for the current month, including the balance carried in from last month. */
+    val monthNet: Money = Money.ZERO,
     val primaryCashAccountId: Long? = null,
     val transactions: List<TransactionEntity> = emptyList(),
     val topCategoryTotals: List<CatSpend> = emptyList(),
     val monthTotals: Map<java.time.LocalDate, CashMonthTotals> = emptyMap(),
+    val monthFlows: Map<LocalDate, CashMonthForward> = emptyMap(),
     val categoryNames: Map<Long, String> = emptyMap(),
     val accountNames: Map<Long, String> = emptyMap()
 )
@@ -113,18 +119,42 @@ class CashViewModel @Inject constructor(
                 CashMonthTotals(spendMinor = spend, incomeMinor = income)
             }
 
+        // Real-world rollover: each month's opening is last month's closing. The imported
+        // forward rows are balance anchors, but the displayed carry is derived from the ledger
+        // so a later cash entry can never leave a stale forwarded amount behind.
+        val openingBalancesByAccount = includedCashAccounts.associate {
+            it.id to (it.openingBalanceMinorUnits + (it.manualBalanceAdjustmentMinorUnits ?: 0L))
+        }
+        val currentMonth = java.time.Instant.ofEpochMilli(period.startInclusive)
+            .atZone(FinancialSummary.zone).toLocalDate().withDayOfMonth(1)
+        val flowMonths = buildSet {
+            add(currentMonth)
+            allCashTxns.forEach {
+                add(
+                    java.time.Instant.ofEpochMilli(it.occurredAtEpochMillis)
+                        .atZone(FinancialSummary.zone).toLocalDate().withDayOfMonth(1)
+                )
+            }
+        }
+        val monthFlows = CashMonthForwarding.compute(
+            transactions = allCashTxns,
+            openingBalancesByAccount = openingBalancesByAccount,
+            months = flowMonths
+        )
+        val monthNet = monthFlows[currentMonth]?.closingMinorUnits ?: (income - spend)
+
         CashUiState(
             cashInHand = Money(totalBalance),
             openingBalanceMinorUnits = includedCashAccounts.sumOf { it.openingBalanceMinorUnits },
-            openingBalancesByAccount = includedCashAccounts.associate {
-                it.id to (it.openingBalanceMinorUnits + (it.manualBalanceAdjustmentMinorUnits ?: 0L))
-            },
+            openingBalancesByAccount = openingBalancesByAccount,
             monthSpend = Money(spend),
             monthIncome = Money(income),
+            monthNet = Money(monthNet),
             primaryCashAccountId = includedCashAccounts.firstOrNull()?.id,
             transactions = allCashTxns,
             topCategoryTotals = categoryTotals,
             monthTotals = monthTotals,
+            monthFlows = monthFlows,
             categoryNames = categories.associate { it.id to it.name },
             accountNames = cashAccounts.associate { account ->
                 account.id to listOf(account.nickname, account.institutionName)

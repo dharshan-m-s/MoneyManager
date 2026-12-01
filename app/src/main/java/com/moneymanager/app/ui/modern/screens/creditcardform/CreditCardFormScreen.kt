@@ -292,12 +292,12 @@ fun CreditCardFormScreen(
                     onChange = viewModel::onDueDateChange
                 )
                 Spacer(Modifier.height(MmSpacing.md))
-                // The statement of the cycle that is running right now is COMPUTED from the
-                // card's own transactions - a purchase, a refund or a payment moves it
-                // immediately. It can never be typed in, so it can never disagree with the
-                // outstanding the card screen shows.
+                // The statement settled by the next due date is COMPUTED from the card's own
+                // ledger. A closed cycle keeps the amount it closed with, so purchases from
+                // the following cycle can never inflate the amount the user is about to pay.
+                // It can never be typed in, so it can never disagree with the linked bill.
                 MmReadOnlyAmountRow(
-                    label = "This cycle's statement",
+                    label = "Statement due",
                     value = state.currentStatement.ifBlank { "0" },
                     supporting = state.currentCycleLabel.takeIf { it.isNotBlank() }
                 )

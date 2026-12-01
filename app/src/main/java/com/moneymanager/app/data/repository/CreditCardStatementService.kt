@@ -6,6 +6,7 @@ import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.accounting.AccountingEngine
 import com.moneymanager.app.domain.accounting.TransactionClassifier
+import com.moneymanager.app.domain.accounting.TransactionSemantics
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
 import javax.inject.Inject
@@ -58,6 +59,78 @@ class CreditCardStatementService @Inject constructor(
             outstandingNowMinorUnits = outstandingNow,
             movementSinceCycleEndMinorUnits = movementSinceEnd
         )
+    }
+
+    /**
+     * The amount an occurrence due on [dueEpochMillis] settles.
+     *
+     * A bill always pays the statement of the cycle that closed before its due date - never
+     * the cycle that is still running. With a card that closes on the 27th, the bill due in
+     * the middle of December settles the 28 Oct - 27 Nov cycle, so purchases made on or after
+     * 28 Nov belong to the NEXT bill and must not inflate this one.
+     *
+     * A cycle that has not started yet has no statement, so the estimate falls back to the
+     * most recent cycle that does (exactly as [estimateStatementForCycle] documents).
+     */
+    suspend fun statementDueFor(
+        card: AccountEntity,
+        dueEpochMillis: Long,
+        nowEpochMillis: Long
+    ): Long? {
+        val cycleStartDay = card.billingCycleStartDay ?: 1
+        val settled = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, dueEpochMillis)
+        return statementForCycle(card, settled, nowEpochMillis)
+            ?: estimateStatementForCycle(card, settled, nowEpochMillis)
+    }
+
+    /**
+     * The estimate for the statement that comes AFTER the cycle settled by [dueEpochMillis].
+     *
+     * This is deliberately not [statementDueFor]: the bill due on [dueEpochMillis] pays the
+     * statement of an already-closed cycle, while this figure is what the following cycle has
+     * accumulated so far. It starts again after every statement, grows with new card spending
+     * and refunds, and ignores card payments because those settle the previous statement
+     * rather than the one being estimated. When that following cycle has itself closed, its
+     * frozen statement becomes the estimate, so the number keeps rolling forward after every
+     * cycle instead of repeating the amount that is already due.
+     */
+    suspend fun nextCycleEstimate(
+        card: AccountEntity,
+        dueEpochMillis: Long,
+        nowEpochMillis: Long
+    ): Long {
+        val cycleStartDay = card.billingCycleStartDay ?: 1
+        val settled = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, dueEpochMillis)
+        val nextCycle = AccountingEngine.billingCycleWindowFor(
+            cycleStartDay = cycleStartDay,
+            epochMillis = settled.endExclusive,
+            zone = CreditCardStatement.zone
+        )
+        // A due date several cycles ahead: the following cycle may already be history, in
+        // which case its own statement is the exact figure rather than an estimate.
+        if (nextCycle.endExclusive <= nowEpochMillis) {
+            return statementForCycle(card, nextCycle, nowEpochMillis) ?: 0L
+        }
+        var total = 0L
+        for (txn in transactionDao.findByAccount(card.id)) {
+            if (txn.occurredAtEpochMillis < nextCycle.startInclusive) continue
+            if (txn.occurredAtEpochMillis >= nowEpochMillis) continue
+            val semantics = TransactionClassifier.classify(
+                txn.txnSubType,
+                txn.txnKind,
+                card.accountType
+            )
+            when (semantics) {
+                TransactionSemantics.CARD_PURCHASE,
+                TransactionSemantics.CARD_CASH_ADVANCE,
+                TransactionSemantics.REFUND_REVERSAL ->
+                    total += cardMovementMinorUnits(txn, card)
+                // Card payments settle the previous statement and must not shrink the next
+                // one; cash-forward markers are not card spending at all.
+                else -> Unit
+            }
+        }
+        return total.coerceAtLeast(0L)
     }
 
     /**
@@ -132,9 +205,27 @@ class CreditCardStatementService @Inject constructor(
     }
 
     /** Rebuild the exact outstanding at a historical cycle boundary from only the ledger
-     * prefix that existed by then. Later checkpoints and snapshots cannot rewrite a closed bill. */
+     * prefix that existed by then. A correction recorded after the boundary must not rewrite a
+     * closed bill; a correction recorded before it is the checkpoint the close was based on. */
     private suspend fun outstandingAt(card: AccountEntity, endExclusive: Long): Long {
-        val prefix = transactionDao.findByAccount(card.id)
+        val allRows = transactionDao.findByAccount(card.id)
+        val checkpointAmount = card.outstandingCheckpointMinorUnits
+        val checkpointWatermark = card.outstandingCheckpointTransactionId
+        val checkpointAt = card.outstandingCheckpointAtEpochMillis
+        if (checkpointAmount != null && checkpointWatermark != null && checkpointAt != null &&
+            checkpointAt < endExclusive
+        ) {
+            // The user reconciled the card before this cycle closed, so the checkpoint is the
+            // baseline and only later movements (by id) up to the boundary can move it.
+            return checkpointAmount + allRows
+                .filter {
+                    it.id > checkpointWatermark &&
+                        !it.isHistoricalImport &&
+                        it.occurredAtEpochMillis < endExclusive
+                }
+                .sumOf { cardMovementMinorUnits(it, card) }
+        }
+        val prefix = allRows
             .filter { it.occurredAtEpochMillis < endExclusive }
             .sortedWith(compareBy<TransactionEntity> { it.occurredAtEpochMillis }.thenBy { it.id })
         val ledger = prefix.mapIndexed { index, txn ->

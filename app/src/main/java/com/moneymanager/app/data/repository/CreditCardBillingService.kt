@@ -62,7 +62,7 @@ class CreditCardBillingService @Inject constructor(
                 )
             }
 
-            val bill = billDao.findByLinkedAccountId(cardId) ?: createLinkedBill(card, statement, now)
+            val bill = billDao.findByLinkedAccountId(cardId) ?: createLinkedBill(card, now)
             if (bill.active != card.active || bill.autoPay != card.autoPay) {
                 billDao.update(
                     bill.copy(
@@ -94,16 +94,13 @@ class CreditCardBillingService @Inject constructor(
      */
     private suspend fun createLinkedBill(
         card: AccountEntity,
-        statementMinorUnits: Long,
         now: Long
     ): BillEntity {
         val cycleStartDay = card.billingCycleStartDay ?: 1
         val due = card.dueDate ?: CreditCardStatement.defaultDueDate(cycleStartDay, now)
-        // The estimate is the "previous month's bill" when a statement has already closed,
-        // and what the card owes today when the card has no history yet.
-        val current = CreditCardStatement.currentCycle(cycleStartDay, now)
-        val estimate = statementService.estimateStatementForCycle(card, current, now)
-            ?.takeIf { it > 0L } ?: statementMinorUnits
+        // The occurrence's amount is priced per-cycle by reconciliation. The template estimate
+        // is the FOLLOWING cycle, not the statement that is about to fall due.
+        val estimate = statementService.nextCycleEstimate(card, due, now)
         val billId = billDao.insert(
             BillEntity(
                 billerName = card.institutionName.ifBlank { card.nickname },

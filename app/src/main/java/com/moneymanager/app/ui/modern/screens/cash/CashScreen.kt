@@ -27,6 +27,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
@@ -160,6 +161,18 @@ fun CashScreen(
     val grouped = filtered.groupBy {
         Instant.ofEpochMilli(it.occurredAtEpochMillis).atZone(zone).toLocalDate().withDayOfMonth(1)
     }.toSortedMap(compareByDescending { it }).toMutableMap()
+    // Keep the whole cash timeline visible even in a month with no movements: the balance
+    // forwarded out of the previous month is exactly what the current month opens with.
+    if (query.isBlank()) {
+        val oldestMonth = state.transactions.minOfOrNull {
+            Instant.ofEpochMilli(it.occurredAtEpochMillis).atZone(zone).toLocalDate().withDayOfMonth(1)
+        } ?: currentMonth
+        var monthCursor = oldestMonth
+        while (!monthCursor.isAfter(currentMonth)) {
+            grouped.putIfAbsent(monthCursor, emptyList())
+            monthCursor = monthCursor.plusMonths(1)
+        }
+    }
     if (!grouped.containsKey(currentMonth)) grouped[currentMonth] = emptyList()
 
     Box(Modifier.fillMaxSize().mmPageBackdrop().testTag("screen.cash")) {
@@ -204,11 +217,9 @@ fun CashScreen(
                             )
                             CashMetric(
                                 icon = Icons.Filled.Wallet,
-                                amount = MoneyFormat.rupeesNoDecimals(
-                                    Money(state.monthIncome.minorUnits - state.monthSpend.minorUnits)
-                                ),
+                                amount = MoneyFormat.rupeesNoDecimals(state.monthNet),
                                 label = "Net",
-                                tint = if (state.monthIncome.minorUnits >= state.monthSpend.minorUnits) MmColors.income else MmColors.expense,
+                                tint = if (state.monthNet.minorUnits >= 0L) MmColors.income else MmColors.expense,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -222,7 +233,9 @@ fun CashScreen(
                     val monthSpend = totals?.spendMinor ?: 0L
                     val monthIncome = totals?.incomeMinor ?: 0L
                     val realRows = rows.filterNot { it.txnSubType.name.contains("CASH_FORWARD") }
-                    val forward = rows.firstOrNull { it.txnSubType.name == "CREDIT_CASH_FORWARD" }
+                    val flow = state.monthFlows[month]
+                    val forwardIn = flow?.openingMinorUnits ?: 0L
+                    val forwardOut = flow?.closingMinorUnits ?: 0L
 
                     item(key = "header-$month") {
                         CashMonthHeader(
@@ -232,9 +245,17 @@ fun CashScreen(
                             modifier = Modifier.revealOnAppear(index = 0)
                         )
                     }
-                    if (forward != null) {
-                        item(key = "forward-$month") {
-                            CashForwardRow(Money(forward.creditMinorUnits - forward.debitMinorUnits))
+                    // The carry-out belongs to the top of the completed month's transactions;
+                    // the carry-in belongs to the bottom of the month that received it. The
+                    // current month only shows what it received - its outgoing carry is not
+                    // final until the month closes.
+                    if (month.isBefore(currentMonth) && forwardOut != 0L) {
+                        item(key = "forward-out-$month") {
+                            CashForwardRow(
+                                title = "Cash forwarded to ${monthLabel(month.plusMonths(1))}",
+                                amount = Money(forwardOut),
+                                outgoing = true
+                            )
                         }
                     }
                     if (month == currentMonth && realRows.isEmpty()) {
@@ -254,6 +275,15 @@ fun CashScreen(
                             onClick = { onTransactionClick(txn.id) },
                             showDivider = false
                         )
+                    }
+                    if (forwardIn != 0L) {
+                        item(key = "forward-in-$month") {
+                            CashForwardRow(
+                                title = "Forwarded balance from ${monthLabel(month.minusMonths(1))}",
+                                amount = Money(forwardIn),
+                                outgoing = false
+                            )
+                        }
                     }
                 }
             }
@@ -408,7 +438,12 @@ private fun CashMonthHeader(
  */
 
 @Composable
-private fun CashForwardRow(amount: Money) {
+private fun CashForwardRow(
+    title: String,
+    amount: Money,
+    outgoing: Boolean
+) {
+    val tint = if (outgoing) MmColors.warning else MmColors.income
     Row(
         Modifier.fillMaxWidth()
             .padding(bottom = MmSpacing.sm)
@@ -417,13 +452,30 @@ private fun CashForwardRow(amount: Money) {
             .padding(horizontal = 13.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        MmIconBadge(icon = Icons.Filled.ArrowUpward, tint = MmColors.warning, size = 34.dp)
+        MmIconBadge(
+            icon = if (outgoing) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+            tint = tint,
+            size = 34.dp
+        )
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("Forwarded cash balance", style = MmType.body, color = MmColors.textPrimary, maxLines = 1)
-            Text("Carried into the next month", style = MmType.caption, color = MmColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MmType.body,
+            color = MmColors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
         Spacer(Modifier.width(10.dp))
-        Text(MoneyFormat.rupeesNoDecimals(amount.abs()), style = MmType.amountRow, color = MmColors.textPrimary, maxLines = 1, softWrap = false)
+        Text(
+            MoneyFormat.rupeesNoDecimals(amount),
+            style = MmType.amountRow,
+            color = if (amount.minorUnits < 0L) MmColors.expense else MmColors.textPrimary,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
+
+private fun monthLabel(month: LocalDate): String =
+    month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))

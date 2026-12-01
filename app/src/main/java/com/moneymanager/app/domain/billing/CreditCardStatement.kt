@@ -73,12 +73,34 @@ object CreditCardStatement {
     }
 
     /**
-     * The next due date for a card whose cycle starts on [cycleStartDay]: the current cycle's
-     * statement closes at the end of the cycle and falls due [DUE_LAG_DAYS] later.
+     * The next due date for a card whose cycle starts on [cycleStartDay].
+     *
+     * The latest statement that has already closed is due first. If its due date is today or
+     * still ahead, that is the next payment - even while the following cycle is already
+     * running. Only after that date has passed does the cycle currently running become the
+     * next statement. Using the running cycle unconditionally skipped the payment for the
+     * statement that had just closed (for a cycle ending 27 Nov and a 20-day credit period,
+     * the next due date is 18 Dec, not the following month's cycle).
      */
     fun defaultDueDate(cycleStartDay: Int, nowEpochMillis: Long): Long {
-        val window = AccountingEngine.billingCycleWindowFor(cycleStartDay, nowEpochMillis, zone)
-        return window.endExclusive + DUE_LAG_DAYS * DAY_MILLIS
+        val running = AccountingEngine.billingCycleWindowFor(cycleStartDay, nowEpochMillis, zone)
+        val previous = AccountingEngine.billingCycleWindowFor(
+            cycleStartDay = cycleStartDay,
+            epochMillis = running.startInclusive - 1L,
+            zone = zone
+        )
+        val previousDue = previous.endExclusive + DUE_LAG_DAYS * DAY_MILLIS
+        val todayStart = java.time.Instant.ofEpochMilli(nowEpochMillis)
+            .atZone(zone)
+            .toLocalDate()
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+        return if (previousDue >= todayStart) {
+            previousDue
+        } else {
+            running.endExclusive + DUE_LAG_DAYS * DAY_MILLIS
+        }
     }
 
     /** The statement cycle that is running at [nowEpochMillis]. */

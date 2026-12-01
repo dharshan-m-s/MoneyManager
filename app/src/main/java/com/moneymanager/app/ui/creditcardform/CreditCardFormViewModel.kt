@@ -66,7 +66,7 @@ data class CreditCardFormState(
     val billAmount: String = "",
     /** True only after the user deliberately edits the estimate. */
     val estimateEdited: Boolean = false,
-    /** What the card owes for the cycle running right now - computed, never typed. */
+    /** The statement the next due date settles - computed, never typed. */
     val currentStatement: String = "",
     /** The cycle the statement above belongs to, e.g. "01 OCT - 31 OCT". */
     val currentCycleLabel: String = "",
@@ -145,6 +145,20 @@ class CreditCardFormViewModel @Inject constructor(
             } else {
                 account.sourceAccountId.filter(Char::isDigit).takeLast(4)
             }
+            val nextDue = linkedBill?.nextDueDateEpochMillis
+                ?: account.dueDate
+                ?: CreditCardStatement.defaultDueDate(cycleStartDay, now)
+            // The calculated row is the statement the NEXT due date settles, not the card's
+            // whole running outstanding. Once a cycle has closed this freezes at the ledger
+            // prefix inside that cycle, so purchases from the following cycle cannot inflate
+            // the amount the user is about to pay.
+            val statement = creditCardStatementService.statementDueFor(account, nextDue, now)
+                ?: creditCardStatementService.currentStatementMinorUnits(account)
+            // The estimate is the FOLLOWING cycle's charges, not the statement that is due.
+            // It therefore stays a different number from "Statement due" and keeps rolling as
+            // each cycle closes.
+            val estimate = creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            val settledCycle = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, nextDue)
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
                 billerName = InstitutionCatalog.resolve(account.institutionName),
@@ -157,17 +171,12 @@ class CreditCardFormViewModel @Inject constructor(
                 creditLimitEdited = false,
                 billingCycleStartDay = cycleStartDay,
                 billingCycleSet = account.billingCycleStartDay != null,
-                dueDateEpochMillis = linkedBill?.nextDueDateEpochMillis
-                    ?: account.dueDate
-                    ?: CreditCardStatement.defaultDueDate(cycleStartDay, now),
+                dueDateEpochMillis = nextDue,
                 dueDateEdited = false,
-                billAmount = linkedBill?.estimatedAmountMinorUnits
-                    ?.takeIf { it > 0L }
-                    ?.let { plain(Money(it)) }
-                    .orEmpty(),
+                billAmount = plain(Money(estimate)),
                 estimateEdited = false,
-                currentStatement = plain(Money(creditCardStatementService.currentStatementMinorUnits(account))),
-                currentCycleLabel = CreditCardStatement.currentCycle(cycleStartDay, now).label,
+                currentStatement = plain(Money(statement)),
+                currentCycleLabel = settledCycle.label,
                 autoPay = account.autoPay,
                 autoGenerateBills = linkedBill?.autoGenerateBills ?: true,
                 inactive = !account.active,
@@ -417,8 +426,8 @@ class CreditCardFormViewModel @Inject constructor(
 
         if (existing == null) {
             val due = dueEpoch ?: return null
-            val amount = estimate ?: accountDao.findById(cardId)?.let {
-                creditCardStatementService.currentStatementMinorUnits(it)
+            val amount = estimate ?: accountDao.findById(cardId)?.let { card ->
+                creditCardStatementService.nextCycleEstimate(card, due, now)
             } ?: 0L
             return billDao.insert(
                 BillEntity(

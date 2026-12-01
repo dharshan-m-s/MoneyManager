@@ -25,9 +25,10 @@ import javax.inject.Singleton
  *  - Paid instances and instances with a linked payment are never deleted or regenerated.
  *  - The next due date is advanced from the schedule, never from the date a bill was marked
  *    paid.
- *  - A CREDIT-CARD biller's occurrence amounts come from the card's current, checkpoint-adjusted
- *    statement. The card screen and the Bills screen must show the same number; reconstructing a
- *    closed cycle from the ledger alone made the Bills list disagree with an edited card.
+ *  - A CREDIT-CARD biller's occurrence amount is the statement of the cycle that occurrence's
+ *    due date settles. A closed cycle is a fixed fact: purchases after its last day belong to
+ *    the next bill, never to this one. A cycle that has not started is estimated from the most
+ *    recent statement that does exist.
  */
 @Singleton
 class BillRecurrenceService @Inject constructor(
@@ -169,46 +170,57 @@ class BillRecurrenceService @Inject constructor(
     }
 
     /**
-     * Card-linked bills are a projection of the card's checkpoint-adjusted statement. A paid
-     * instance is history and is never rewritten; an unpaid instance stores `statement + paid`
-     * so the row's displayed remainder still equals the statement after a partial payment.
+     * Card-linked bills are a projection of the card's per-cycle statements. A paid instance is
+     * history and is never rewritten; an unpaid instance stores `statement + paid` so the row's
+     * displayed remainder still equals the statement after a partial payment.
+     *
+     * The template's estimate mirrors the NEXT occurrence the user has to pay (not the card's
+     * whole running outstanding), which is the number the card/bill edit forms show.
      */
     private suspend fun syncCardLinkedAmounts(bill: BillEntity, now: Long) {
         val cardId = bill.linkedAccountId ?: return
         val card = accountDao.findById(cardId) ?: return
         if (card.accountType != AccountType.CREDIT_CARD) return
-        val statement = statementService.currentStatementMinorUnits(card)
-        if (bill.estimatedAmountMinorUnits != statement) {
+        val instances = billDao.findInstancesForBill(bill.id)
+        val unpaid = instances.filter { !it.paid }
+        val estimateDue = unpaid.minOfOrNull { it.dueDateEpochMillis }
+            ?: bill.nextDueDateEpochMillis
+        // The template estimate is the FOLLOWING cycle - what the user will owe after the
+        // occurrence they are paying now - not that occurrence's own statement.
+        val estimate = statementService.nextCycleEstimate(card, estimateDue, now)
+        if (bill.estimatedAmountMinorUnits != estimate) {
             billDao.update(
                 bill.copy(
-                    estimatedAmountMinorUnits = statement,
+                    estimatedAmountMinorUnits = estimate,
                     updatedAtEpochMillis = now
                 )
             )
         }
-        billDao.findInstancesForBill(bill.id)
-            .filter { !it.paid }
-            .forEach { instance ->
-                val desired = statement + instance.paidAmountMinorUnits
-                if (instance.amountDueMinorUnits != desired) {
-                    billDao.updateInstance(instance.copy(amountDueMinorUnits = desired))
-                }
+        unpaid.forEach { instance ->
+            // An occurrence settles the statement that closed before its due date. Using the
+            // card's current outstanding here made post-cycle purchases leak into a closed bill.
+            val statement = statementService.statementDueFor(
+                card,
+                instance.dueDateEpochMillis,
+                now
+            ) ?: return@forEach
+            val desired = statement + instance.paidAmountMinorUnits
+            if (instance.amountDueMinorUnits != desired) {
+                billDao.updateInstance(instance.copy(amountDueMinorUnits = desired))
             }
+        }
     }
 
     /**
-     * The amount one occurrence is due.
-     *
-     * A credit-card biller always uses the card's current, checkpoint-adjusted statement. That
-     * is the single number the card screen and the card edit screen show, so the Bills list can
-     * never drift away from it after a restart or a manual correction. Every other biller keeps
-     * its stored estimate.
+     * The amount one occurrence is due: the statement of the cycle its due date settles.
+     * Every other biller keeps its stored estimate.
      */
     private suspend fun amountDueFor(bill: BillEntity, dueEpochMillis: Long, now: Long): Long {
         val cardId = bill.linkedAccountId ?: return bill.estimatedAmountMinorUnits
         val card = accountDao.findById(cardId) ?: return bill.estimatedAmountMinorUnits
         if (card.accountType != AccountType.CREDIT_CARD) return bill.estimatedAmountMinorUnits
-        return statementService.currentStatementMinorUnits(card)
+        return statementService.statementDueFor(card, dueEpochMillis, now)
+            ?: bill.estimatedAmountMinorUnits
     }
 
     private companion object {
