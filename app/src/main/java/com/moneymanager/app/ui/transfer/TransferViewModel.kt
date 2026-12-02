@@ -37,14 +37,33 @@ class TransferViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            accountDao.observeActive().collect { accounts ->
+            accountDao.observeSelectable().collect { accounts ->
+                val selectedTo = _ui.value.toAccountId?.takeIf { id -> accounts.any { it.id == id } }
+                    ?: accounts.getOrNull(1)?.id
+                    ?: accounts.firstOrNull()?.id
+                val selectedFrom = _ui.value.fromAccountId?.takeIf { id ->
+                    id != selectedTo && accounts.any { it.id == id }
+                } ?: accounts.firstOrNull { it.id != selectedTo }?.id
                 _ui.value = _ui.value.copy(
                     accounts = accounts,
-                    fromAccountId = _ui.value.fromAccountId ?: accounts.firstOrNull()?.id,
-                    toAccountId = _ui.value.toAccountId ?: accounts.getOrNull(1)?.id
+                    fromAccountId = selectedFrom,
+                    toAccountId = selectedTo
                 )
             }
         }
+    }
+
+    /**
+     * Pre-selects the destination, e.g. when the user taps "Pay this card". The source is
+     * chosen as the first account that is not the destination, so the two sides can never
+     * start out identical.
+     */
+    fun preselectDestination(accountId: Long) {
+        val current = _ui.value
+        if (current.toAccountId == accountId) return
+        val from = current.fromAccountId?.takeIf { it != accountId }
+            ?: current.accounts.firstOrNull { it.id != accountId }?.id
+        _ui.value = current.copy(toAccountId = accountId, fromAccountId = from)
     }
 
     fun onFromSelected(id: Long) { _ui.value = _ui.value.copy(fromAccountId = id) }

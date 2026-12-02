@@ -12,6 +12,8 @@ import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadata
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnKind
@@ -307,6 +309,115 @@ class BackupRestoreTest {
         assertEquals(3L, countRowsIn(safety, "transactions"))
         assertFalse(File(liveFile.path + BackupManager.SUFFIX_REPLACED).exists())
         assertFalse(File(context.cacheDir, BackupManager.RESTORE_STAGED_FILE).exists())
+    }
+
+    @Test
+    fun restorePreservesTypedFieldsCheckpointsAndParentChildLinks() = runBlocking {
+        val now = System.currentTimeMillis()
+        val bankId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "typed-bank",
+                institutionName = "Bank",
+                nickname = "Everyday bank",
+                accountType = AccountType.BANK,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 50_000L,
+                currentBalanceMinorUnits = 50_000L,
+                manualBalanceOverrideMinorUnits = 50_000L,
+                manualBalanceOverrideAtEpochMillis = now,
+                manualBalanceAdjustmentMinorUnits = 50_000L,
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+        )
+        val cardId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "typed-debit",
+                institutionName = "Issuer",
+                nickname = "ATM card",
+                accountType = AccountType.DEBIT_CARD,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 0L,
+                currentBalanceMinorUnits = 50_000L,
+                parentAccountId = bankId,
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+        )
+        val creditCardId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "typed-credit",
+                institutionName = "Card issuer",
+                nickname = "Credit card",
+                accountType = AccountType.CREDIT_CARD,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 0L,
+                currentBalanceMinorUnits = 0L,
+                creditLimitMinorUnits = 500_000L,
+                outstandingMinorUnits = 125_000L,
+                outstandingCheckpointMinorUnits = 125_000L,
+                outstandingCheckpointAtEpochMillis = now,
+                outstandingAdjustmentMinorUnits = 125_000L,
+                availableLimitMinorUnits = 375_000L,
+                billingCycleStartDay = 12,
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+        )
+        val loanId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "typed-loan",
+                institutionName = "Lender",
+                nickname = "Home loan",
+                accountType = AccountType.LOAN,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 123_456L,
+                currentBalanceMinorUnits = 123_456L,
+                manualBalanceOverrideMinorUnits = 123_456L,
+                manualBalanceOverrideAtEpochMillis = now,
+                manualBalanceAdjustmentMinorUnits = 123_456L,
+                metadataJson = AccountTypeMetadataCodec.encode(
+                    AccountTypeMetadata(loanReference = "LOAN-42", interestRate = "8.5")
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+        )
+
+        backupManager.backupInto(tree)
+        // Mutate after the backup: restore must bring back the typed fields, not this change.
+        db.accountDao().update(db.accountDao().findById(loanId)!!.copy(nickname = "mutated"))
+
+        val result = backupManager.restoreFromUri(
+            Uri.fromFile(File(backupDir, BackupManager.DATABASE_FILE))
+        )
+        result.onFailure { fail("restore failed: ${it.message}") }
+        assertTrue(result.isSuccess)
+
+        withFreshDb { fresh ->
+            val bank = fresh.accountDao().findById(bankId)!!
+            val card = fresh.accountDao().findById(cardId)!!
+            val cardAccount = fresh.accountDao().findById(creditCardId)!!
+            val loan = fresh.accountDao().findById(loanId)!!
+
+            assertEquals(AccountType.BANK, bank.accountType)
+            assertEquals(50_000L, bank.manualBalanceOverrideMinorUnits)
+            assertEquals(AccountType.DEBIT_CARD, card.accountType)
+            assertEquals(bankId, card.parentAccountId)
+            assertEquals(bank.currentBalanceMinorUnits, card.currentBalanceMinorUnits)
+
+            assertEquals(AccountType.CREDIT_CARD, cardAccount.accountType)
+            assertEquals(500_000L, cardAccount.creditLimitMinorUnits)
+            assertEquals(125_000L, cardAccount.outstandingMinorUnits)
+            assertEquals(125_000L, cardAccount.outstandingCheckpointMinorUnits)
+            assertEquals(12, cardAccount.billingCycleStartDay)
+
+            assertEquals(AccountType.LOAN, loan.accountType)
+            assertEquals("Home loan", loan.nickname)
+            assertEquals(123_456L, loan.manualBalanceOverrideMinorUnits)
+            assertEquals("LOAN-42", AccountTypeMetadataCodec.decode(loan.metadataJson).loanReference)
+            assertEquals("8.5", AccountTypeMetadataCodec.decode(loan.metadataJson).interestRate)
+        }
     }
 
     @Test

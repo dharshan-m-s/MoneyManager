@@ -74,6 +74,7 @@ sealed interface UpdateError {
     data object InvalidJson : UpdateError
     data object NoRelease : UpdateError
     data object NoApk : UpdateError
+    data object UnsafeUrl : UpdateError
     data object InvalidVersion : UpdateError
     data object DownloadFailed : UpdateError
     data object VerificationFailed : UpdateError
@@ -90,9 +91,6 @@ sealed interface UpdateState {
         val currentVersionCode: Long,
         val update: ReleaseUpdate
     ) : UpdateState
-    data class Downloading(val update: ReleaseUpdate, val progress: Int, val downloadedBytes: Long, val totalBytes: Long?) : UpdateState
-    data class Downloaded(val update: ReleaseUpdate, val filePath: String) : UpdateState
-    data object Installing : UpdateState
     data object Offline : UpdateState
     data class Error(val error: UpdateError) : UpdateState
 }

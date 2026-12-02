@@ -48,7 +48,7 @@ class BillPaymentRepositoryTest {
         appContext = context
         db = Room.inMemoryDatabaseBuilder(context, MoneyManagerDatabase::class.java)
             .allowMainThreadQueries().build()
-        accounting = AccountingService(db.accountDao(), db.transactionDao())
+        accounting = db.accountingService()
         backupManager = BackupManager(
             context, db, db.transactionDao(), db.accountDao(), db.categoryDao()
         )
@@ -58,7 +58,7 @@ class BillPaymentRepositoryTest {
             transactionDao = db.transactionDao(),
             accountDao = db.accountDao(),
             accountingService = accounting,
-            billRecurrenceService = BillRecurrenceService(db.billDao()),
+            billRecurrenceService = db.billRecurrenceService(),
             backupManager = backupManager
         )
     }
@@ -68,8 +68,14 @@ class BillPaymentRepositoryTest {
         db.close()
     }
 
-    private fun at(day: Int): Long =
-        com.moneymanager.app.domain.billing.BillSchedule.epochOf(LocalDate.of(2026, 10, day))
+    // Bill reconciliation uses System.currentTimeMillis() to decide how far ahead to
+    // materialize occurrences. Keep every fixture date comfortably ahead of the clock so a
+    // partial payment cannot advance the template's nextDueDate just because the calendar
+    // moved past a hard-coded month.
+    private fun at(day: Int): Long {
+        val base = LocalDate.now(BillSchedule.zone).plusMonths(3).withDayOfMonth(1)
+        return BillSchedule.epochOf(base.plusDays(day - 1L))
+    }
 
     private suspend fun insertAccount(
         type: AccountType,
@@ -750,5 +756,311 @@ class BillPaymentRepositoryTest {
         assertEquals(firstLeg, retried)
         assertEquals(2, db.transactionDao().findByAccount(bankId).size)
         assertEquals(2, db.transactionDao().findByAccount(cardId).size)
+    }
+
+    @Test
+    fun ordinaryBillPaymentCanRemainPartialWithoutAnyAdjustment() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val billId = insertBill("Electricity", 25_000)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.recordOrdinaryBillPayment(
+            instanceId, bankId, 24_000, at(18)
+        )
+
+        val instance = db.billDao().findInstanceById(instanceId)!!
+        assertFalse(instance.paid)
+        assertEquals(24_000L, instance.paidAmountMinorUnits)
+        assertEquals(1, db.billDao().findAllocationsForInstance(instanceId).size)
+        assertEquals(24_000L, db.transactionDao().findByAccount(bankId).single().debitMinorUnits)
+        assertEquals(76_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)
+        assertEquals(at(20), db.billDao().findById(billId)!!.nextDueDateEpochMillis)
+    }
+
+    @Test
+    fun ordinaryBillCanCloseWithSeparateNonCashAdjustment() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val billId = insertBill("Electricity", 25_000)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.recordOrdinaryBillPayment(
+            instanceId = instanceId,
+            sourceAccountId = bankId,
+            amountMinorUnits = 24_000,
+            occurredAtEpochMillis = at(18),
+            settlementAdjustmentMinorUnits = 1_000,
+            adjustmentNote = "Provider waiver"
+        )
+
+        val instance = db.billDao().findInstanceById(instanceId)!!
+        val allocations = db.billDao().findAllocationsForInstance(instanceId)
+        assertTrue(instance.paid)
+        assertEquals(25_000L, instance.paidAmountMinorUnits)
+        assertEquals(24_000L, allocations.single { it.allocationType.name == "PAYMENT" }.amountMinorUnits)
+        assertEquals(1_000L, allocations.single { it.allocationType.name == "DISCOUNT" }.amountMinorUnits)
+        assertNotNull(allocations.single { it.allocationType.name == "DISCOUNT" }.paymentAllocationId)
+        assertEquals(1, db.transactionDao().findByAccount(bankId).size)
+        assertEquals(24_000L, db.transactionDao().findByAccount(bankId).single().debitMinorUnits)
+        assertEquals(76_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)
+    }
+
+    @Test
+    fun cardBillAdjustmentMovesFullSettlementToCardSideAndKeepsActualBankDebit() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 25_000)
+        val billId = insertBill("Card statement", 25_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.recordCreditCardBillPayment(
+            instanceId = instanceId,
+            sourceAccountId = bankId,
+            amountMinorUnits = 24_000,
+            occurredAtEpochMillis = at(18),
+            settlementAdjustmentMinorUnits = 1_000,
+            adjustmentNote = "Issuer offer"
+        )
+
+        assertTrue(db.billDao().findInstanceById(instanceId)!!.paid)
+        assertEquals(76_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertEquals(1, db.transactionDao().findByAccount(bankId).size)
+        assertEquals(24_000L, db.transactionDao().findByAccount(bankId).single().debitMinorUnits)
+        assertEquals(1, db.transactionDao().findByAccount(cardId).size)
+        // The card side shows the whole settled bill; only the bank side shows the real debit.
+        assertEquals(25_000L, db.transactionDao().findByAccount(cardId).single().creditMinorUnits)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.billAmountMinorUnits)
+        val allocations = db.billDao().findAllocationsForInstance(instanceId)
+        assertEquals(24_000L, allocations.single { it.allocationType.name == "PAYMENT" }.amountMinorUnits)
+        assertEquals(1_000L, allocations.single { it.allocationType.name == "DISCOUNT" }.amountMinorUnits)
+    }
+
+    @Test
+    fun legacyCardAdjustmentWithActualCardLegStillClearsOutstanding() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 25_000)
+        val billId = insertBill("Card statement", 25_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.recordCreditCardBillPayment(
+            instanceId = instanceId,
+            sourceAccountId = bankId,
+            amountMinorUnits = 24_000,
+            occurredAtEpochMillis = at(18),
+            settlementAdjustmentMinorUnits = 1_000
+        )
+
+        // Older builds credited only the bank debit to the card. The discount must still be
+        // applied for those already-settled bills, but only once.
+        val cardLeg = db.transactionDao().findByAccount(cardId).single()
+        db.transactionDao().update(cardLeg.copy(creditMinorUnits = 24_000))
+        accounting.recalculateAccounts(setOf(cardId))
+
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertTrue(db.billDao().findInstanceById(instanceId)!!.paid)
+    }
+
+    @Test
+    fun legacyCardSettlementRepairPromotesCardLegToFullAmount() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 25_000)
+        val billId = insertBill("Card statement", 25_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.recordCreditCardBillPayment(
+            instanceId = instanceId,
+            sourceAccountId = bankId,
+            amountMinorUnits = 24_000,
+            occurredAtEpochMillis = at(18),
+            settlementAdjustmentMinorUnits = 1_000
+        )
+        val cardLeg = db.transactionDao().findByAccount(cardId).single()
+        db.transactionDao().update(cardLeg.copy(creditMinorUnits = 24_000))
+        accounting.recalculateAccounts(setOf(cardId))
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+
+        repository.repairLegacyCardSettlements()
+
+        assertEquals(25_000L, db.transactionDao().findByAccount(cardId).single().creditMinorUnits)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertEquals(24_000L, db.transactionDao().findByAccount(bankId).single().debitMinorUnits)
+    }
+
+    @Test
+    fun outOfBandCardBillAdjustmentCreditsFullSettlementToCard() = runBlocking {
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 25_000)
+        val billId = insertBill("Card statement", 25_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 25_000)
+
+        repository.markAsPaid(
+            db.billDao().findInstanceById(instanceId)!!,
+            null,
+            amountMinorUnits = 24_000,
+            settlementAdjustmentMinorUnits = 1_000,
+            adjustmentNote = "Issuer offer"
+        )
+
+        assertTrue(db.billDao().findInstanceById(instanceId)!!.paid)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        val cardLegs = db.transactionDao().findByAccount(cardId).filter { it.isCreditCardBillPayment }
+        assertEquals(1, cardLegs.size)
+        assertEquals(25_000L, cardLegs.single().creditMinorUnits)
+    }
+
+    @Test
+    fun linkedPartialCardPaymentIsNotDuplicatedAndDeletingItRestoresOutstanding() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 25_000)
+        val billId = insertBill("Card statement", 25_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 25_000)
+        val existingPaymentId = bankExpense(bankId, 24_000, "existing-card-payment")
+        accounting.recalculateAccounts(setOf(bankId))
+
+        repository.markAsPaid(
+            db.billDao().findInstanceById(instanceId)!!,
+            existingPaymentId,
+            settlementAdjustmentMinorUnits = 1_000
+        )
+
+        assertEquals(1, db.transactionDao().findByAccount(bankId).size)
+        assertEquals(1, db.transactionDao().findByAccount(cardId).size)
+        assertEquals(24_000L, db.transactionDao().findByAccount(bankId).single().debitMinorUnits)
+        // Linking an existing bank payment also promotes its card leg to the full settlement.
+        assertEquals(25_000L, db.transactionDao().findByAccount(cardId).single().creditMinorUnits)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertTrue(db.billDao().findInstanceById(instanceId)!!.paid)
+
+        transactionRepository().deleteTransaction(existingPaymentId)
+
+        assertFalse(db.billDao().findInstanceById(instanceId)!!.paid)
+        assertEquals(0L, db.billDao().findInstanceById(instanceId)!!.paidAmountMinorUnits)
+        assertEquals(25_000L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        assertTrue(db.billDao().findAllocationsForInstance(instanceId).isEmpty())
+    }
+
+    @Test
+    fun deletingPaymentCascadesItsAdjustmentAndReopensBill() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 100_000)
+        val billId = insertBill("Rent", 25_000)
+        val instanceId = insertInstance(billId, 25_000)
+        val paymentId = repository.recordOrdinaryBillPayment(
+            instanceId, bankId, 24_000, at(18), settlementAdjustmentMinorUnits = 1_000
+        )
+        assertTrue(db.billDao().findInstanceById(instanceId)!!.paid)
+
+        transactionRepository().deleteTransaction(paymentId)
+
+        val reopened = db.billDao().findInstanceById(instanceId)!!
+        assertFalse(reopened.paid)
+        assertEquals(0L, reopened.paidAmountMinorUnits)
+        assertTrue(db.billDao().findAllocationsForInstance(instanceId).isEmpty())
+        assertEquals(100_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Credit-card outstanding updates directly from the ledger (no manual re-entry)
+    // ---------------------------------------------------------------------------------------------
+
+    private fun transactionRepository() = TransactionRepository(
+        db, db.transactionDao(), db.accountDao(), db.categoryDao(), db.billDao(),
+        accounting, backupManager,
+        com.moneymanager.app.data.repository.AttachmentRepository(
+            appContext, db.transactionAttachmentDao()
+        ),
+        repository
+    )
+
+    @Test
+    fun transferToACreditCardReducesItsOutstanding() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 20_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 5_000)
+        db.accountDao().update(
+            db.accountDao().findById(cardId)!!.copy(
+                creditLimitMinorUnits = 100_000,
+                availableLimitMinorUnits = 95_000
+            )
+        )
+
+        transactionRepository().createTransfer(
+            occurredAtEpochMillis = at(19),
+            fromAccountId = bankId,
+            toAccountId = cardId,
+            amount = com.moneymanager.app.domain.model.Money(5_000),
+            notes = null
+        )
+
+        // The card received money, so what it owes must fall - automatically.
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        // And the payment must never be counted as ordinary spending.
+        val byId = com.moneymanager.app.domain.reporting.FinancialSummary.accountMap(db.accountDao().findAll())
+        val month = com.moneymanager.app.domain.reporting.FinancialSummary.Period(at(1), at(31))
+        val spend = com.moneymanager.app.domain.reporting.FinancialSummary.spendRows(
+            db.transactionDao().findInRange(at(1), at(31)), byId, month
+        )
+        assertTrue("a card payment is a transfer, not spending", spend.isEmpty())
+        // Exactly one card-side leg, flagged as a card bill payment.
+        val cardLegs = db.transactionDao().findByAccount(cardId).filter { it.isCreditCardBillPayment }
+        assertEquals(1, cardLegs.size)
+    }
+
+    @Test
+    fun settlingACardBillOutOfBandReducesTheOutstanding() = runBlocking {
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 5_000)
+        val billId = insertBill("HDFC Card", 5_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 5_000)
+
+        // No app account paid: the user paid at the issuer / in another app. The bill is still
+        // settled (by cash), and the card's outstanding has to come down by the paid amount.
+        val result = repository.markAsPaid(
+            db.billDao().findInstanceById(instanceId)!!, null, amountMinorUnits = 5_000
+        )
+
+        assertEquals(true, result.paid)
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        val cardLegs = db.transactionDao().findByAccount(cardId).filter { it.isCreditCardBillPayment }
+        assertEquals(1, cardLegs.size)
+        assertEquals(5_000L, cardLegs.single().creditMinorUnits)
+    }
+
+    @Test
+    fun confirmingARecordedCardPaymentSettlesTheBillWithoutDuplicating() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, current = 20_000)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 5_000)
+        val billId = insertBill("HDFC Card", 5_000, linkedAccountId = cardId)
+        val instanceId = insertInstance(billId, 5_000)
+
+        // The user recorded a transfer to the card (money already moved, outstanding already
+        // fell). Now they confirm the bill occurrence from the detected-payment banner.
+        val (_, incomingId) = transactionRepository().createTransfer(
+            occurredAtEpochMillis = at(19),
+            fromAccountId = bankId,
+            toAccountId = cardId,
+            amount = com.moneymanager.app.domain.model.Money(5_000),
+            notes = null
+        )
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+        val cardLegsBefore = db.transactionDao().findByAccount(cardId).size
+
+        val settled = repository.markCardBillPaidWithRecordedPayment(
+            db.billDao().findInstanceById(instanceId)!!, incomingId
+        )
+
+        assertEquals(true, settled.paid)
+        assertEquals(5_000L, settled.paidAmountMinorUnits)
+        // Nothing was created: the existing card-side leg became the allocation.
+        assertEquals(cardLegsBefore, db.transactionDao().findByAccount(cardId).size)
+        assertEquals(1, db.billDao().findAllocationsForInstance(instanceId).size)
+        assertEquals(incomingId, db.billDao().findAllocationsForInstance(instanceId).single().transactionId)
+        // Outstanding is unchanged by the confirmation (it fell when the transfer was made).
+        assertEquals(0L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+
+        // Confirming the same payment for another bill is impossible - it is already allocated.
+        val billB = insertBill("Other Card", 5_000, linkedAccountId = cardId)
+        val instanceB = insertInstance(billB, 5_000)
+        val failure = runCatching {
+            repository.markCardBillPaidWithRecordedPayment(
+                db.billDao().findInstanceById(instanceB)!!, incomingId
+            )
+        }.exceptionOrNull()
+        assertNotNull(failure)
     }
 }

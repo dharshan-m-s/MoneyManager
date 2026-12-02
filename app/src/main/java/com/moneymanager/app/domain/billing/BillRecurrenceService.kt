@@ -1,8 +1,11 @@
 package com.moneymanager.app.domain.billing
 
+import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.data.local.entity.BillEntity
 import com.moneymanager.app.data.local.entity.BillInstanceEntity
+import com.moneymanager.app.data.repository.CreditCardStatementService
+import com.moneymanager.app.domain.model.AccountType
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,10 +25,16 @@ import javax.inject.Singleton
  *  - Paid instances and instances with a linked payment are never deleted or regenerated.
  *  - The next due date is advanced from the schedule, never from the date a bill was marked
  *    paid.
+ *  - A CREDIT-CARD biller's occurrence amount is the statement of the cycle that occurrence's
+ *    due date settles. A closed cycle is a fixed fact: purchases after its last day belong to
+ *    the next bill, never to this one. A cycle that has not started is estimated from the most
+ *    recent statement that does exist.
  */
 @Singleton
 class BillRecurrenceService @Inject constructor(
-    private val billDao: BillDao
+    private val billDao: BillDao,
+    private val accountDao: AccountDao,
+    private val statementService: CreditCardStatementService
 ) {
 
     suspend fun reconcileAll(now: Long = System.currentTimeMillis()) {
@@ -34,8 +43,18 @@ class BillRecurrenceService @Inject constructor(
 
     suspend fun reconcileBill(billId: Long, now: Long = System.currentTimeMillis()) {
         val bill = billDao.findById(billId) ?: return
+        // Every reconciliation entry point - startup, foreground, worker, bill edit and payment -
+        // must leave a card-linked bill showing the card's current statement. Doing this before
+        // the active check also repairs a disabled but still persisted card bill.
+        syncCardLinkedAmounts(bill, now)
         if (!bill.active) return
         reconcile(bill, now)
+    }
+
+    /** Re-prices a card-linked bill and all of its unpaid occurrences from the card statement. */
+    suspend fun syncCardBillAmounts(billId: Long, now: Long = System.currentTimeMillis()) {
+        val bill = billDao.findById(billId) ?: return
+        syncCardLinkedAmounts(bill, now)
     }
 
     /**
@@ -45,6 +64,7 @@ class BillRecurrenceService @Inject constructor(
      */
     suspend fun reconcileAfterEdit(billId: Long, now: Long = System.currentTimeMillis()) {
         val bill = billDao.findById(billId) ?: return
+        syncCardLinkedAmounts(bill, now)
         if (!bill.active) return
         val anchor = BillSchedule.anchorDay(bill.nextDueDateEpochMillis, bill.scheduleAnchorDay)
         val scheduled = HashSet<Long>()
@@ -85,7 +105,7 @@ class BillRecurrenceService @Inject constructor(
 
         // The template's current occurrence always exists. This keeps the manual workflow
         // (where adding a bill immediately showed its first occurrence) intact.
-        ensureInstance(bill, headDue, updateAmount = true)
+        ensureInstance(bill, headDue, updateAmount = true, now = now)
 
         if (!bill.autoGenerateBills) {
             if (headDue != BillSchedule.startOfDay(bill.nextDueDateEpochMillis) ||
@@ -106,7 +126,7 @@ class BillRecurrenceService @Inject constructor(
         while (guard++ < MAX_GENERATION_STEPS) {
             val next = BillSchedule.nextOccurrence(cursor, bill.billingCycle, anchor)
             if (next > windowEnd) break
-            ensureInstance(bill, next, updateAmount = false)
+            ensureInstance(bill, next, updateAmount = false, now = now)
             cursor = next
         }
 
@@ -120,15 +140,21 @@ class BillRecurrenceService @Inject constructor(
         }
     }
 
-    private suspend fun ensureInstance(bill: BillEntity, dueEpochMillis: Long, updateAmount: Boolean) {
+    private suspend fun ensureInstance(
+        bill: BillEntity,
+        dueEpochMillis: Long,
+        updateAmount: Boolean,
+        now: Long
+    ) {
         val due = BillSchedule.startOfDay(dueEpochMillis)
+        val amount = amountDueFor(bill, due, now)
         val existing = billDao.findInstance(bill.id, due)
         if (existing == null) {
             billDao.insertInstanceIgnore(
                 BillInstanceEntity(
                     billId = bill.id,
                     dueDateEpochMillis = due,
-                    amountDueMinorUnits = bill.estimatedAmountMinorUnits
+                    amountDueMinorUnits = amount
                 )
             )
             return
@@ -137,10 +163,64 @@ class BillRecurrenceService @Inject constructor(
         // occurrence and only while that occurrence has no recorded payments at all - once a
         // (partial) payment exists the amount due is history and must not move under it.
         if (updateAmount && !existing.paid && existing.paidAmountMinorUnits == 0L &&
-            existing.amountDueMinorUnits != bill.estimatedAmountMinorUnits
+            existing.amountDueMinorUnits != amount
         ) {
-            billDao.updateInstance(existing.copy(amountDueMinorUnits = bill.estimatedAmountMinorUnits))
+            billDao.updateInstance(existing.copy(amountDueMinorUnits = amount))
         }
+    }
+
+    /**
+     * Card-linked bills are a projection of the card's per-cycle statements. A paid instance is
+     * history and is never rewritten; an unpaid instance stores `statement + paid` so the row's
+     * displayed remainder still equals the statement after a partial payment.
+     *
+     * The template's estimate mirrors the NEXT occurrence the user has to pay (not the card's
+     * whole running outstanding), which is the number the card/bill edit forms show.
+     */
+    private suspend fun syncCardLinkedAmounts(bill: BillEntity, now: Long) {
+        val cardId = bill.linkedAccountId ?: return
+        val card = accountDao.findById(cardId) ?: return
+        if (card.accountType != AccountType.CREDIT_CARD) return
+        val instances = billDao.findInstancesForBill(bill.id)
+        val unpaid = instances.filter { !it.paid }
+        val estimateDue = unpaid.minOfOrNull { it.dueDateEpochMillis }
+            ?: bill.nextDueDateEpochMillis
+        // The template estimate is the FOLLOWING cycle - what the user will owe after the
+        // occurrence they are paying now - not that occurrence's own statement.
+        val estimate = statementService.nextCycleEstimate(card, estimateDue, now)
+        if (bill.estimatedAmountMinorUnits != estimate) {
+            billDao.update(
+                bill.copy(
+                    estimatedAmountMinorUnits = estimate,
+                    updatedAtEpochMillis = now
+                )
+            )
+        }
+        unpaid.forEach { instance ->
+            // An occurrence settles the statement that closed before its due date. Using the
+            // card's current outstanding here made post-cycle purchases leak into a closed bill.
+            val statement = statementService.statementDueFor(
+                card,
+                instance.dueDateEpochMillis,
+                now
+            ) ?: return@forEach
+            val desired = statement + instance.paidAmountMinorUnits
+            if (instance.amountDueMinorUnits != desired) {
+                billDao.updateInstance(instance.copy(amountDueMinorUnits = desired))
+            }
+        }
+    }
+
+    /**
+     * The amount one occurrence is due: the statement of the cycle its due date settles.
+     * Every other biller keeps its stored estimate.
+     */
+    private suspend fun amountDueFor(bill: BillEntity, dueEpochMillis: Long, now: Long): Long {
+        val cardId = bill.linkedAccountId ?: return bill.estimatedAmountMinorUnits
+        val card = accountDao.findById(cardId) ?: return bill.estimatedAmountMinorUnits
+        if (card.accountType != AccountType.CREDIT_CARD) return bill.estimatedAmountMinorUnits
+        return statementService.statementDueFor(card, dueEpochMillis, now)
+            ?: bill.estimatedAmountMinorUnits
     }
 
     private companion object {

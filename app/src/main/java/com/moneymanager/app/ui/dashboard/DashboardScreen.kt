@@ -4,9 +4,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -55,10 +57,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.dao.CategoryTotal
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.TxnSubType
+import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmQuickAction
 import com.moneymanager.app.ui.components.MmCard
@@ -72,8 +76,11 @@ import com.moneymanager.app.ui.components.MmProgressBar
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.MmSectionHeader
 import com.moneymanager.app.ui.components.MmTransactionRow
+import com.moneymanager.app.ui.components.DonutChartMath
 import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.components.mmCategoryTint
+import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.home.HomePreferences
 import com.moneymanager.app.ui.theme.MMWhite
 import com.moneymanager.app.ui.theme.MmColors
@@ -183,7 +190,8 @@ fun DashboardScreen(
                     onAddExpense = onAddAccountSpend,
                     onAddIncome = onAddAccountIncome,
                     onCash = onOpenCash,
-                    onBills = onSeeAllBills
+                    onBills = onSeeAllBills,
+                    modifier = Modifier.revealOnAppear(index = 0)
                 )
             }
 
@@ -202,11 +210,21 @@ fun DashboardScreen(
             }
 
             item {
-                BudgetCard(state = state, onOpenBudget = onOpenBudget, hideAmounts = hideAmounts)
+                BudgetCard(
+                    state = state,
+                    onOpenBudget = onOpenBudget,
+                    hideAmounts = hideAmounts,
+                    modifier = Modifier.revealOnAppear(index = 1)
+                )
             }
 
             item {
-                SafeToSpendCard(state = state, hideAmounts = hideAmounts, onOpenBudget = onOpenBudget)
+                SafeToSpendCard(
+                    state = state,
+                    hideAmounts = hideAmounts,
+                    onOpenBudget = onOpenBudget,
+                    modifier = Modifier.revealOnAppear(index = 2)
+                )
             }
 
             item {
@@ -288,7 +306,7 @@ fun DashboardScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(MmSpacing.radiusRow))
                                 .background(MmColors.surfaceMuted)
-                                .clickable { onOpenBreakdown(DashboardBreakdownKind.BILLS) }
+                                .pressableClick { onOpenBreakdown(DashboardBreakdownKind.BILLS) }
                                 .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -399,6 +417,20 @@ private fun DashboardHero(
                 Brush.verticalGradient(MmColors.brandGradient)
             )
     ) {
+        // A single soft light source in the top-right corner gives the brand band depth
+        // without adding a second colour or any hard edges.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(220.dp)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(760f, 40f),
+                        radius = 620f
+                    )
+                )
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -440,18 +472,27 @@ private fun DashboardHero(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenBreakdown(DashboardBreakdownKind.NET_WORTH) }
+                        .pressableClick { onOpenBreakdown(DashboardBreakdownKind.NET_WORTH) }
                         .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)
                 ) {
                     Text("Net worth", color = MMWhite.copy(alpha = 0.72f), style = MmType.caption)
-                    Text(
-                        if (hideAmounts) "••••••" else MoneyFormat.rupeesNoDecimals(state.netWorth),
-                        style = MmType.amountHero,
-                        color = MMWhite,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (hideAmounts) {
+                        Text(
+                            "••••••",
+                            style = MmType.amountHero,
+                            color = MMWhite,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        MmAnimatedAmount(
+                            value = state.netWorth.minorUnits,
+                            formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
+                            style = MmType.amountHero,
+                            color = MMWhite
+                        )
+                    }
                     Spacer(Modifier.height(MmSpacing.lg))
                     Row(
                         Modifier.fillMaxWidth(),
@@ -505,19 +546,28 @@ private fun HeroTile(
         modifier
             .clip(RoundedCornerShape(MmSpacing.radiusRow))
             .background(Color.White.copy(alpha = 0.14f))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.pressableClick(onClick = onClick) else Modifier)
             .padding(horizontal = MmSpacing.md, vertical = MmSpacing.sm)
     ) {
         Text(label, color = MMWhite.copy(alpha = 0.72f), style = MmType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.height(2.dp))
-        Text(
-            if (hidden) "••••" else MoneyFormat.rupeesNoDecimals(amount),
-            style = MmType.amountTile,
-            color = MMWhite,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (hidden) {
+            Text(
+                "••••",
+                style = MmType.amountTile,
+                color = MMWhite,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        } else {
+            MmAnimatedAmount(
+                value = amount.minorUnits,
+                formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
+                style = MmType.amountTile,
+                color = MMWhite
+            )
+        }
     }
 }
 
@@ -536,10 +586,11 @@ private fun QuickActions(
     onAddExpense: () -> Unit,
     onAddIncome: () -> Unit,
     onCash: () -> Unit,
-    onBills: () -> Unit
+    onBills: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.xs),
         horizontalArrangement = Arrangement.SpaceBetween
@@ -554,8 +605,13 @@ private fun QuickActions(
 
 /** Budget ring + remaining summary, or the set-up call to action when no budget exists. */
 @Composable
-private fun BudgetCard(state: DashboardUiState, onOpenBudget: () -> Unit, hideAmounts: Boolean = false) {
-    MmCard(modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
+private fun BudgetCard(
+    state: DashboardUiState,
+    onOpenBudget: () -> Unit,
+    hideAmounts: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    MmCard(modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
         val hasBudget = state.budget.minorUnits > 0L
         val progress = state.budgetProgress
         val ringColor = when {
@@ -650,14 +706,19 @@ private fun BudgetCard(state: DashboardUiState, onOpenBudget: () -> Unit, hideAm
  * set, otherwise liquid cash after scheduled bills.
  */
 @Composable
-private fun SafeToSpendCard(state: DashboardUiState, hideAmounts: Boolean, onOpenBudget: () -> Unit) {
+private fun SafeToSpendCard(
+    state: DashboardUiState,
+    hideAmounts: Boolean,
+    onOpenBudget: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val hasBudget = state.safeToSpendMode == SafeToSpendMode.BUDGET_REMAINING
     val caption = if (hasBudget) {
         "Remaining of your ${MoneyFormat.rupeesNoDecimals(state.budget)} budget"
     } else {
         "Cash left after ${MoneyFormat.rupeesNoDecimals(state.upcomingBillsTotal)} of scheduled bills"
     }
-    MmCard(modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
+    MmCard(modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             MmIconBadge(icon = Icons.Filled.Savings, tint = MmColors.accent)
             Spacer(Modifier.width(MmSpacing.md))
@@ -697,90 +758,104 @@ private fun SpendingBreakdown(
     categoryNames: Map<Long, String>,
     monthSpend: Money
 ) {
-    val total = rows.sumOf { it.total }.takeIf { it > 0L } ?: 1L
-    val restTotal = (monthSpend.minorUnits - total).coerceAtLeast(0L)
     val segments = rows.map { row ->
         val name = categoryNames[row.categoryId] ?: "Uncategorised"
         Triple(mmCategoryTint(name), row.total, name)
+    }.filter { it.second > 0L }
+    val categoryTotal = segments.sumOf { it.second }
+    val restTotal = (monthSpend.minorUnits - categoryTotal).coerceAtLeast(0L)
+    val ringTotal = (categoryTotal + restTotal).coerceAtLeast(1L)
+    val chartSegments = buildList {
+        addAll(segments)
+        if (restTotal > 0L) add(Triple(MmColors.surfaceMuted, restTotal, "Other"))
     }
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            val restColor = MmColors.surfaceMuted
-            Canvas(Modifier.size(104.dp)) {
-                val stroke = 15f
-                val gap = 3.5f
-                var startAngle = -90f
-                val ringTotal = (total + restTotal).toFloat()
-                fun sweepOf(amount: Long): Float = (amount.toFloat() / ringTotal) * 360f
-                segments.forEach { (tint, amount, _) ->
-                    val sweep = sweepOf(amount)
-                    if (sweep > 0.5f) {
-                        drawArc(
-                            color = tint,
-                            startAngle = startAngle + gap / 2f,
-                            sweepAngle = (sweep - gap).coerceAtLeast(1f),
-                            useCenter = false,
-                            style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                        )
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val chartSize = (maxWidth * 0.30f).coerceAtLeast(76.dp).coerceAtMost(108.dp)
+        val ringStroke = chartSize * 0.12f
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = MmSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(chartSize), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(chartSize)) {
+                    val strokePx = ringStroke.toPx()
+                    // Keep the full stroke inside the canvas; a centered stroke was clipped
+                    // at the card edge and hid parts of the ring.
+                    val inset = strokePx / 2f + 1.dp.toPx()
+                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                    val arcTopLeft = Offset(inset, inset)
+                    var startAngle = -90f
+                    chartSegments.forEach { (tint, amount, _) ->
+                        val fullSweep = amount.toFloat() / ringTotal.toFloat() * 360f
+                        val gap = DonutChartMath.gapDegrees(chartSegments.size, fullSweep)
+                        val sweep = DonutChartMath.sweepDegrees(fullSweep, gap)
+                        if (sweep > 0f) {
+                            drawArc(
+                                color = tint,
+                                topLeft = arcTopLeft,
+                                size = arcSize,
+                                startAngle = startAngle + gap / 2f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                style = Stroke(width = strokePx, cap = StrokeCap.Butt)
+                            )
+                        }
+                        startAngle += fullSweep
                     }
-                    startAngle += sweep
                 }
-                if (restTotal > 0L) {
-                    val sweep = sweepOf(restTotal)
-                    drawArc(
-                        color = restColor,
-                        startAngle = startAngle + gap / 2f,
-                        sweepAngle = (sweep - gap).coerceAtLeast(1f),
-                        useCenter = false,
-                        style = Stroke(width = stroke, cap = StrokeCap.Butt)
-                    )
+                val spentText = MoneyFormat.rupeesNoDecimals(monthSpend)
+                val amountFontSize = when {
+                    spentText.length <= 6 -> 11.sp
+                    spentText.length <= 9 -> 9.sp
+                    else -> 8.sp
                 }
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Spent", style = MmType.caption, color = MmColors.textSecondary)
-                Text(
-                    MoneyFormat.rupeesNoDecimals(monthSpend),
-                    style = MmType.label,
-                    fontWeight = FontWeight.Bold,
-                    color = MmColors.textPrimary,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-        Spacer(Modifier.width(MmSpacing.lg))
-        Column(Modifier.weight(1f)) {
-            segments.forEachIndexed { index, (tint, amount, name) ->
-                if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    MmLegendDot(tint)
-                    Spacer(Modifier.width(MmSpacing.sm))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                ) {
+                    Text("Spent", style = MmType.caption, color = MmColors.textSecondary)
                     Text(
-                        name,
-                        style = MmType.body,
+                        spentText,
+                        style = MmType.label.copy(fontSize = amountFontSize),
+                        fontWeight = FontWeight.Bold,
                         color = MmColors.textPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        MoneyFormat.rupeesNoDecimals(Money(amount)),
-                        style = MmType.caption,
-                        color = MmColors.textSecondary,
-                        maxLines = 1
-                    )
-                    Spacer(Modifier.width(MmSpacing.sm))
-                    Text(
-                        "${amount * 100 / total}%",
-                        style = MmType.caption,
-                        color = MmColors.textTertiary,
-                        modifier = Modifier.width(34.dp),
-                        maxLines = 1
-                    )
+                }
+            }
+            Spacer(Modifier.width(MmSpacing.md))
+            Column(Modifier.weight(1f)) {
+                chartSegments.forEachIndexed { index, (tint, amount, name) ->
+                    if (index > 0) Spacer(Modifier.height(MmSpacing.sm))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        MmLegendDot(tint)
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            name,
+                            style = MmType.body,
+                            color = MmColors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            MoneyFormat.rupeesNoDecimals(Money(amount)),
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            maxLines = 1
+                        )
+                        Spacer(Modifier.width(MmSpacing.sm))
+                        Text(
+                            "${amount * 100L / ringTotal}%",
+                            style = MmType.caption,
+                            color = MmColors.textTertiary,
+                            modifier = Modifier.width(34.dp),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

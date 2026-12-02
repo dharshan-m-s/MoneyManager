@@ -11,6 +11,7 @@ import com.moneymanager.app.data.local.entity.BillerType
 import com.moneymanager.app.data.local.entity.BillingCycle
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.data.repository.AccountingService
+import com.moneymanager.app.data.repository.AccountRepository
 import com.moneymanager.app.data.repository.AttachmentRepository
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.repository.BillRepository
@@ -18,6 +19,7 @@ import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnKind
@@ -28,6 +30,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -39,6 +42,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import com.moneymanager.app.data.accountingService
+import com.moneymanager.app.data.billRecurrenceService
+import com.moneymanager.app.data.creditCardBillingService
+import com.moneymanager.app.data.statementService
 
 /**
  * Regression tests for the durable credit-card outstanding checkpoint as driven through the
@@ -59,6 +66,7 @@ class CreditCardFormCheckpointTest {
     private lateinit var service: AccountingService
     private lateinit var viewModel: CreditCardFormViewModel
     private lateinit var transactionRepository: TransactionRepository
+    private lateinit var accountRepository: AccountRepository
 
     @Before
     fun setUp() {
@@ -67,12 +75,15 @@ class CreditCardFormCheckpointTest {
             context,
             MoneyManagerDatabase::class.java
         ).allowMainThreadQueries().build()
-        service = AccountingService(db.accountDao(), db.transactionDao())
+        service = db.accountingService()
         val backupManager = BackupManager(
             context, db, db.transactionDao(), db.accountDao(), db.categoryDao()
         )
+        accountRepository = AccountRepository(
+            db.accountDao(), backupManager, db.transactionDao(), db.billDao(), db
+        )
         val attachmentRepository = AttachmentRepository(context, db.transactionAttachmentDao())
-        val billRecurrenceService = BillRecurrenceService(db.billDao())
+        val billRecurrenceService = db.billRecurrenceService()
         transactionRepository = TransactionRepository(
             db, db.transactionDao(), db.accountDao(), db.categoryDao(), db.billDao(),
             service, backupManager, attachmentRepository,
@@ -88,7 +99,8 @@ class CreditCardFormCheckpointTest {
         )
         viewModel = CreditCardFormViewModel(
             db.accountDao(), db.billDao(), transactionRepository, service,
-            billRecurrenceService, backupManager, db
+            billRecurrenceService, db.statementService(), db.creditCardBillingService(),
+            backupManager, accountRepository, db
         )
     }
 
@@ -276,7 +288,7 @@ class CreditCardFormCheckpointTest {
     }
 
     @Test
-    fun deletingCardRemovesLinkedBillAndSoftDeletesAccountRow() = runBlocking {
+    fun deletingCardWithHistoryArchivesCardAndKeepsLinkedBillForAudit() = runBlocking {
         val cardId = insertCard(outstandingMinorUnits = 500_000L)
         db.transactionDao().insert(purchaseTxn(cardId, debitMinorUnits = 100_000L, occurredAt = at(2)))
         service.recalculateAccounts(setOf(cardId))
@@ -306,20 +318,106 @@ class CreditCardFormCheckpointTest {
         )
         assertTrue(db.billDao().findInstancesForBill(billId).isNotEmpty())
 
-        transactionRepository.deleteCreditCardAccount(cardId)
+        assertTrue(accountRepository.deleteAccountSafely(cardId).getOrThrow())
 
         val account = db.accountDao().findById(cardId)!!
         assertTrue("account row is kept for audit but marked deleted", account.deleted)
-        assertNull("linked bill must be removed", db.billDao().findById(billId))
+        assertNotNull("linked bill is kept with the archived card's history", db.billDao().findById(billId))
         assertTrue(
-            "bill instances cascade with the bill",
-            db.billDao().findInstancesForBill(billId).isEmpty()
+            "bill instances stay with the kept bill",
+            db.billDao().findInstancesForBill(billId).isNotEmpty()
         )
         assertEquals(
             "historical transactions stay in place",
             1,
             db.transactionDao().findByAccount(cardId).size
         )
-        assertNull("the bill-instance row cascades away", db.billDao().findInstanceById(instanceId))
+        assertNotNull("the bill-instance row stays with the kept bill", db.billDao().findInstanceById(instanceId))
+    }
+
+    @Test
+    fun archivedCardCannotBeRevivedByAnEditAndRestoresExplicitly() = runBlocking {
+        val cardId = insertCard(outstandingMinorUnits = 500_000L)
+        db.transactionDao().insert(purchaseTxn(cardId, debitMinorUnits = 100_000L, occurredAt = at(2)))
+        service.recalculateAccounts(setOf(cardId))
+        val billId = db.billDao().insert(
+            BillEntity(
+                billerName = "Test Card",
+                billerType = BillerType.CREDIT_CARD,
+                accountReferenceId = "cc-restore-$cardId",
+                nickname = "Test Card",
+                linkedAccountId = cardId,
+                billingCycle = BillingCycle.MONTHLY,
+                nextDueDateEpochMillis = at(20),
+                scheduleAnchorDay = 20,
+                estimatedAmountMinorUnits = 500_000L,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        assertTrue(accountRepository.deleteAccountSafely(cardId).getOrThrow())
+        assertFalse("archived card pauses its bill", db.billDao().findById(billId)!!.active)
+
+        viewModel.loadForEdit(cardId)
+        pumpUntil("archived card loaded") {
+            viewModel.ui.value.editingAccountId == cardId && viewModel.ui.value.archived
+        }
+        viewModel.onField { copy(inactive = false, hideAccount = false) }
+        viewModel.save()
+        pumpUntil("archived card save completes") {
+            viewModel.ui.value.saved || viewModel.ui.value.error != null
+        }
+        assertNull("archived card save error", viewModel.ui.value.error)
+
+        val afterEdit = db.accountDao().findById(cardId)!!
+        assertTrue("an edit cannot revive an archived card", afterEdit.deleted)
+        assertFalse(afterEdit.active)
+        assertTrue(afterEdit.hide)
+        assertFalse("an edit cannot resume its bill", db.billDao().findById(billId)!!.active)
+
+        viewModel.restore()
+        pumpUntil("card restored") {
+            viewModel.ui.value.editingAccountId == cardId && !viewModel.ui.value.archived
+        }
+        val restored = db.accountDao().findById(cardId)!!
+        assertFalse(restored.deleted)
+        assertTrue(restored.active)
+        assertFalse(restored.hide)
+        assertTrue("restore resumes the archived bill", db.billDao().findById(billId)!!.active)
+    }
+
+    @Test
+    fun cardFormAcceptsOnlyFourVisibleDigitsAndStoresThemAsMetadata() = runBlocking {
+        viewModel.issuer("SBI")
+        viewModel.onField { copy(cardNumber = "123") }
+        viewModel.save()
+        assertEquals("Enter exactly the last 4 digits of the card", viewModel.ui.value.cardNumberError)
+
+        viewModel.onField { copy(cardNumber = "1234") }
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        assertEquals("1234", AccountTypeMetadataCodec.decode(card.metadataJson).cardLast4)
+        assertTrue("source id stays an internal unique value", card.sourceAccountId != "1234")
+        assertTrue("import fallback still ends with the card suffix", card.sourceAccountId.endsWith("1234"))
+        assertEquals("1234", db.billDao().findByLinkedAccountId(card.id)?.accountReferenceId)
+    }
+
+    @Test
+    fun issuerPickerCanonicalisesTheIssuerAndPersistsItOnTheCard() = runBlocking {
+        viewModel.issuer("SBI")
+        assertEquals("State Bank of India", viewModel.ui.value.billerName)
+        viewModel.onField { copy(cardNumber = "1234", nickname = "SBI credit card") }
+
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        assertEquals("State Bank of India", card.institutionName)
+        assertEquals("SBI credit card", card.nickname)
     }
 }

@@ -32,6 +32,12 @@ enum class TransactionSemantics {
     /** Payment made to settle a credit-card balance. */
     CARD_PAYMENT,
 
+    /** Money leaving a credit card as CASH - a cash advance, or a balance transfer used to
+     *  pay another card. The card's credit line was used, so the amount owed on THIS card
+     *  grows by exactly what was taken out. Without this, a cash advance would silently
+     *  disappear from the card's position. */
+    CARD_CASH_ADVANCE,
+
     /** SubType = transfer-in. Money moving INTO this account from another account. May be a
      *  regular transfer, a cash carry, a wallet refund, or a credit-card bill payment (kind
      *  cc-bill-payment) that settles outstanding. Never counts as income. */
@@ -85,10 +91,46 @@ object TransactionClassifier {
         // effect as money returning, not an ordinary expense of a negative amount.
         if (txnKind == TxnKind.REFUND_REVERSAL) return TransactionSemantics.REFUND_REVERSAL
 
-        // Moneyview records a card bill payment as a transfer-in on the credit-card account.
-        // It is not income and must reduce card outstanding without changing an asset balance.
-        if (accountType == AccountType.CREDIT_CARD && txnKind == TxnKind.CC_BILL_PAYMENT && subType == TxnSubType.TRANSFER_IN) {
+        // Cash-forward reconciliation markers are never card payments, even when they appear on
+        // a card-shaped imported row.
+        if (subType == TxnSubType.DEBIT_CASH_FORWARD) return TransactionSemantics.CASH_FORWARD_CARRY
+        if (subType == TxnSubType.CREDIT_CASH_FORWARD) return TransactionSemantics.CASH_FORWARD_RESTORE
+
+        // A bill payment is a transfer on the paying account and a liability settlement on the
+        // card, regardless of the source's noisy SubType. Treating an EXPENSE-labelled card leg
+        // as a purchase would increase the very debt it is paying off.
+        if (txnKind == TxnKind.CC_BILL_PAYMENT) {
+            return if (accountType == AccountType.CREDIT_CARD) {
+                TransactionSemantics.CARD_PAYMENT
+            } else if (subType == TxnSubType.EXPENSE) {
+                TransactionSemantics.TRANSFER_OUT
+            } else {
+                TransactionSemantics.TRANSFER_IN
+            }
+        }
+
+        // Principal movements move balances but never become income or spending.
+        return when (txnKind) {
+            TxnKind.LOAN_DISBURSEMENT,
+            TxnKind.INVESTMENT_CONTRIBUTION,
+            TxnKind.STORED_VALUE_TOPUP -> TransactionSemantics.TRANSFER_IN
+            TxnKind.LOAN_REPAYMENT,
+            TxnKind.INVESTMENT_WITHDRAWAL -> TransactionSemantics.TRANSFER_OUT
+            else -> classifyBySubType(subType, accountType)
+        }
+    }
+
+    private fun classifyBySubType(subType: TxnSubType, accountType: AccountType): TransactionSemantics {
+        // Any credit arriving on a credit card reduces what is owed. Unless it is an explicit
+        // refund (handled above) or cash-forward marker, it cannot be income.
+        if (accountType == AccountType.CREDIT_CARD && subType == TxnSubType.TRANSFER_IN) {
             return TransactionSemantics.CARD_PAYMENT
+        }
+
+        // Money leaving a card (cash advance, or paying another card with this card's credit
+        // line) is money the card now owes: the outstanding grows by the amount taken out.
+        if (accountType == AccountType.CREDIT_CARD && subType == TxnSubType.TRANSFER_OUT) {
+            return TransactionSemantics.CARD_CASH_ADVANCE
         }
 
         return when (subType) {

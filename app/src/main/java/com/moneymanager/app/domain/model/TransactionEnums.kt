@@ -56,6 +56,14 @@ enum class TxnKind(val raw: String) {
     EMI_INSTALLMENT("emi-installment"),
     WALLET_REFUND("wallet-refund"),
     RD("rd"),
+    /** App-native principal movements. They move an account balance but are never income or
+     *  spending: the money is changing form (bank <-> investment) or changing a liability. */
+    LOAN_DISBURSEMENT("loan-disbursement"),
+    LOAN_REPAYMENT("loan-repayment"),
+    INVESTMENT_CONTRIBUTION("investment-contribution"),
+    INVESTMENT_WITHDRAWAL("investment-withdrawal"),
+    /** Stored-value funding on a wallet or prepaid card. It is a transfer in, not fresh income. */
+    STORED_VALUE_TOPUP("stored-value-topup"),
     UNKNOWN("");
 
     companion object {

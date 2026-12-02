@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -85,9 +86,6 @@ class TransactionEditViewModel @Inject constructor(
     val categories: StateFlow<List<CategoryEntity>> = categoryDao.observeActive()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val accounts: StateFlow<List<AccountEntity>> = accountDao.observeActive()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
     /**
      * The account a transaction already belongs to, even when inactive. Historical edits must
      * show the real account (clearly marked) instead of a blank field that invites recreating it.
@@ -101,6 +99,20 @@ class TransactionEditViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /** Only live, visible accounts can be chosen for a NEW write. The transaction's own
+     *  historical account is appended even when archived/hidden so its edit screen never shows a
+     *  blank owner. */
+    val accounts: StateFlow<List<AccountEntity>> = combine(
+        accountDao.observeSelectable(),
+        originalAccount
+    ) { selectable, original ->
+        if (original != null && selectable.none { it.id == original.id }) {
+            selectable + original
+        } else {
+            selectable
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun attachmentsFor(id: Long): Flow<List<TransactionAttachmentEntity>> =
         attachmentRepository.observeForTransaction(id)

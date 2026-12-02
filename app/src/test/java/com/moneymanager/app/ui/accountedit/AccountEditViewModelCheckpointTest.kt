@@ -6,6 +6,7 @@ import androidx.room.Room
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
+import com.moneymanager.app.data.repository.AccountRepository
 import com.moneymanager.app.data.repository.AccountingService
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.domain.billing.BillSchedule
@@ -31,6 +32,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
+import com.moneymanager.app.data.accountingService
+import com.moneymanager.app.data.billRecurrenceService
 
 /**
  * Regression tests for the durable manual-balance checkpoint as driven through the REAL
@@ -55,12 +58,13 @@ class AccountEditViewModelCheckpointTest {
             context,
             MoneyManagerDatabase::class.java
         ).allowMainThreadQueries().build()
-        service = AccountingService(db.accountDao(), db.transactionDao())
+        service = db.accountingService()
         viewModel = AccountEditViewModel(
             db.accountDao(),
             service,
             BackupManager(context, db, db.transactionDao(), db.accountDao(), db.categoryDao()),
-            db
+            db,
+            AccountRepository(db.accountDao(), BackupManager(context, db, db.transactionDao(), db.accountDao(), db.categoryDao()), db.transactionDao(), db.billDao(), db)
         )
     }
 
@@ -206,11 +210,57 @@ class AccountEditViewModelCheckpointTest {
         assertEquals(599_800L, db.accountDao().findById(accountId)!!.currentBalanceMinorUnits)
 
         // Restart-equivalent: a fresh service instance recalculates to the same value.
-        AccountingService(db.accountDao(), db.transactionDao())
+        db.accountingService()
             .recalculateAccounts(setOf(accountId))
         val persisted = db.accountDao().findById(accountId)!!
         assertEquals(599_800L, persisted.currentBalanceMinorUnits)
         assertEquals(600_000L, persisted.manualBalanceOverrideMinorUnits)
+    }
+
+    @Test
+    fun linkedDebitCardBalanceEditUpdatesTheParentBankCheckpoint() = runBlocking {
+        val bankId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "bank-${System.nanoTime()}",
+                institutionName = "Test Bank",
+                nickname = "Test Bank",
+                accountType = AccountType.BANK,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 0,
+                currentBalanceMinorUnits = 1_000L,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        val cardId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "card-${System.nanoTime()}",
+                institutionName = "Test Bank",
+                nickname = "Test Debit Card",
+                accountType = AccountType.DEBIT_CARD,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 0,
+                currentBalanceMinorUnits = 1_000L,
+                parentAccountId = bankId,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        service.recalculateAccounts(setOf(bankId, cardId))
+
+        viewModel.load(cardId)
+        pumpUntil("card form loaded") { viewModel.state.value.accountId == cardId }
+        viewModel.manualBalanceEnabled(true)
+        viewModel.currentBalance("6000")
+        viewModel.save()
+        pumpUntil("card save completes") { viewModel.state.value.saved }
+
+        val bank = db.accountDao().findById(bankId)!!
+        val card = db.accountDao().findById(cardId)!!
+        assertEquals(600_000L, bank.manualBalanceOverrideMinorUnits)
+        assertEquals(600_000L, bank.currentBalanceMinorUnits)
+        assertEquals(bank.currentBalanceMinorUnits, card.currentBalanceMinorUnits)
+        assertNull(card.manualBalanceOverrideMinorUnits)
     }
 
     @Test
@@ -252,21 +302,23 @@ class AccountEditViewModelCheckpointTest {
     }
 
     /**
-     * Changing the account type is a metadata edit. It must never wipe a durable
-     * reconciliation checkpoint, even though the type change re-runs the balance path.
+     * Account type is fixed at creation. Editing an account's metadata must never reinterpret
+     * its historical transactions, and must never wipe its reconciliation checkpoint.
      */
     @Test
-    fun changingAccountTypePreservesTheCheckpoint() = runBlocking {
+    fun editCannotChangeAccountTypeAndPreservesTheCheckpoint() = runBlocking {
         val accountId = insertCheckpointedBankAccount()
 
         viewModel.load(accountId)
         pumpUntil("form loaded") { viewModel.state.value.accountId == accountId }
-        viewModel.accountType(AccountType.WALLET)
+        assertEquals(AccountType.BANK, viewModel.state.value.accountType)
+        viewModel.nickname("Renamed bank")
         viewModel.save()
         pumpUntil("save completes") { viewModel.state.value.saved }
 
         val persisted = db.accountDao().findById(accountId)!!
-        assertEquals(AccountType.WALLET, persisted.accountType)
+        assertEquals(AccountType.BANK, persisted.accountType)
+        assertEquals("Renamed bank", persisted.nickname)
         assertEquals(500_000L, persisted.manualBalanceOverrideMinorUnits)
         assertEquals(499_000L, persisted.manualBalanceAdjustmentMinorUnits)
         assertEquals(500_000L, persisted.currentBalanceMinorUnits)

@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.PaymentType
+import com.moneymanager.app.ui.components.MmAccountPickerSheet
+import com.moneymanager.app.ui.components.rememberHideAmounts
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmLoadingState
@@ -63,6 +65,8 @@ import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
+import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.revealOnAppear
 
 @Composable
 fun TransactionEditScreen(
@@ -72,6 +76,7 @@ fun TransactionEditScreen(
     viewModel: TransactionEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.ui.collectAsState()
+    val hideAmounts = rememberHideAmounts()
     val categories by viewModel.categories.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val originalInactiveAccountName by viewModel.originalAccountName.collectAsState()
@@ -131,7 +136,8 @@ fun TransactionEditScreen(
                         .verticalScroll(rememberScrollState())
                         .imePadding()
                         .padding(MmSpacing.screen)
-                        .padding(bottom = MmSpacing.xxl),
+                        .padding(bottom = MmSpacing.xxl)
+                        .revealOnAppear(),
                     verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
                 ) {
                     if (state.isTransfer) {
@@ -296,19 +302,12 @@ fun TransactionEditScreen(
                         Text(it, style = MmType.caption, color = MmColors.expense)
                     }
 
-                    Button(
+                    MmPrimaryButton(
+                        text = if (state.saving) "Saving…" else "Save changes",
                         onClick = { viewModel.save() },
                         enabled = !state.saving,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(MmSpacing.radiusRow),
-                        colors = ButtonDefaults.buttonColors(backgroundColor = MmColors.accent)
-                    ) {
-                        Text(
-                            if (state.saving) "Saving…" else "Save changes",
-                            color = MmColors.onAccent,
-                            style = MmType.label
-                        )
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         TextButton(onClick = onBack) { Text("Cancel") }
@@ -342,25 +341,16 @@ fun TransactionEditScreen(
     }
 
     if (accountSheet) {
-        MmPickerSheet(
+        MmAccountPickerSheet(
             title = "Choose account",
-            options = accounts
-                .filter { !it.deleted }
-                .map {
-                    MmOption(
-                        id = it.id,
-                        label = it.nickname.ifBlank { it.institutionName },
-                        subtitle = it.accountType.name.replace('_', ' ').lowercase()
-                            .replaceFirstChar { c -> c.uppercase() }
-                    )
-                },
-            selectedId = state.accountId,
-            onSelect = { option ->
-                viewModel.onField { copy(accountId = option.id) }
+            accounts = accounts.filter { !it.deleted },
+            selectedAccountId = state.accountId,
+            onSelect = {
+                viewModel.onField { copy(accountId = it) }
                 accountSheet = false
             },
             onDismiss = { accountSheet = false },
-            searchHint = "Search accounts"
+            hideAmounts = hideAmounts
         )
     }
 

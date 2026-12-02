@@ -1,6 +1,12 @@
 # Money Manager – Credit Card & Transaction Management Rework
 
-This local project is a standalone reworked implementation based on the `dharshan-m-s/MoneyManager` project structure and the supplied reference screenshots.
+![Money Manager app icon](app/src/main/res/drawable-nodpi/money_manager_app_icon.png)
+
+Money Manager is a personal finance app for tracking accounts, cards, income, expenses, bills and transactions.
+
+## Brand identity
+
+The launcher uses the approved high-resolution Money Manager artwork: layered payment cards with a luminous blue-violet glass finish, a rupee symbol and a card chip on a deep indigo background. The same high-resolution artwork is used by the Android launcher and this README preview.
 
 ## What was changed
 
@@ -26,6 +32,16 @@ This local project is a standalone reworked implementation based on the `dharsha
 - A Moneyview CSV import entry point is available from the dashboard.
 - Imported transactions are mapped into the same ledger used by normal app transactions.
 
+### Appearance: Default and Modern
+
+The app ships two complete, switchable appearances. **Settings → Appearance → Look** selects
+between **Default** (the original interface and the fresh-install default) and **Modern** (a
+midnight-navy dashboard with layered surfaces, indigo accents and a
+GPU-refracted glass balance card). The choice persists across restarts, is independent of light/dark
+mode, and never affects the ledger. See `docs/MODERN_LOOK.md` for the design tokens, the shader
+physics and the package layout. The complete Modern UI lives under `ui/modern/` so the Default UI
+can be retired later without touching it.
+
 ## Build and test
 
 The project builds and its tests run with the checked-in Gradle wrapper (JDK 21 for CI, JDK 25
@@ -42,4 +58,6 @@ locally for Robolectric). The verified commands are:
 `.github/workflows/release.yml` workflow. See `RELEASE_CHECKLIST.md` and
 `docs/GITHUB_RELEASE_GUIDE.md`.
 
-No changes were pushed from this local deliverable.
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.

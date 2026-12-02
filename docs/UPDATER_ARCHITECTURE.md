@@ -25,9 +25,9 @@ Download APK + SHA-256 digest check when GitHub supplies a digest
         ↓
 Package name + versionCode + signing-certificate verification
         ↓
-FileProvider → Android package installer
+PackageInstaller session → Android confirmation dialog
         ↓
-Return to app → verify installed version
+Post-update launch → clear cached installer once
 ```
 
 ## GitHub configuration
@@ -67,20 +67,25 @@ The updater refuses to install an APK when:
 - the APK signing certificate does not match the installed application's signer history
 - the GitHub asset digest is present and does not match the downloaded APK
 
-All downloaded files remain in the app cache and are exposed to the Android package installer through `FileProvider`.
+Downloaded APKs stay in the app's private update cache only until Android's package installer takes them. They are never exposed through `FileProvider`, and the cache is cleared after the update lands.
 
 ## Cache policy
 
-Downloads live in `cacheDir/updates`. The policy is explicit and covered by
+Downloads live in `cacheDir/updates`. The policy lives in `UpdateCachePolicy` and is covered by
 `app/src/test/java/com/moneymanager/app/updater/data/UpdateCachePolicyTest.kt`:
 
-- Each download writes to `<apk>.part` and is renamed to the final `.apk` only after the integrity
-  checks pass, so a crash or a cancel never leaves a half-file that looks installable.
-- `deleteApksExcept(versionName)` keeps exactly the APK (and any in-flight `.part`) for the version
-  about to be installed, and deletes every other stale `.apk` **and** abandoned `.part`. A partial
-  download for a version we are not installing can never be resumed, so it is pruned; the partial
-  for the target version is preserved so an in-flight download is not interrupted.
-- `deleteOldVersions(keepFile)` keeps only the file being installed after a successful hand-off.
-- `cleanCache()` (full wipe) exists for explicit user-driven cleanup.
+- Each download writes to a `.part` file and is renamed to the final `.apk` only after the
+  integrity checks pass, so a crash or a cancel never leaves a half-file that looks installable.
+- `pruneExceptVersion(versionName)` keeps the APK (and any in-flight `.part`) for the version
+  about to be installed, and deletes every other stale `.apk`, abandoned `.part` and leftover
+  cache artifact. A partial download for another version can never be resumed, so it is pruned.
+- `deleteOldVersions(keepFile)` runs after a successful download and again after the verified
+  installer is handed to the system, keeping only that installer so a failed install can be
+  retried without downloading again.
+- `cleanupAfterUpdateIfNeeded()` runs on the first launch whose `versionCode` differs from the
+  last recorded one, then wipes the cache and removes stale pending-update metadata. This is the
+  post-update deletion path; it never runs on an ordinary launch.
+- `clear()` (full wipe) is also used when the update screen starts a fresh check and when the
+  install-status receiver reports success.
 - No cache-cleaning path ever deletes user backups, the database, receipts or any persistent
   document — those live outside `cacheDir` and are never enumerated by these methods.

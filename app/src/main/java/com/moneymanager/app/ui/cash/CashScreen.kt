@@ -1,7 +1,6 @@
 package com.moneymanager.app.ui.cash
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,11 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmSearchField
@@ -61,6 +62,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.components.revealOnAppear
 
 /**
  * Cash in hand. The balance is shown on the brand header because that is the number the user
@@ -94,13 +97,42 @@ fun CashScreen(
     val grouped = filtered.groupBy {
         Instant.ofEpochMilli(it.occurredAtEpochMillis).atZone(zone).toLocalDate().withDayOfMonth(1)
     }.toSortedMap(compareByDescending { it }).toMutableMap()
+    // Keep every month in the cash ledger timeline, even when there were no new movements:
+    // an existing wallet balance is still carried into the next month.
+    val oldestMonth = state.transactions.minOfOrNull {
+        Instant.ofEpochMilli(it.occurredAtEpochMillis).atZone(zone).toLocalDate().withDayOfMonth(1)
+    } ?: currentMonth
+    if (query.isBlank()) {
+        var monthCursor = oldestMonth
+        while (!monthCursor.isAfter(currentMonth)) {
+            grouped.putIfAbsent(monthCursor, emptyList())
+            monthCursor = monthCursor.plusMonths(1)
+        }
+    }
     if (!grouped.containsKey(currentMonth)) grouped[currentMonth] = emptyList()
 
     Box(Modifier.fillMaxSize().background(MmColors.background)) {
         Column(Modifier.fillMaxSize()) {
 
             // Brand header doubles as the balance hero.
-            Column(Modifier.fillMaxWidth().background(MMGreenDark).statusBarsPadding()) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(MmColors.brandGradient))
+                    .statusBarsPadding()
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
+                                center = androidx.compose.ui.geometry.Offset(720f, 20f),
+                                radius = 520f
+                            )
+                        )
+                )
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = MmSpacing.sm, vertical = MmSpacing.sm),
                     verticalAlignment = Alignment.CenterVertically
@@ -130,12 +162,11 @@ fun CashScreen(
                 Column(Modifier.padding(horizontal = MmSpacing.screen).padding(bottom = MmSpacing.lg)) {
                     Text("Live balance from your ledger", color = MMWhite.copy(alpha = 0.78f), style = MmType.caption)
                     Spacer(Modifier.height(MmSpacing.xs))
-                    Text(
-                        MoneyFormat.rupeesNoDecimals(state.cashInHand),
-                        color = MMWhite,
+                    MmAnimatedAmount(
+                        value = state.cashInHand.minorUnits,
+                        formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
                         style = MmType.amountHero,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MMWhite
                     )
                 }
             }
@@ -195,16 +226,25 @@ fun CashScreen(
                     val monthIncome = totals?.incomeMinor ?: 0L
                     val realRows = rows.filterNot { it.txnSubType.name.contains("CASH_FORWARD") }
                     val forward = rows.firstOrNull { it.txnSubType.name == "CREDIT_CASH_FORWARD" }
+                    val openingCash = cashOpeningBalanceForMonth(
+                        month, state.transactions, state.openingBalancesByAccount, zone
+                    )
+                    val forwardedAmount = forward?.let { it.creditMinorUnits - it.debitMinorUnits } ?: openingCash
 
                     item(key = "header-$month") {
-                        CashMonthHeader(month, Money(monthIncome), Money(monthSpend))
+                        CashMonthHeader(
+                            month,
+                            Money(monthIncome),
+                            Money(monthSpend),
+                            modifier = Modifier.revealOnAppear(index = 0)
+                        )
                     }
-                    if (forward != null) {
+                    if (query.isBlank() && (forward != null || forwardedAmount != 0L)) {
                         item(key = "forward-$month") {
-                            CashForwardRow(Money(forward.creditMinorUnits - forward.debitMinorUnits))
+                            CashForwardRow(Money(forwardedAmount))
                         }
                     }
-                    if (month == currentMonth && realRows.isEmpty()) {
+                    if (month == currentMonth && realRows.isEmpty() && query.isBlank()) {
                         item(key = "empty-$month") {
                             Row(Modifier.fillMaxWidth().padding(vertical = MmSpacing.lg)) {
                                 Text(
@@ -265,7 +305,7 @@ private fun AddOption(
             .padding(bottom = MmSpacing.sm)
             .clip(RoundedCornerShape(MmSpacing.touchTarget / 2))
             .background(MmColors.surface)
-            .clickable(onClick = onClick)
+            .pressableClick(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
@@ -302,9 +342,14 @@ private fun CashMetric(
 }
 
 @Composable
-private fun CashMonthHeader(month: LocalDate, income: Money, spend: Money) {
+private fun CashMonthHeader(
+    month: LocalDate,
+    income: Money,
+    spend: Money,
+    modifier: Modifier = Modifier
+) {
     Row(
-        Modifier.fillMaxWidth().padding(top = MmSpacing.md, bottom = MmSpacing.xs),
+        modifier.fillMaxWidth().padding(top = MmSpacing.md, bottom = MmSpacing.xs),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
@@ -331,6 +376,48 @@ private fun CashMonthHeader(month: LocalDate, income: Money, spend: Money) {
  * Month-end cash rollover marker. Previously drawn on a fixed pale-yellow background, which
  * became a bright block in dark mode; it now uses the themed warning tint on the surface colour.
  */
+private fun cashOpeningBalanceForMonth(
+    month: LocalDate,
+    transactions: List<com.moneymanager.app.data.local.entity.TransactionEntity>,
+    openingBalancesByAccount: Map<Long, Long>,
+    zone: ZoneId
+): Long {
+    val monthStart = month.withDayOfMonth(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return openingBalancesByAccount.entries.sumOf { (accountId, baseOpening) ->
+        val rows = transactions.filter { it.accountId == accountId }
+        val thisMonthRestore = rows
+            .filter {
+                it.txnSubType.name == "CREDIT_CASH_FORWARD" &&
+                    it.occurredAtEpochMillis >= monthStart
+            }
+            .minByOrNull { it.occurredAtEpochMillis }
+        if (thisMonthRestore != null) {
+            thisMonthRestore.creditMinorUnits - thisMonthRestore.debitMinorUnits
+        } else {
+            val previousRestore = rows
+                .filter {
+                    it.txnSubType.name == "CREDIT_CASH_FORWARD" &&
+                        it.occurredAtEpochMillis < monthStart
+                }
+                .maxByOrNull { it.occurredAtEpochMillis }
+            if (previousRestore != null) {
+                val laterMovements = rows.filter {
+                    it.occurredAtEpochMillis > previousRestore.occurredAtEpochMillis &&
+                        it.occurredAtEpochMillis < monthStart &&
+                        !it.txnSubType.name.contains("CASH_FORWARD")
+                }
+                previousRestore.creditMinorUnits - previousRestore.debitMinorUnits +
+                    laterMovements.sumOf { it.creditMinorUnits - it.debitMinorUnits }
+            } else {
+                baseOpening + rows.filter {
+                    it.occurredAtEpochMillis < monthStart &&
+                        !it.txnSubType.name.contains("CASH_FORWARD")
+                }.sumOf { it.creditMinorUnits - it.debitMinorUnits }
+            }
+        }
+    }
+}
+
 @Composable
 private fun CashForwardRow(amount: Money) {
     MmCard(contentPadding = PaddingValues(MmSpacing.md)) {
@@ -340,7 +427,7 @@ private fun CashForwardRow(amount: Money) {
             Column(Modifier.weight(1f)) {
                 Text("Forwarded cash balance", style = MmType.body, color = MmColors.textPrimary)
                 Text(
-                    "Carried into the next month by your statement",
+                    "Opening balance carried forward from the previous month",
                     style = MmType.caption,
                     color = MmColors.textSecondary
                 )

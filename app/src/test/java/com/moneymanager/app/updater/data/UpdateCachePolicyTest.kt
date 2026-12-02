@@ -1,5 +1,8 @@
 package com.moneymanager.app.updater.data
 
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,44 +15,96 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * Section 14: the update cache policy is explicit and tested. `deleteApksExcept` must keep exactly
- * the APK for the version about to be installed, remove every other APK, and prune abandoned
- * `.part` downloads without ever deleting a pending valid installation or its in-flight partial.
+ * The update cache must never keep an old installer or an abandoned partial, and post-update
+ * cleanup must run exactly once when the installed version changes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class UpdateCachePolicyTest {
 
-    private lateinit var repo: UpdateRepository
+    private lateinit var context: Application
     private lateinit var dir: File
+    private lateinit var prefs: SharedPreferences
 
     @Before
     fun setUp() {
-        val context = RuntimeEnvironment.getApplication()
-        repo = UpdateRepository(context)
-        dir = File(context.cacheDir, "updates").apply { mkdirs() }
-        dir.listFiles()?.forEach { it.delete() }
+        context = RuntimeEnvironment.getApplication()
+        dir = UpdateCachePolicy.directory(context)
+        UpdateCachePolicy.clear(dir)
+        dir.mkdirs()
+        prefs = context.getSharedPreferences("moneymanager_updates", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
     }
 
     @After
     fun tearDown() {
-        dir.listFiles()?.forEach { it.delete() }
+        UpdateCachePolicy.clear(dir)
+        prefs.edit().clear().commit()
     }
 
-    private fun file(name: String): File = File(dir, name).apply { writeText("x") }
+    private fun file(name: String): File = File(dir, name).apply {
+        parentFile?.mkdirs()
+        writeText("x")
+    }
 
     @Test
-    fun keepsOnlyTheTargetVersionAndPrunesStaleParts() {
-        val target = file("MoneyManager-v2.4.0-release.apk")
-        val oldApk = file("MoneyManager-v2.3.0-release.apk")
-        val stalePart = file("MoneyManager-v2.3.0-release.apk.part")
-        val targetPart = file("MoneyManager-v2.4.0-release.apk.part")
+    fun pruningKeepsOnlyTheTargetVersionAndItsInFlightPartial() {
+        val target = file("moneymanager-2.4.0-abc.apk")
+        val targetPart = file("moneymanager-2.4.0-def.apk.part")
+        val legacyTargetName = file("MoneyManager-v2.4.0-release.apk")
+        val oldApk = file("moneymanager-2.3.0-old.apk")
+        val stalePart = file("moneymanager-2.3.0-old.apk.part")
 
-        repo.deleteApksExcept("2.4.0")
+        UpdateCachePolicy.pruneExceptVersion(dir, "2.4.0")
 
         assertTrue("target APK must be kept", target.exists())
-        assertFalse("old APK must be removed", oldApk.exists())
-        assertFalse("stale .part for another version must be removed", stalePart.exists())
-        assertTrue("in-flight .part for the target version must be kept", targetPart.exists())
+        assertTrue("in-flight partial for the target must be kept", targetPart.exists())
+        assertTrue("legacy target filename must be kept", legacyTargetName.exists())
+        assertFalse("older installer must be removed", oldApk.exists())
+        assertFalse("abandoned partial for an older version must be removed", stalePart.exists())
+    }
+
+    @Test
+    fun deleteOldVersionsKeepsOnlyTheInstallerHandedToTheSystem() {
+        val installer = file("moneymanager-2.4.0-abc.apk")
+        val oldApk = file("moneymanager-2.3.0-old.apk")
+        val partial = file("moneymanager-2.4.0-def.apk.part")
+        val nested = file("nested/leftover.apk")
+
+        UpdateCachePolicy.deleteOldVersions(dir, installer)
+
+        assertTrue(installer.exists())
+        assertFalse(oldApk.exists())
+        assertFalse(partial.exists())
+        assertFalse(nested.exists())
+    }
+
+    @Test
+    fun clearRemovesEverythingInsideTheUpdateDirectory() {
+        val apk = file("moneymanager-2.4.0-abc.apk")
+        val partial = file("moneymanager-2.4.0-def.apk.part")
+        val nested = file("nested/leftover.apk")
+
+        UpdateCachePolicy.clear(dir)
+
+        assertFalse(apk.exists())
+        assertFalse(partial.exists())
+        assertFalse(nested.exists())
+        assertTrue("the cache directory itself stays available", dir.isDirectory)
+    }
+
+    @Test
+    fun postUpdateCleanupRunsOnceForEachNewVersionCode() {
+        val firstInstaller = file("moneymanager-2.4.0-first.apk")
+
+        assertTrue(UpdateCachePolicy.cleanupAfterUpdateIfNeeded(context, 1_002_004L, prefs))
+        assertFalse(firstInstaller.exists())
+
+        val currentDownload = file("moneymanager-2.4.1-current.apk")
+        assertFalse("the same version must not clean again", UpdateCachePolicy.cleanupAfterUpdateIfNeeded(context, 1_002_004L, prefs))
+        assertTrue("a normal launch must keep the current download", currentDownload.exists())
+
+        assertTrue("a newer version must clean the old installer", UpdateCachePolicy.cleanupAfterUpdateIfNeeded(context, 1_002_005L, prefs))
+        assertFalse(currentDownload.exists())
     }
 }

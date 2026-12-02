@@ -14,7 +14,9 @@ import com.moneymanager.app.domain.model.BusinessPersonal
  * twice-monthly rule would be a separate, explicitly named rule with two occurrence days per
  * month and is intentionally not represented here.
  */
-enum class BillingCycle { WEEKLY, MONTHLY, BIMONTHLY, QUARTERLY, YEARLY, CUSTOM }
+enum class BillingCycle { WEEKLY, MONTHLY, BIMONTHLY, QUARTERLY, HALF_YEARLY, YEARLY, CUSTOM }
+
+enum class BillPaymentAllocationType { PAYMENT, DISCOUNT }
 
 enum class BillerType {
     ELECTRICITY, GAS, WATER, MOBILE, BROADBAND_WIFI, DTH, INSURANCE,
@@ -75,7 +77,12 @@ data class BillEntity(
 
     val autoPay: Boolean = false,
     val reminderEnabled: Boolean = true,
-    val reminderDaysBefore: Int = 3,
+
+    /** "Days before the due date" - the single lead-time dial of a bill. It drives the
+     *  reminder notification AND the window in which the occurrence may be marked as paid
+     *  (see [com.moneymanager.app.domain.billing.BillPaymentWindow]). Default 10 days: a bill
+     *  becomes actionable and is announced one statement cycle before it is due. */
+    val reminderDaysBefore: Int = 10,
 
     val businessPersonal: BusinessPersonal = BusinessPersonal.PERSONAL,
     val active: Boolean = true,
@@ -164,10 +171,17 @@ data class BillInstanceEntity(
             parentColumns = ["id"],
             childColumns = ["transactionId"],
             onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = BillPaymentAllocationEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["paymentAllocationId"],
+            onDelete = ForeignKey.CASCADE
         )
     ],
     indices = [
         Index("billInstanceId"),
+        Index("paymentAllocationId"),
         Index(value = ["transactionId"], unique = true)
     ]
 )
@@ -182,5 +196,10 @@ data class BillPaymentAllocationEntity(
     val amountMinorUnits: Long,
     val paidAtEpochMillis: Long,
     val note: String? = null,
+    /** User-confirmed non-cash settlement adjustment; never creates ledger movement. */
+    @ColumnInfo(defaultValue = "'PAYMENT'")
+    val allocationType: BillPaymentAllocationType = BillPaymentAllocationType.PAYMENT,
+    /** Discount/settlement adjustment cascades with the payment that authorized closure. */
+    val paymentAllocationId: Long? = null,
     val createdAtEpochMillis: Long
 )
