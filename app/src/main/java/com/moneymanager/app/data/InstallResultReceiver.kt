@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import com.moneymanager.app.updater.data.UpdateCachePolicy
 
 /**
  * Receives the status of a PackageInstaller session committed by [AppUpdateChecker].
@@ -14,8 +15,9 @@ import android.os.Build
  * dialog intent in [Intent.EXTRA_INTENT]; this receiver must launch it. Without
  * this step the session stays pending and the user never sees the install prompt.
  *
- * Success and failure statuses need no action here: the update screen reconciles
- * the installed version on the next resume.
+ * A successful install clears the downloaded installer and any partial immediately. This is
+ * best-effort because Android may replace and kill this process before the broadcast completes;
+ * [UpdateCachePolicy.cleanupAfterUpdateIfNeeded] repeats the wipe once on the next launch.
  */
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,6 +25,17 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.EXTRA_STATUS,
             PackageInstaller.STATUS_FAILURE,
         )
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            val pending = goAsync()
+            Thread {
+                try {
+                    UpdateCachePolicy.clear(context.applicationContext)
+                } finally {
+                    pending.finish()
+                }
+            }.apply { isDaemon = true }.start()
+            return
+        }
         if (status != PackageInstaller.STATUS_PENDING_USER_ACTION) return
 
         val confirm = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

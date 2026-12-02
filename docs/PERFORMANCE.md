@@ -46,8 +46,8 @@ and guard against a quadratic regression, and are not presented as on-device FPS
 - **Image downsampling.** Receipt and category images are decoded with `inJustDecodeBounds` +
   `inSampleSize` so only a display-sized bitmap is allocated.
 - **Cache hygiene.** The update cache policy (`.part` staging, pruning stale APKs and abandoned
-  partials, never touching backups/documents) is documented in `UPDATER_ARCHITECTURE.md` and tested
-  by `UpdateCachePolicyTest`.
+  partials, one-time post-update wipe, never touching backups/documents) is documented in
+  `UPDATER_ARCHITECTURE.md` and tested by `UpdateCachePolicyTest`.
 - **No main-thread work.** No `runBlocking`, `allowMainThreadQueries`, `GlobalScope` or `Thread.sleep`
   appears in production code; database, file and hashing work run on `Dispatchers.IO`/`Default` or
   `viewModelScope`.

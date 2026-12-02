@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.Settings
 import com.moneymanager.app.BuildConfig
 import com.moneymanager.app.updater.data.ChecksumParser
+import com.moneymanager.app.updater.data.UpdateCachePolicy
 import com.moneymanager.app.updater.data.UpdateUrlPolicy
 import com.moneymanager.app.updater.model.ReleaseUpdate
 import kotlinx.coroutines.CancellationException
@@ -49,8 +50,6 @@ object AppUpdateChecker {
         val releaseUrl: String? = null,
         val notes: String? = null,
     )
-
-    private const val CACHE_SUBDIR = "updates"
 
     /** Explicit action for the install-status receiver declared in the manifest. */
     const val INSTALL_STATUS_ACTION = "${BuildConfig.APPLICATION_ID}.INSTALL_STATUS"
@@ -116,7 +115,7 @@ object AppUpdateChecker {
      * v1.1.9 build get flagged by Play Protect.
      */
     suspend fun clearCache(context: Context) = withContext(Dispatchers.IO) {
-        File(context.cacheDir, CACHE_SUBDIR).listFiles()?.forEach { it.delete() }
+        UpdateCachePolicy.clear(context)
     }
 
     /**
@@ -144,9 +143,9 @@ object AppUpdateChecker {
 
         var partFile: File? = null
         runCatching {
-            val dir = File(context.cacheDir, CACHE_SUBDIR).apply { mkdirs() }
-            // Drop anything left over from an earlier attempt.
-            dir.listFiles()?.forEach { it.delete() }
+            val dir = UpdateCachePolicy.directory(context).apply { mkdirs() }
+            // Keep this release's APK/partial (if any) but drop installers for other versions.
+            UpdateCachePolicy.pruneExceptVersion(dir, info.version)
             val token = safeFileToken(info.version)
             val finalFile = File(dir, "moneymanager-$token-${UUID.randomUUID()}.apk")
             val downloadFile = File(dir, "${finalFile.name}.part")
@@ -206,6 +205,8 @@ object AppUpdateChecker {
             verifyApk(context, downloadFile, info)?.let { problem -> throw SecurityException(problem) }
 
             check(downloadFile.renameTo(finalFile)) { "Could not finalize the downloaded APK" }
+            // This is now the only installer in the cache; older attempts are unreachable.
+            UpdateCachePolicy.deleteOldVersions(dir, finalFile)
             _download.value = DownloadState.Ready(finalFile)
         }.onFailure { error ->
             _download.value = if (downloadCancelled || error is CancellationException) {
@@ -326,7 +327,10 @@ object AppUpdateChecker {
         // InstallResultReceiver. No FileProvider URI is exposed for the APK itself.
         installerExecutor.execute {
             val staged = stageAndCommit(context.applicationContext, file)
-            if (!staged) {
+            if (staged) {
+                // The session owns the package now; keep only its source until install succeeds.
+                UpdateCachePolicy.deleteOldVersions(UpdateCachePolicy.directory(context), file)
+            } else {
                 Handler(Looper.getMainLooper()).post {
                     _download.value =
                         DownloadState.Failed("Android could not stage the package installer")

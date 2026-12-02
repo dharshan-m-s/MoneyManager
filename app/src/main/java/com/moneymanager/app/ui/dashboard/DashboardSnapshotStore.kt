@@ -58,7 +58,8 @@ class DashboardSnapshotStore private constructor(
 
     init {
         // Remove the unencrypted snapshot written by older builds. This is a preferences file,
-        // not the APK update cache; no startup APK cleanup is performed anywhere.
+        // not the APK update cache; UpdateCachePolicy cleans that only when the app version
+        // changes, so a normal launch never deletes a pending download.
         legacyPrefsContext?.let { context ->
             runCatching { context.deleteSharedPreferences(LEGACY_PREFS_NAME) }
         }

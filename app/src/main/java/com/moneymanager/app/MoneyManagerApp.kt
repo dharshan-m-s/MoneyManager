@@ -6,6 +6,8 @@ import com.moneymanager.app.BuildConfig
 import com.moneymanager.app.data.repository.BillRecurrenceWorker
 import com.moneymanager.app.data.repository.CreditCardBillingService
 import com.moneymanager.app.domain.billing.BillRecurrenceService
+import com.moneymanager.app.updater.data.UpdateCachePolicy
+import com.moneymanager.app.updater.data.UpdateWorker
 import com.moneymanager.app.updater.domain.UpdateScheduler
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
@@ -34,10 +36,16 @@ class MoneyManagerApp : Application() {
         // when the app is closed. WorkManager timing is best-effort; foreground reconciliation
         // in MainActivity covers delayed executions.
         //
-        // Do not clear AppUpdateChecker's download cache here. Deleting a downloaded APK from
-        // Application.onCreate() was the v1.1.9 regression that made Play Protect flag the
-        // build; cleanup stays in the update screen and at the start of a new download.
+        // Update cleanup runs only when the installed version code changes. Never delete the
+        // update cache on an ordinary launch: that v1.1.9 behaviour tripped Play Protect, so the
+        // update screen and install receiver handle the normal paths and this hook covers the
+        // first launch after an update.
         appScope.launch {
+            runCatching {
+                if (UpdateCachePolicy.cleanupAfterUpdateIfNeeded(this@MoneyManagerApp)) {
+                    prefs.edit().remove(UpdateWorker.PENDING_UPDATE_KEY).apply()
+                }
+            }.onFailure { Timber.w(it, "Post-update cache cleanup failed") }
             runCatching { billRecurrenceService.reconcileAll() }
                 .onFailure { Timber.e(it, "Initial bill reconciliation failed") }
             // A card's statement and its linked bill follow the card's billing cycle, so they
