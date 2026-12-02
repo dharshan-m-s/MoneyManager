@@ -63,6 +63,7 @@ object AccountingEngine {
      *   EXPENSE, REIMBURSE -> -debit                    (money out)
      *   CARD_PURCHASE     -> 0 ledger, outstanding += debit
      *   CARD_PAYMENT      -> 0 ledger, outstanding -= credit
+     *   CARD_CASH_ADVANCE -> 0 ledger, outstanding += debit  (cash taken out of a card)
      *   TRANSFER_IN        -> +credit                    (money in from another account)
      *   TRANSFER_OUT       -> -debit                     (money out to another account)
      *   CASH_FORWARD_CARRY -> -debit                     (month-end cash roll marker)
@@ -102,6 +103,14 @@ object AccountingEngine {
             countsAsTransferOrCashMovement = true
         )
 
+        /** Cash taken OUT of a card. The card's credit line was used, so what the card owes
+         *  grows by the amount taken out - exactly the mirror image of a card payment. */
+        fun cardCashAdvance(): AccountMovement = AccountMovement(
+            semantics, creditMinorUnits = credit, debitMinorUnits = debit,
+            ledgerDeltaMinorUnits = 0, cardOutstandingDeltaMinorUnits = debit,
+            countsAsTransferOrCashMovement = true
+        )
+
         fun reversal(): AccountMovement = AccountMovement(
             semantics, creditMinorUnits = credit, debitMinorUnits = debit,
             ledgerDeltaMinorUnits = credit - debit, cardOutstandingDeltaMinorUnits = -(credit - debit),
@@ -113,6 +122,7 @@ object AccountingEngine {
             TransactionSemantics.EXPENSE -> expense()
             TransactionSemantics.CARD_PURCHASE -> cardPurchase()
             TransactionSemantics.CARD_PAYMENT -> cardPayment()
+            TransactionSemantics.CARD_CASH_ADVANCE -> cardCashAdvance()
             TransactionSemantics.REIMBURSEMENT -> expense()
             TransactionSemantics.TRANSFER_IN,
             TransactionSemantics.TRANSFER_OUT,
@@ -399,7 +409,7 @@ object AccountingEngine {
      *
      * `adjustment` is captured once, when the user states the balance they can see. Every
      * subsequent ledger movement (including backdated entries and edits) is then applied on
-     * top of the engine-derived balance. This avoids the classic timestamp-filter bug where a
+     * top of the engine-derived balance. This avoids the default timestamp-filter bug where a
      * transaction dated before the checkpoint is silently dropped, while still guaranteeing
      * that a recalculation cannot overwrite the user's value.
      */
@@ -599,16 +609,14 @@ object AccountingEngine {
     private val cycleDateFormatter = DateTimeFormatter.ofPattern("dd MMM")
 
     private fun cycleStartDateFor(cycleStartDay: Int, anchorDate: java.time.LocalDate): java.time.LocalDate {
-        val day = cycleStartDay.coerceIn(1, 28)
-        val thisMonthStart = YearMonth.from(anchorDate).atDay(day)
-        val candidate = thisMonthStart.minusMonths(1).withDayOfMonth(day).let { prev ->
-            if (thisMonthStart.isAfter(anchorDate)) prev else thisMonthStart
-        }
-        return if (candidate.isAfter(anchorDate)) {
-            YearMonth.from(candidate).minusMonths(1).atDay(day)
-        } else {
-            candidate
-        }
+        // Preserve the configured day (1..31). Clamp only in a short month; calculate the
+        // following month from the original anchor so a 31st never drifts permanently.
+        val day = cycleStartDay.coerceIn(1, 31)
+        val thisMonth = YearMonth.from(anchorDate)
+        val thisMonthStart = thisMonth.atDay(minOf(day, thisMonth.lengthOfMonth()))
+        if (!thisMonthStart.isAfter(anchorDate)) return thisMonthStart
+        val previousMonth = thisMonth.minusMonths(1)
+        return previousMonth.atDay(minOf(day, previousMonth.lengthOfMonth()))
     }
 
     /**

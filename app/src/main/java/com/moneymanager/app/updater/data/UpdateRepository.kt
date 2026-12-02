@@ -2,6 +2,7 @@ package com.moneymanager.app.updater.data
 
 import android.content.Context
 import com.moneymanager.app.BuildConfig
+import com.moneymanager.app.updater.model.GitHubAsset
 import com.moneymanager.app.updater.model.ReleaseUpdate
 import com.moneymanager.app.updater.model.UpdateDiagnostics
 import com.moneymanager.app.updater.model.UpdateError
@@ -9,16 +10,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.security.MessageDigest
-import kotlin.coroutines.coroutineContext
 
 class UpdateRepository(context: Context) {
-    private val appContext = context.applicationContext
-    private val releaseSource = GitHubReleaseDataSource(appContext)
+    private val releaseSource = GitHubReleaseDataSource(context.applicationContext)
+
+    companion object {
+        private const val MAX_CHECKSUM_BYTES = 4_096
+    }
     @Volatile var lastDiagnostics: UpdateDiagnostics = UpdateDiagnostics(
         repository = UpdateConfig.repositoryPath,
         endpoint = UpdateConfig.releasesUrl
@@ -52,12 +52,14 @@ class UpdateRepository(context: Context) {
                 lastDiagnostics = lastDiagnostics.copy(httpStatus = response.httpStatus, releaseTag = release.tagName, availableVersionName = version.toString(), availableVersionCode = versionCode, stage = "NO_APK")
                 return@withContext CheckResult.Error(UpdateError.NoApk)
             }
-            val apkUrl = apkAsset.browserDownloadUrl ?: run {
-                lastDiagnostics = lastDiagnostics.copy(httpStatus = response.httpStatus, releaseTag = release.tagName, availableVersionName = version.toString(), availableVersionCode = versionCode, detectedApk = apkAsset.name, stage = "NO_APK_URL")
-                return@withContext CheckResult.Error(UpdateError.NoApk)
+            val apkUrl = apkAsset.browserDownloadUrl?.takeIf(UpdateUrlPolicy::isAllowedAssetUrl) ?: run {
+                lastDiagnostics = lastDiagnostics.copy(httpStatus = response.httpStatus, releaseTag = release.tagName, availableVersionName = version.toString(), availableVersionCode = versionCode, detectedApk = apkAsset.name, stage = "UNSAFE_URL")
+                return@withContext CheckResult.Error(UpdateError.UnsafeUrl)
             }
-            val shaAsset = release.assets.firstOrNull { it.name == "${apkAsset.name}.sha256" }
-            val expectedSha256 = shaAsset?.browserDownloadUrl?.let { fetchChecksum(it) }
+            val shaAsset = release.assets.firstOrNull {
+                it.name == "${apkAsset.name}.sha256" && UpdateUrlPolicy.isAllowedAssetUrl(it.browserDownloadUrl)
+            }
+            val (expectedSha256, checksumSource) = resolveChecksum(apkAsset, shaAsset?.browserDownloadUrl)
             val update = ReleaseUpdate(
                 versionName = version.toString(),
                 versionCode = versionCode,
@@ -67,7 +69,8 @@ class UpdateRepository(context: Context) {
                 apkUrl = apkUrl,
                 apkName = apkAsset.name,
                 expectedSha256 = expectedSha256,
-                mandatory = false
+                mandatory = false,
+                checksumSource = checksumSource
             )
             lastDiagnostics = lastDiagnostics.copy(
                 httpStatus = response.httpStatus,
@@ -89,6 +92,7 @@ class UpdateRepository(context: Context) {
     }
 
     private fun fetchChecksum(url: String): String? = runCatching {
+        if (!UpdateUrlPolicy.isAllowedAssetUrl(url)) return@runCatching null
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 15_000
@@ -99,102 +103,22 @@ class UpdateRepository(context: Context) {
         }
         try {
             if (connection.responseCode !in 200..299) return@runCatching null
-            val content = connection.inputStream.bufferedReader().use { it.readText() }.trim()
-            val hash = Regex("""^([0-9a-fA-F]{64})(?:\s|$)""").find(content)?.groupValues?.get(1) ?: return@runCatching null
-            "sha256:$hash"
+            if (!UpdateUrlPolicy.isAllowedAssetUrl(connection.url.toString())) return@runCatching null
+            val content = connection.inputStream.use { BoundedRead.readText(it, MAX_CHECKSUM_BYTES) }
+                ?: return@runCatching null
+            ChecksumParser.parseSha256File(content)
         } finally {
             connection.disconnect()
         }
     }.getOrNull()
 
-    suspend fun download(update: ReleaseUpdate, onProgress: (Int, Long, Long?) -> Unit): Result<File> = withContext(Dispatchers.IO) {
-        val safeName = update.apkName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        val targetDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
-        val target = File(targetDir, safeName)
-        target.delete()
-        val temp = File(targetDir, "$safeName.part")
-        temp.delete()
-        try {
-            val connection = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("Accept", "application/vnd.android.package-archive,application/octet-stream")
-                setRequestProperty("User-Agent", "MoneyManager/${BuildConfig.VERSION_NAME}")
-            }
-            try {
-                val status = connection.responseCode
-                if (status !in 200..299) throw java.io.IOException("HTTP $status")
-                val total = connection.contentLengthLong.takeIf { it > 0L }
-                var downloaded = 0L
-                var lastReported = -1
-                connection.inputStream.use { input ->
-                    FileOutputStream(temp).use { output ->
-                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val count = input.read(buffer)
-                            if (count < 0) break
-                            output.write(buffer, 0, count)
-                            downloaded += count
-                            val percent = total?.let { ((downloaded * 100L) / it).toInt().coerceIn(0, 100) } ?: -1
-                            if (percent != lastReported) {
-                                lastReported = percent
-                                onProgress(percent, downloaded, total)
-                            }
-                        }
-                        output.fd.sync()
-                    }
-                }
-            } finally {
-                connection.disconnect()
-            }
-            if (!temp.exists() || temp.length() <= 0L) throw java.io.IOException("Downloaded APK is empty")
-            update.expectedSha256?.takeIf { it.startsWith("sha256:") }?.let { expected ->
-                val actual = "sha256:" + sha256(temp)
-                if (!actual.equals(expected, ignoreCase = true)) throw SecurityException("APK digest mismatch")
-            }
-            if (!temp.renameTo(target)) throw java.io.IOException("Could not finalize APK")
-            Result.success(target)
-        } catch (t: Throwable) {
-            temp.delete()
-            target.delete()
-            if (t is CancellationException) throw t
-            Result.failure(t)
-        }
-    }
-
-    private fun sha256(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                md.update(buffer, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
-    fun cleanCache() {
-        val dir = File(appContext.cacheDir, "updates")
-        if (!dir.exists()) return
-        dir.listFiles()?.forEach { it.delete() }
-    }
-
-    fun deleteOldVersions(keepFile: File) {
-        val dir = File(appContext.cacheDir, "updates")
-        if (!dir.exists()) return
-        dir.listFiles()?.filter { it != keepFile && it.name.endsWith(".apk") }?.forEach { it.delete() }
-    }
-
-    fun deleteApksExcept(versionName: String) {
-        val marker = "-v${versionName.trimStart('v')}-"
-        val dir = File(appContext.cacheDir, "updates")
-        if (!dir.exists()) return
-        dir.listFiles()?.filter { it.name.endsWith(".apk") && !it.name.contains(marker) }?.forEach { it.delete() }
+    private fun resolveChecksum(
+        apkAsset: com.moneymanager.app.updater.model.GitHubAsset,
+        shaAssetUrl: String?
+    ): Pair<String?, String?> {
+        ChecksumParser.normalizeDigest(apkAsset.digest)?.let { return it to "api-digest" }
+        shaAssetUrl?.let { url -> fetchChecksum(url)?.let { return it to "sha256-asset" } }
+        return null to null
     }
 
     sealed interface CheckResult {

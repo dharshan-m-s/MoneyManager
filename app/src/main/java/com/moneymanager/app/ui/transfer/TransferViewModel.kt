@@ -22,6 +22,7 @@ data class TransferUiState(
     val amountText: String = "",
     val notes: String = "",
     val error: String? = null,
+    val saving: Boolean = false,
     val saved: Boolean = false
 )
 
@@ -36,14 +37,33 @@ class TransferViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            accountDao.observeActive().collect { accounts ->
+            accountDao.observeSelectable().collect { accounts ->
+                val selectedTo = _ui.value.toAccountId?.takeIf { id -> accounts.any { it.id == id } }
+                    ?: accounts.getOrNull(1)?.id
+                    ?: accounts.firstOrNull()?.id
+                val selectedFrom = _ui.value.fromAccountId?.takeIf { id ->
+                    id != selectedTo && accounts.any { it.id == id }
+                } ?: accounts.firstOrNull { it.id != selectedTo }?.id
                 _ui.value = _ui.value.copy(
                     accounts = accounts,
-                    fromAccountId = _ui.value.fromAccountId ?: accounts.firstOrNull()?.id,
-                    toAccountId = _ui.value.toAccountId ?: accounts.getOrNull(1)?.id
+                    fromAccountId = selectedFrom,
+                    toAccountId = selectedTo
                 )
             }
         }
+    }
+
+    /**
+     * Pre-selects the destination, e.g. when the user taps "Pay this card". The source is
+     * chosen as the first account that is not the destination, so the two sides can never
+     * start out identical.
+     */
+    fun preselectDestination(accountId: Long) {
+        val current = _ui.value
+        if (current.toAccountId == accountId) return
+        val from = current.fromAccountId?.takeIf { it != accountId }
+            ?: current.accounts.firstOrNull { it.id != accountId }?.id
+        _ui.value = current.copy(toAccountId = accountId, fromAccountId = from)
     }
 
     fun onFromSelected(id: Long) { _ui.value = _ui.value.copy(fromAccountId = id) }
@@ -53,6 +73,9 @@ class TransferViewModel @Inject constructor(
 
     fun save() {
         val s = _ui.value
+        // A rapid double tap must not create two transfer pairs. Ignore every submit once one is
+        // in flight or already completed.
+        if (s.saving || s.saved) return
         val amount = runCatching { BigDecimal(s.amountText.trim()) }.getOrNull()
         if (amount == null || amount.signum() <= 0) {
             _ui.value = s.copy(error = "Enter a valid amount"); return
@@ -65,15 +88,24 @@ class TransferViewModel @Inject constructor(
         if (from == to) {
             _ui.value = s.copy(error = "Source and destination must be different accounts"); return
         }
+        _ui.value = s.copy(saving = true, error = null)
         viewModelScope.launch {
-            transactionRepository.createTransfer(
-                occurredAtEpochMillis = System.currentTimeMillis(),
-                fromAccountId = from,
-                toAccountId = to,
-                amount = Money.fromRupees(amount),
-                notes = s.notes.ifBlank { null }
-            )
-            _ui.value = _ui.value.copy(saved = true)
+            runCatching {
+                transactionRepository.createTransfer(
+                    occurredAtEpochMillis = System.currentTimeMillis(),
+                    fromAccountId = from,
+                    toAccountId = to,
+                    amount = Money.fromRupees(amount),
+                    notes = s.notes.ifBlank { null }
+                )
+            }.onSuccess {
+                _ui.value = _ui.value.copy(saved = true, saving = false)
+            }.onFailure { e ->
+                _ui.value = _ui.value.copy(
+                    saving = false,
+                    error = e.message ?: "Could not save the transfer"
+                )
+            }
         }
     }
 }

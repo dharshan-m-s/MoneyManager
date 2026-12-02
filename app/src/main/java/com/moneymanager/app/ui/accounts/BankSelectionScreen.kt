@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -33,59 +32,17 @@ import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
+import com.moneymanager.app.ui.components.revealOnAppear
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.moneymanager.app.domain.model.InstitutionCatalog
 
 data class BankInfo(val name: String, val iconRes: String = "")
 
-private val POPULAR_BANKS = listOf(
-    BankInfo("SBI Group Bank"),
-    BankInfo("HDFC Bank"),
-    BankInfo("ICICI Bank"),
-    BankInfo("Axis Bank"),
-)
+private val POPULAR_BANKS = InstitutionCatalog.popularBanks.map { BankInfo(it.name) }
 
-private val OTHER_BANKS = listOf(
-    BankInfo("Akola Urban Cooperative Bank"),
-    BankInfo("The Nawanagar Co-operative Bank"),
-    BankInfo("Andhra Bank"),
-    BankInfo("Bank of Baroda"),
-    BankInfo("Bank of India"),
-    BankInfo("Bank of Maharashtra"),
-    BankInfo("Canara Bank"),
-    BankInfo("Central Bank of India"),
-    BankInfo("Corporation Bank"),
-    BankInfo("DBS Bank"),
-    BankInfo("DCB Bank"),
-    BankInfo("Deutsche Bank"),
-    BankInfo("Dhanlaxmi Bank"),
-    BankInfo("Federal Bank"),
-    BankInfo("IDBI Bank"),
-    BankInfo("Indian Bank"),
-    BankInfo("Indian Overseas Bank"),
-    BankInfo("IndusInd Bank"),
-    BankInfo("ING Vysya Bank"),
-    BankInfo("Jammu & Kashmir Bank"),
-    BankInfo("Karnataka Bank"),
-    BankInfo("Karur Vysya Bank"),
-    BankInfo("Kotak Mahindra Bank"),
-    BankInfo("Lakshmi Vilas Bank"),
-    BankInfo("Nainital Bank"),
-    BankInfo("Oriental Bank of Commerce"),
-    BankInfo("Punjab & Sind Bank"),
-    BankInfo("Punjab National Bank"),
-    BankInfo("South Indian Bank"),
-    BankInfo("State Bank of Bikaner & Jaipur"),
-    BankInfo("State Bank of Hyderabad"),
-    BankInfo("State Bank of Mysore"),
-    BankInfo("State Bank of Patiala"),
-    BankInfo("State Bank of Travancore"),
-    BankInfo("Syndicate Bank"),
-    BankInfo("Tamilnad Mercantile Bank"),
-    BankInfo("UCO Bank"),
-    BankInfo("Union Bank of India"),
-    BankInfo("United Bank of India"),
-    BankInfo("Vijaya Bank"),
-    BankInfo("YES Bank"),
-)
+private val OTHER_BANKS = InstitutionCatalog.banks
+    .filterNot { it.popular }
+    .map { BankInfo(it.name) }
 
 @Composable
 fun BankSelectionScreen(
@@ -130,16 +87,24 @@ fun BankSelectionScreen(
                     item(key = "popular-header") {
                         BankSectionHeader("Popular banks")
                     }
-                    items(filteredPopular, key = { "p-${it.name}" }) { bank ->
-                        BankRow(bank) { onBankSelected(bank.name) }
+                    itemsIndexed(filteredPopular, key = { _, bank -> "p-${bank.name}" }) { index, bank ->
+                        BankRow(
+                            bank = bank,
+                            onClick = { onBankSelected(bank.name) },
+                            modifier = Modifier.revealOnAppear(index = index)
+                        )
                     }
                 }
                 if (filteredOther.isNotEmpty()) {
                     item(key = "other-header") {
                         BankSectionHeader("Other banks")
                     }
-                    items(filteredOther, key = { "o-${it.name}" }) { bank ->
-                        BankRow(bank) { onBankSelected(bank.name) }
+                    itemsIndexed(filteredOther, key = { _, bank -> "o-${bank.name}" }) { index, bank ->
+                        BankRow(
+                            bank = bank,
+                            onClick = { onBankSelected(bank.name) },
+                            modifier = Modifier.revealOnAppear(index = index)
+                        )
                     }
                 }
             }
@@ -163,9 +128,9 @@ private fun BankSectionHeader(title: String) {
 }
 
 @Composable
-private fun BankRow(bank: BankInfo, onClick: () -> Unit) {
+private fun BankRow(bank: BankInfo, onClick: () -> Unit, modifier: Modifier = Modifier) {
     MmCard(
-        modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.xs),
+        modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.xs),
         onClick = onClick,
         contentPadding = PaddingValues(MmSpacing.md)
     ) {

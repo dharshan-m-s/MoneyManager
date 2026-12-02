@@ -1,21 +1,30 @@
 package com.moneymanager.app.ui.creditcardform
 
-import android.util.Log
+import timber.log.Timber
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.local.dao.BillDao
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.BillEntity
 import com.moneymanager.app.data.local.entity.BillerType
 import com.moneymanager.app.data.local.entity.BillingCycle
+import com.moneymanager.app.data.repository.AccountRepository
 import com.moneymanager.app.data.repository.AccountingService
 import com.moneymanager.app.data.repository.BackupManager
+import com.moneymanager.app.data.repository.CreditCardBillingService
+import com.moneymanager.app.data.repository.CreditCardStatementService
 import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
+import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.domain.model.AccountTypeMetadata
+import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
+import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.domain.model.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +34,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import javax.inject.Inject
 
 data class CreditCardFormState(
@@ -38,13 +48,28 @@ data class CreditCardFormState(
      *  the card for another reason must not reset the durable outstanding checkpoint. */
     val outstandingEdited: Boolean = false,
     val creditLimit: String = "",
+    /** True only after the user deliberately edits the limit field. It becomes a durable
+     *  override so a later recalculation cannot re-derive the limit from statement
+     *  snapshots and throw the user's number away. */
+    val creditLimitEdited: Boolean = false,
     val billingCycleStartDay: Int = 1,
     val billingCycleSet: Boolean = true,
-    val dueDateEpochMillis: Long? = null,
+    /** The due date of the card's next statement. It is DERIVED from the billing cycle (the
+     *  statement closes at the end of the cycle and falls due a fixed credit period later)
+     *  until the user picks one of their own. */
+    val dueDateEpochMillis: Long? = CreditCardStatement.defaultDueDate(1, System.currentTimeMillis()),
     /** True only when the user picks a new due date; preserves a 31st anchor when the loaded
      *  occurrence happens to be clamped to 28 February. */
     val dueDateEdited: Boolean = false,
+    /** The estimate used for a cycle that has not closed yet. The real statement is computed
+     *  from the card's own transactions - this is only the fallback. */
     val billAmount: String = "",
+    /** True only after the user deliberately edits the estimate. */
+    val estimateEdited: Boolean = false,
+    /** The statement the next due date settles - computed, never typed. */
+    val currentStatement: String = "",
+    /** The cycle the statement above belongs to, e.g. "01 OCT - 31 OCT". */
+    val currentCycleLabel: String = "",
     val autoPay: Boolean = false,
     val inactive: Boolean = false,
     val hideAccount: Boolean = false,
@@ -58,7 +83,10 @@ data class CreditCardFormState(
     val saving: Boolean = false,
     val saved: Boolean = false,
     val deleted: Boolean = false,
-    val error: String? = null
+    /** Archived cards stay visible through their restore screen; status edits alone never revive them. */
+    val archived: Boolean = false,
+    val error: String? = null,
+    val deleteBlockedMessage: String? = null
 ) {
     val maskedNumber: String
         get() {
@@ -82,7 +110,11 @@ class CreditCardFormViewModel @Inject constructor(
     private val transactionRepository: TransactionRepository,
     private val accountingService: AccountingService,
     private val billRecurrenceService: BillRecurrenceService,
-    private val backupManager: BackupManager
+    private val creditCardStatementService: CreditCardStatementService,
+    private val creditCardBillingService: CreditCardBillingService,
+    private val backupManager: BackupManager,
+    private val accountRepository: AccountRepository,
+    private val database: MoneyManagerDatabase
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(CreditCardFormState())
@@ -90,51 +122,104 @@ class CreditCardFormViewModel @Inject constructor(
 
     fun loadForEdit(accountId: Long) {
         viewModelScope.launch {
-            val account = accountDao.findById(accountId) ?: return@launch
+            val account = accountDao.findById(accountId) ?: run {
+                _ui.value = _ui.value.copy(error = "This card no longer exists")
+                return@launch
+            }
+            if (account.accountType != AccountType.CREDIT_CARD) {
+                // A route/deep link to a non-card id must never let card billing fields overwrite
+                // a bank, loan or investment row.
+                _ui.value = _ui.value.copy(
+                    editingAccountId = null,
+                    error = "That account is not a credit card"
+                )
+                return@launch
+            }
             val linkedBill = billDao.findByLinkedAccountId(account.id)
+            val cycleStartDay = account.billingCycleStartDay ?: 1
+            val now = System.currentTimeMillis()
+            val storedLast4 = AccountTypeMetadataCodec.decode(account.metadataJson).cardLast4
+                .filter(Char::isDigit)
+            val legacyLast4 = if (storedLast4.length == 4) {
+                storedLast4
+            } else {
+                account.sourceAccountId.filter(Char::isDigit).takeLast(4)
+            }
+            val nextDue = linkedBill?.nextDueDateEpochMillis
+                ?: account.dueDate
+                ?: CreditCardStatement.defaultDueDate(cycleStartDay, now)
+            // The calculated row is the statement the NEXT due date settles, not the card's
+            // whole running outstanding. Once a cycle has closed this freezes at the ledger
+            // prefix inside that cycle, so purchases from the following cycle cannot inflate
+            // the amount the user is about to pay.
+            val statement = creditCardStatementService.statementDueFor(account, nextDue, now)
+                ?: creditCardStatementService.currentStatementMinorUnits(account)
+            // The estimate is the FOLLOWING cycle's charges, not the statement that is due.
+            // It therefore stays a different number from "Statement due" and keeps rolling as
+            // each cycle closes.
+            val estimate = creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            val settledCycle = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, nextDue)
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
-                billerName = account.institutionName,
-                cardNumber = account.sourceAccountId,
+                billerName = InstitutionCatalog.resolve(account.institutionName),
+                cardNumber = legacyLast4,
                 nickname = account.nickname,
                 outstanding = account.outstandingMinorUnits?.let { plain(Money(it)) }.orEmpty(),
                 outstandingEdited = false,
-                creditLimit = account.creditLimitMinorUnits?.let { plain(Money(it)) }.orEmpty(),
-                billingCycleStartDay = account.billingCycleStartDay ?: 1,
+                creditLimit = (account.creditLimitOverrideMinorUnits ?: account.creditLimitMinorUnits)
+                    ?.let { plain(Money(it)) }.orEmpty(),
+                creditLimitEdited = false,
+                billingCycleStartDay = cycleStartDay,
                 billingCycleSet = account.billingCycleStartDay != null,
-                dueDateEpochMillis = linkedBill?.nextDueDateEpochMillis ?: account.dueDate,
+                dueDateEpochMillis = nextDue,
                 dueDateEdited = false,
-                billAmount = (linkedBill?.estimatedAmountMinorUnits ?: account.billAmountMinorUnits)?.let { plain(Money(it)) }.orEmpty(),
+                billAmount = plain(Money(estimate)),
+                estimateEdited = false,
+                currentStatement = plain(Money(statement)),
+                currentCycleLabel = settledCycle.label,
                 autoPay = account.autoPay,
                 autoGenerateBills = linkedBill?.autoGenerateBills ?: true,
                 inactive = !account.active,
                 hideAccount = account.hide,
+                archived = account.deleted,
                 isBusiness = account.businessPersonal == BusinessPersonal.BUSINESS
             )
+            recomputeDeleteBlockedMessage()
         }
     }
 
     fun onField(update: CreditCardFormState.() -> CreditCardFormState) {
-        val previous = _ui.value
-        val next = previous.update()
-        _ui.value = next.copy(
-            billerNameError = next.billerNameError.takeIf { next.billerName == previous.billerName },
-            cardNumberError = next.cardNumberError.takeIf { next.cardNumber == previous.cardNumber },
-            outstandingError = next.outstandingError.takeIf { next.outstanding == previous.outstanding },
-            creditLimitError = next.creditLimitError.takeIf { next.creditLimit == previous.creditLimit },
-            billAmountError = next.billAmountError.takeIf { next.billAmount == previous.billAmount },
-            error = null
+        _ui.value = _ui.value.update().also { state ->
+            _ui.value = state.copy(
+                billerNameError = state.billerNameError?.takeIf { state.billerName == _ui.value.billerName },
+                cardNumberError = state.cardNumberError?.takeIf { state.cardNumber == _ui.value.cardNumber },
+                outstandingError = state.outstandingError?.takeIf { state.outstanding == _ui.value.outstanding },
+                creditLimitError = state.creditLimitError?.takeIf { state.creditLimit == _ui.value.creditLimit },
+                billAmountError = state.billAmountError?.takeIf { state.billAmount == _ui.value.billAmount },
+                deleteBlockedMessage = null,
+                error = null
+            )
+        }
+    }
+
+    /** Issuer is always an explicit directory choice (or an explicit custom entry). */
+    fun issuer(name: String) = onField { copy(billerName = InstitutionCatalog.resolve(name)) }
+
+    fun onBillingCycleStartDayChange(day: Int) = onField {
+        val next = copy(billingCycleStartDay = day, billingCycleSet = true)
+        if (next.dueDateEdited) next
+        else next.copy(
+            dueDateEpochMillis = CreditCardStatement.defaultDueDate(
+                day,
+                System.currentTimeMillis()
+            )
         )
     }
 
-    fun onDueDateChange(epochMillis: Long) {
-        onField { copy(dueDateEpochMillis = epochMillis, dueDateEdited = true) }
-    }
-
-    fun onBillAmountChange(raw: String) = onField { copy(billAmount = sanitiseAmount(raw)) }
-    fun onOutstandingChange(raw: String) =
-        onField { copy(outstanding = sanitiseAmount(raw), outstandingEdited = true) }
-    fun onCreditLimitChange(raw: String) = onField { copy(creditLimit = sanitiseAmount(raw)) }
+    fun onDueDateChange(epochMillis: Long) = onField { copy(dueDateEpochMillis = epochMillis, dueDateEdited = true) }
+    fun onBillAmountChange(raw: String) = onField { copy(billAmount = sanitiseAmount(raw), estimateEdited = true) }
+    fun onOutstandingChange(raw: String) = onField { copy(outstanding = sanitiseAmount(raw), outstandingEdited = true) }
+    fun onCreditLimitChange(raw: String) = onField { copy(creditLimit = sanitiseAmount(raw), creditLimitEdited = true) }
 
     private fun sanitiseAmount(raw: String): String {
         val cleaned = raw.filter { it.isDigit() || it == '.' }.replace(",", "")
@@ -142,19 +227,28 @@ class CreditCardFormViewModel @Inject constructor(
         return if (parts.size <= 1) parts[0].take(12) else parts[0].take(12) + "." + parts[1].take(2)
     }
 
-    private fun plain(money: Money): String =
-        money.toBigDecimal().stripTrailingZeros().toPlainString()
+    private fun plain(money: Money): String = money.toBigDecimal().stripTrailingZeros().toPlainString()
 
-    private fun parseAmount(value: String): Long? =
-        runCatching { Money.fromRupees(BigDecimal(value.trim())).minorUnits }.getOrNull()
+    private fun parseAmount(value: String): Long? = runCatching { Money.fromRupees(BigDecimal(value.trim())).minorUnits }.getOrNull()
+
+    private fun recomputeDeleteBlockedMessage() {
+        val id = _ui.value.editingAccountId ?: return
+        viewModelScope.launch {
+            _ui.value = _ui.value.copy(
+                deleteBlockedMessage = accountRepository.checkDeletion(id).let { check ->
+                    if (check.canDelete) null else check.reason?.ifBlank { null }
+                }
+            )
+        }
+    }
 
     fun save() {
         val s = _ui.value
-        val billerError = if (s.billerName.isBlank()) "Enter the biller / bank name" else null
-        val cardDigits = s.cardNumber.filter { it.isDigit() }
+        val billerError = if (s.billerName.isBlank()) "Choose the card issuer" else null
+        val cardDigits = s.cardNumber.filter(Char::isDigit)
         val cardError = when {
-            s.cardNumber.isBlank() -> "Enter the card number or reference id"
-            cardDigits.length >= 4 && cardDigits.length !in 4..19 -> "That card number looks too short"
+            s.cardNumber.isBlank() -> "Enter the last 4 digits of the card"
+            cardDigits.length != 4 -> "Enter exactly the last 4 digits of the card"
             else -> null
         }
         val outstandingError = if (s.outstanding.isNotBlank() && parseAmount(s.outstanding) == null) "Enter a valid amount" else null
@@ -179,108 +273,131 @@ class CreditCardFormViewModel @Inject constructor(
                 val available = limit?.let { it - outstanding }
                 val billAmount = parseAmount(s.billAmount)
                 val business = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL
-                val active = !s.inactive
+                val requestedActive = !s.inactive
+                val requestedHide = s.hideAccount
+                var archivedCard = false
 
-                val cardId: Long
+                var cardId: Long = -1L
                 if (s.editingAccountId != null) {
-                    val existing = accountDao.findById(s.editingAccountId) ?: return@launch
+                    val existing = accountDao.findById(s.editingAccountId)
+                    if (existing == null) {
+                        _ui.value = _ui.value.copy(saving = false, error = "This card no longer exists")
+                        return@launch
+                    }
+                    if (existing.accountType != AccountType.CREDIT_CARD) {
+                        _ui.value = _ui.value.copy(saving = false, error = "That account is not a credit card")
+                        return@launch
+                    }
                     cardId = existing.id
-                    val derivedOutstanding = accountingService
-                        .derivedBalancesFor(existing).baseOutstandingMinorUnits
-                    val effectiveOutstanding = if (s.outstandingEdited) outstanding
-                        else existing.outstandingMinorUnits ?: derivedOutstanding
-                    val adjustment = if (s.outstandingEdited) {
-                        com.moneymanager.app.domain.accounting.AccountingEngine
-                            .checkpointAdjustment(outstanding, derivedOutstanding)
-                    } else existing.outstandingAdjustmentMinorUnits
-                    accountDao.update(
-                        existing.copy(
-                            institutionName = s.billerName.trim(),
-                            sourceAccountId = s.cardNumber.trim(),
-                            nickname = s.nickname.ifBlank { s.billerName.trim() },
-                            outstandingMinorUnits = effectiveOutstanding,
-                            // Durable user reconciliation: survives any later full
-                            // recalculation/restart while purchases and payments still move it.
-                            outstandingCheckpointMinorUnits = if (s.outstandingEdited) outstanding
-                                else existing.outstandingCheckpointMinorUnits,
-                            outstandingCheckpointAtEpochMillis = if (s.outstandingEdited) now
-                                else existing.outstandingCheckpointAtEpochMillis,
-                            outstandingAdjustmentMinorUnits = adjustment,
-                            creditLimitMinorUnits = limit,
-                            availableLimitMinorUnits = limit?.let { it - effectiveOutstanding } ?: available,
-                            billingCycleStartDay = s.billingCycleStartDay,
-                            dueDate = s.dueDateEpochMillis ?: existing.dueDate,
-                            billAmountMinorUnits = billAmount ?: existing.billAmountMinorUnits,
-                            autoPay = s.autoPay,
-                            active = active,
-                            hide = s.hideAccount,
-                            businessPersonal = business,
-                            updatedAtEpochMillis = now
-                        )
+                    archivedCard = existing.deleted
+                    val derivedOutstanding = accountingService.derivedBalancesFor(existing).baseOutstandingMinorUnits
+                    val effectiveOutstanding = if (s.outstandingEdited) outstanding else existing.outstandingMinorUnits ?: derivedOutstanding
+                    // Keep the legacy adjustment populated for older readers and backups. The transaction
+                    // watermark is authoritative for current calculations, so this does not double-count.
+                    val adjustment = if (s.outstandingEdited) outstanding else existing.outstandingAdjustmentMinorUnits
+                    val updatedMetadata = AccountTypeMetadataCodec.encode(
+                        AccountTypeMetadataCodec.decode(existing.metadataJson).copy(cardLast4 = cardDigits)
                     )
+                    database.withTransaction {
+                        // Read the event boundary in the same SQLite transaction as the checkpoint.
+                        val checkpointWatermark = if (s.outstandingEdited) {
+                            accountingService.transactionWatermarkFor(existing.id)
+                        } else existing.outstandingCheckpointTransactionId
+                        accountDao.update(
+                            existing.copy(
+                                institutionName = s.billerName.trim(),
+                                // Source identity stays fixed for import/dedupe history.
+                                sourceAccountId = existing.sourceAccountId,
+                                metadataJson = updatedMetadata,
+                                nickname = s.nickname.ifBlank { s.billerName.trim() },
+                                outstandingMinorUnits = effectiveOutstanding,
+                                outstandingCheckpointMinorUnits = if (s.outstandingEdited) outstanding else existing.outstandingCheckpointMinorUnits,
+                                outstandingCheckpointAtEpochMillis = if (s.outstandingEdited) now else existing.outstandingCheckpointAtEpochMillis,
+                                outstandingCheckpointTransactionId = checkpointWatermark,
+                                outstandingAdjustmentMinorUnits = adjustment,
+                                creditLimitMinorUnits = limit,
+                                creditLimitOverrideMinorUnits = if (s.creditLimitEdited) limit else existing.creditLimitOverrideMinorUnits,
+                                availableLimitMinorUnits = limit?.let { it - effectiveOutstanding } ?: available,
+                                billingCycleStartDay = s.billingCycleStartDay,
+                                dueDate = s.dueDateEpochMillis ?: existing.dueDate,
+                                autoPay = s.autoPay,
+                                // An archived card cannot be revived by a metadata/status edit.
+                                active = if (archivedCard) false else requestedActive,
+                                hide = if (archivedCard) true else requestedHide,
+                                businessPersonal = business,
+                                updatedAtEpochMillis = now
+                            )
+                        )
+                        accountingService.recalculateAccounts(setOf(cardId))
+                    }
                 } else {
-                    val clash = accountDao.findBySourceAccountId(s.cardNumber.trim())
+                    // Only the last four digits are user input. The source id remains a unique
+                    // internal identity, ending in those digits for imported-data fallbacks.
+                    val sourceAccountId = "CC-${UUID.randomUUID().toString().take(8)}-$cardDigits"
+                    val clash = accountDao.findBySourceAccountId(sourceAccountId)
                     if (clash != null) {
                         _ui.value = _ui.value.copy(
                             saving = false,
-                            cardNumberError = "Another account already uses this number"
+                            cardNumberError = "Could not create a unique card reference"
                         )
                         return@launch
                     }
-                    cardId = accountDao.insert(
-                        AccountEntity(
-                            sourceAccountId = s.cardNumber.trim(),
-                            institutionName = s.billerName.trim(),
-                            nickname = s.nickname.ifBlank { s.billerName.trim() },
-                            accountType = AccountType.CREDIT_CARD,
-                            businessPersonal = business,
-                            openingBalanceMinorUnits = 0,
-                            currentBalanceMinorUnits = 0,
-                            outstandingMinorUnits = outstanding,
-                            outstandingCheckpointMinorUnits = outstanding,
-                            outstandingCheckpointAtEpochMillis = now,
-                            // The card starts with no ledger; the entered value is the full
-                            // base and future movements apply on top of it.
-                            outstandingAdjustmentMinorUnits = outstanding,
-                            creditLimitMinorUnits = limit,
-                            availableLimitMinorUnits = available,
-                            billingCycleStartDay = s.billingCycleStartDay,
-                            dueDate = s.dueDateEpochMillis,
-                            billAmountMinorUnits = billAmount,
-                            autoPay = s.autoPay,
-                            active = active,
-                            hide = s.hideAccount,
-                            createdAtEpochMillis = now,
-                            updatedAtEpochMillis = now
+                    database.withTransaction {
+                        cardId = accountDao.insert(
+                            AccountEntity(
+                                sourceAccountId = sourceAccountId,
+                                metadataJson = AccountTypeMetadataCodec.encode(
+                                    AccountTypeMetadata(cardLast4 = cardDigits)
+                                ),
+                                institutionName = s.billerName.trim(),
+                                nickname = s.nickname.ifBlank { s.billerName.trim() },
+                                accountType = AccountType.CREDIT_CARD,
+                                businessPersonal = business,
+                                openingBalanceMinorUnits = 0,
+                                currentBalanceMinorUnits = 0,
+                                outstandingMinorUnits = outstanding,
+                                outstandingCheckpointMinorUnits = outstanding,
+                                outstandingCheckpointAtEpochMillis = now,
+                                outstandingCheckpointTransactionId = 0L,
+                                outstandingAdjustmentMinorUnits = null,
+                                creditLimitMinorUnits = limit,
+                                creditLimitOverrideMinorUnits = limit,
+                                availableLimitMinorUnits = available,
+                                billingCycleStartDay = s.billingCycleStartDay,
+                                dueDate = s.dueDateEpochMillis,
+                                autoPay = s.autoPay,
+                                active = requestedActive,
+                                hide = requestedHide,
+                                createdAtEpochMillis = now,
+                                updatedAtEpochMillis = now
+                            )
                         )
-                    )
+                        accountingService.recalculateAccounts(setOf(cardId))
+                    }
                 }
-
-                // Recompute from the canonical engine so the durable checkpoint and the
-                // available limit are consistent with any ledger rows that already exist.
-                accountingService.recalculateAccounts(setOf(cardId))
 
                 val billId = upsertLinkedBill(
                     cardId = cardId,
                     billerName = s.billerName.trim(),
-                    cardNumber = s.cardNumber.trim(),
+                    cardLast4 = cardDigits,
                     nickname = s.nickname.ifBlank { s.billerName.trim() },
                     dueEpoch = s.dueDateEpochMillis,
                     dueDateWasEdited = s.dueDateEdited,
-                    billAmount = billAmount,
+                    estimate = billAmount,
+                    estimateWasEdited = s.estimateEdited,
                     autoPay = s.autoPay,
                     business = business,
-                    active = active,
+                    active = if (archivedCard) false else requestedActive,
                     autoGenerateBills = s.autoGenerateBills,
                     now = now
                 )
-                // Materialize the first occurrence and any occurrence inside the lead window.
                 billId?.let { billRecurrenceService.reconcileAfterEdit(it, now) }
+                creditCardBillingService.refreshCard(cardId, now)
 
                 _ui.value = _ui.value.copy(saving = false, saved = true)
                 backupManager.scheduleAfterWrite()
             } catch (e: Exception) {
-                Log.e("CreditCardFormVM", "Failed to save credit card", e)
+                Timber.e(e, "Failed to save credit card")
                 _ui.value = _ui.value.copy(
                     saving = false,
                     error = "Could not save: ${e.message ?: "unknown error"}"
@@ -289,21 +406,15 @@ class CreditCardFormViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Keeps exactly one linked credit-card biller in sync with this card.
-     *
-     * Never fabricates a due date: when the user has not supplied one there is no correct
-     * payment date to invent, so no new bill/occurrence is created. Editing an existing card
-     * preserves its paid history; only future unpaid occurrences are reconciled.
-     */
     private suspend fun upsertLinkedBill(
         cardId: Long,
         billerName: String,
-        cardNumber: String,
+        cardLast4: String,
         nickname: String,
         dueEpoch: Long?,
         dueDateWasEdited: Boolean,
-        billAmount: Long?,
+        estimate: Long?,
+        estimateWasEdited: Boolean,
         autoPay: Boolean,
         business: BusinessPersonal,
         active: Boolean,
@@ -315,12 +426,14 @@ class CreditCardFormViewModel @Inject constructor(
 
         if (existing == null) {
             val due = dueEpoch ?: return null
-            val amount = billAmount ?: 0L
+            val amount = estimate ?: accountDao.findById(cardId)?.let { card ->
+                creditCardStatementService.nextCycleEstimate(card, due, now)
+            } ?: 0L
             return billDao.insert(
                 BillEntity(
                     billerName = billerName,
                     billerType = BillerType.CREDIT_CARD,
-                    accountReferenceId = cardNumber,
+                    accountReferenceId = cardLast4,
                     nickname = nickname,
                     linkedAccountId = cardId,
                     billingCycle = BillingCycle.MONTHLY,
@@ -338,8 +451,6 @@ class CreditCardFormViewModel @Inject constructor(
         }
 
         val nextDue = dueEpoch ?: existing.nextDueDateEpochMillis
-        // Keep the existing anchor when the date was merely loaded (a 31st bill can be
-        // materialized on 28 Feb). Only a deliberate date change resets the anchor.
         val anchor = if (dueDateWasEdited) {
             BillSchedule.anchorDay(nextDue, null)
         } else {
@@ -348,11 +459,11 @@ class CreditCardFormViewModel @Inject constructor(
         billDao.update(
             existing.copy(
                 billerName = billerName,
-                accountReferenceId = cardNumber,
+                accountReferenceId = cardLast4,
                 nickname = nickname,
                 nextDueDateEpochMillis = nextDue,
                 scheduleAnchorDay = anchor,
-                estimatedAmountMinorUnits = billAmount ?: existing.estimatedAmountMinorUnits,
+                estimatedAmountMinorUnits = if (estimateWasEdited) estimate ?: 0L else existing.estimatedAmountMinorUnits,
                 autoPay = autoPay,
                 businessPersonal = business,
                 active = active,
@@ -363,14 +474,31 @@ class CreditCardFormViewModel @Inject constructor(
         return existing.id
     }
 
+    /** Explicit recovery from the archive. Saving an archived card never revives it. */
+    fun restore() {
+        val id = _ui.value.editingAccountId ?: return
+        viewModelScope.launch {
+            accountRepository.restoreAccount(id)
+                .onSuccess { loadForEdit(id) }
+                .onFailure { e ->
+                    _ui.value = _ui.value.copy(error = e.message ?: "Could not restore card")
+                }
+        }
+    }
+
     fun delete() {
         val id = _ui.value.editingAccountId ?: return
         viewModelScope.launch {
             try {
-                transactionRepository.deleteCreditCardAccount(id)
+                // One policy for every card delete screen: a card with financial history is
+                // archived with its bill kept for audit; a clean card and its bill are removed.
+                val result = accountRepository.deleteAccountSafely(id)
+                if (result.isFailure) {
+                    throw result.exceptionOrNull() ?: IllegalStateException("Delete failed")
+                }
                 _ui.value = _ui.value.copy(deleted = true)
             } catch (e: Exception) {
-                Log.e("CreditCardFormVM", "Failed to delete credit card", e)
+                Timber.e(e, "Failed to delete credit card")
                 _ui.value = _ui.value.copy(error = "Could not delete: ${e.message ?: "unknown error"}")
             }
         }

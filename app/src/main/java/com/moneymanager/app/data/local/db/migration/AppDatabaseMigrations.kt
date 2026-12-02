@@ -185,6 +185,165 @@ object AppDatabaseMigrations {
     }
 
     /**
+     * Migration 10 -> 11: normalized bill payments so an occurrence can be paid in parts.
+     *
+     *  - `bill_payment_allocations` holds one row per recorded payment (linked transaction or
+     *    explicit cash) with a unique `transactionId`, so a ledger transaction can never settle
+     *    two bills or be counted twice.
+     *  - `bill_instances.paidAmountMinorUnits` caches the SUM of those allocations for cheap
+     *    aggregate queries; `paid` keeps meaning "fully settled" (sum >= amount due).
+     *
+     * Backfill: every legacy `paid = 1` occurrence becomes exactly one full-settlement
+     * allocation of its amount due (legacy had no partial concept; its payment link - if any -
+     * becomes the allocation's transaction, null stays null = cash). If two legacy occurrences
+     * ever pointed at the same transaction, INSERT OR IGNORE keeps the oldest occurrence's
+     * allocation; the other occurrence loses the bogus link and returns to unpaid rather than
+     * double-counting one transaction.
+     */
+    val MIGRATION_10_11 = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `bill_payment_allocations` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`billInstanceId` INTEGER NOT NULL, " +
+                    "`transactionId` INTEGER, " +
+                    "`amountMinorUnits` INTEGER NOT NULL, " +
+                    "`paidAtEpochMillis` INTEGER NOT NULL, " +
+                    "`note` TEXT, " +
+                    "`createdAtEpochMillis` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`billInstanceId`) REFERENCES `bill_instances`(`id`) ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON DELETE CASCADE)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_bill_payment_allocations_billInstanceId` " +
+                    "ON `bill_payment_allocations` (`billInstanceId`)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_bill_payment_allocations_transactionId` " +
+                    "ON `bill_payment_allocations` (`transactionId`)"
+            )
+            db.execSQL(
+                "ALTER TABLE `bill_instances` ADD COLUMN `paidAmountMinorUnits` INTEGER NOT NULL DEFAULT 0"
+            )
+            db.execSQL(
+                "INSERT OR IGNORE INTO `bill_payment_allocations` " +
+                    "(`billInstanceId`, `transactionId`, `amountMinorUnits`, `paidAtEpochMillis`, `createdAtEpochMillis`) " +
+                    "SELECT `id`, `paymentTransactionId`, `amountDueMinorUnits`, " +
+                    "COALESCE(`paidAtEpochMillis`, `dueDateEpochMillis`), " +
+                    "COALESCE(`paidAtEpochMillis`, `dueDateEpochMillis`) " +
+                    "FROM `bill_instances` WHERE `paid` = 1 ORDER BY `id`"
+            )
+            db.execSQL(
+                "UPDATE `bill_instances` SET `paidAmountMinorUnits` = `amountDueMinorUnits` " +
+                    "WHERE `paid` = 1 AND EXISTS (" +
+                    "  SELECT 1 FROM `bill_payment_allocations` a WHERE a.`billInstanceId` = `bill_instances`.`id`)"
+            )
+            // Occurrences that lost the INSERT OR IGNORE race above have no allocation of
+            // their own: their payment link was a duplicate, so drop it instead of showing a
+            // paid state with zero recorded money.
+            db.execSQL(
+                "UPDATE `bill_instances` SET `paid` = 0, `paidAtEpochMillis` = NULL, " +
+                    "`paymentTransactionId` = NULL, `paidAmountMinorUnits` = 0 " +
+                    "WHERE `paid` = 1 AND NOT EXISTS (" +
+                    "  SELECT 1 FROM `bill_payment_allocations` a WHERE a.`billInstanceId` = `bill_instances`.`id`)"
+            )
+        }
+    }
+
+    /**
+     * Migration 11 -> 12: the bill's reminder lead time becomes the single lead-time dial,
+     * and a credit card's limit becomes user-overridable.
+     *
+     * `bills.reminderDaysBefore` ("days before the due date") now drives BOTH the reminder
+     * notification and the window in which an occurrence may be marked as paid. The previous
+     * default was 3 days, which is too short to settle a card statement; the new default is
+     * 10 days - one statement cycle.
+     *
+     * Only rows still holding the LEGACY default (3) are raised. A row the user deliberately
+     * set to another value is left exactly as it is - their explicit choice wins.
+     *
+     * `accounts.creditLimitOverrideMinorUnits` stores the limit the user typed for a card.
+     * Without it, the engine re-derived the limit from imported statement snapshots on every
+     * recalculation and silently discarded the user's number.
+     */
+    val MIGRATION_11_12 = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("UPDATE `bills` SET `reminderDaysBefore` = 10 WHERE `reminderDaysBefore` = 3")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `creditLimitOverrideMinorUnits` INTEGER")
+        }
+    }
+
+    /**
+     * Migration 12 -> 13: explicit reporting class for imported rows whose source type columns
+     * were ambiguous. Null keeps the existing derivation from subtype/kind/linkage; existing
+     * rows are untouched. The column stores a [TransactionDisplayClass] name only - it never
+     * changes the stored transaction type, amounts, or account balances.
+     */
+    val MIGRATION_12_13 = object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `transactions` ADD COLUMN `reportingClassOverride` TEXT")
+        }
+    }
+
+    /**
+     * Migration 13 -> 14: add an event-id watermark to manual card-outstanding checkpoints
+     * and an explicit type for non-cash bill discounts. Existing allocation rows remain
+     * PAYMENT rows; existing checkpoints retain their legacy offset semantics.
+     */
+    val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `outstandingCheckpointTransactionId` INTEGER")
+            db.execSQL("ALTER TABLE `bill_payment_allocations` ADD COLUMN `allocationType` TEXT NOT NULL DEFAULT 'PAYMENT'")
+        }
+    }
+
+    /** Migration 14 -> 15: make a confirmed settlement adjustment follow the payment that
+     * authorized it. Removing that payment now cascades its adjustment too, preserving the
+     * bill's payment/closure history without touching existing allocations. */
+    val MIGRATION_14_15 = object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // Rename the legacy table first. Creating the replacement while the old table
+            // exists makes SQLite bind the self-reference to the replacement's temporary
+            // name, which survives RENAME and fails Room's schema validation.
+            db.execSQL("ALTER TABLE `bill_payment_allocations` RENAME TO `bill_payment_allocations_old`")
+            db.execSQL(
+                "CREATE TABLE `bill_payment_allocations` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`billInstanceId` INTEGER NOT NULL, " +
+                    "`transactionId` INTEGER, " +
+                    "`amountMinorUnits` INTEGER NOT NULL, " +
+                    "`paidAtEpochMillis` INTEGER NOT NULL, " +
+                    "`note` TEXT, " +
+                    "`allocationType` TEXT NOT NULL DEFAULT 'PAYMENT', " +
+                    "`paymentAllocationId` INTEGER, " +
+                    "`createdAtEpochMillis` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`billInstanceId`) REFERENCES `bill_instances`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`transactionId`) REFERENCES `transactions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                    "FOREIGN KEY(`paymentAllocationId`) REFERENCES `bill_payment_allocations`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)"
+            )
+            db.execSQL(
+                "INSERT INTO `bill_payment_allocations` " +
+                    "(`id`, `billInstanceId`, `transactionId`, `amountMinorUnits`, `paidAtEpochMillis`, `note`, `allocationType`, `paymentAllocationId`, `createdAtEpochMillis`) " +
+                    "SELECT `id`, `billInstanceId`, `transactionId`, `amountMinorUnits`, `paidAtEpochMillis`, `note`, `allocationType`, NULL, `createdAtEpochMillis` " +
+                    "FROM `bill_payment_allocations_old`"
+            )
+            db.execSQL("DROP TABLE `bill_payment_allocations_old`")
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_bill_payment_allocations_billInstanceId` " +
+                    "ON `bill_payment_allocations` (`billInstanceId`)"
+            )
+            db.execSQL(
+                "CREATE UNIQUE INDEX IF NOT EXISTS `index_bill_payment_allocations_transactionId` " +
+                    "ON `bill_payment_allocations` (`transactionId`)"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_bill_payment_allocations_paymentAllocationId` " +
+                    "ON `bill_payment_allocations` (`paymentAllocationId`)"
+            )
+        }
+    }
+
+    /**
      * Add new migrations above this line. Each migration must:
      * 1. Be backward-safe (can't drop columns used by older code)
      * 2. Preserve all existing data
@@ -200,12 +359,17 @@ object AppDatabaseMigrations {
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
-        MIGRATION_9_10
+        MIGRATION_9_10,
+        MIGRATION_10_11,
+        MIGRATION_11_12,
+        MIGRATION_12_13,
+        MIGRATION_13_14,
+        MIGRATION_14_15
     )
 
     /**
      * Returns the latest database version. Used by DatabaseModule to set the version
      * parameter dynamically so it stays in sync with migrations.
      */
-    fun latestVersion(): Int = 10
+    fun latestVersion(): Int = 15
 }

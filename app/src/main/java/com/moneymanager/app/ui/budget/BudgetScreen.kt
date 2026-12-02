@@ -50,6 +50,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import androidx.compose.ui.unit.sp
+import com.moneymanager.app.ui.components.MmPrimaryButton
 
 @Composable
 fun BudgetScreen(
@@ -197,20 +198,18 @@ fun BudgetScreen(
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 Text(
-                    "\"Safe to spend\" is calculated by deducting this month's spend and upcoming " +
-                        "bills from your budget, so you always know what is genuinely left.",
+                    "\"Safe to spend\" is calculated by deducting this month's spend from your " +
+                        "budget, so you always know what is genuinely left. Without a budget it " +
+                        "instead shows your available cash minus scheduled bills.",
                     style = MmType.caption,
                     color = MmColors.textSecondary
                 )
                 Spacer(Modifier.height(MmSpacing.lg))
-                Button(
+                MmPrimaryButton(
+                    text = "Save budget",
                     onClick = viewModel::save,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow),
-                    colors = ButtonDefaults.buttonColors(backgroundColor = MmColors.accent)
-                ) {
-                    Text("Save budget", color = MmColors.onAccent, style = MmType.label)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

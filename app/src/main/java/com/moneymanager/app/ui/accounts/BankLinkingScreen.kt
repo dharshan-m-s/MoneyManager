@@ -47,10 +47,13 @@ import com.moneymanager.app.ui.theme.MMWhite
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
+import com.moneymanager.app.domain.model.AccountType
+import com.moneymanager.app.ui.components.MmPrimaryButton
 
 @Composable
 fun BankLinkingScreen(
     bankName: String,
+    accountType: AccountType = AccountType.BANK,
     onBack: () -> Unit,
     onSaved: () -> Unit,
     viewModel: BankLinkingViewModel = hiltViewModel()
@@ -62,8 +65,9 @@ fun BankLinkingScreen(
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
     fun save() {
+        // The selected category is passed explicitly; no bank-name text inference.
         if (!state.saving && accountNumber.isNotBlank()) {
-            viewModel.save(bankName, accountNumber, debitCardLast4, isBusiness)
+            viewModel.save(bankName, accountNumber, debitCardLast4, isBusiness, accountType)
         }
     }
 
@@ -150,19 +154,12 @@ fun BankLinkingScreen(
 
             state.error?.let { Text(it, color = MmColors.expense, style = MmType.caption) }
 
-            Button(
+            MmPrimaryButton(
+                text = if (state.saving) "Adding…" else "Add this account",
                 onClick = { save() },
                 enabled = !state.saving && accountNumber.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(MmSpacing.radiusRow),
-                colors = ButtonDefaults.buttonColors(backgroundColor = MmColors.accent)
-            ) {
-                Text(
-                    if (state.saving) "Adding…" else "Add this account",
-                    color = MmColors.onAccent,
-                    style = MmType.label
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

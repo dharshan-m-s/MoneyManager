@@ -18,19 +18,21 @@ android {
         buildConfigField("String", "GITHUB_OWNER", "\"${System.getenv("UPDATE_GITHUB_OWNER") ?: "dharshan-m-s"}\"")
         buildConfigField("String", "GITHUB_REPOSITORY", "\"${System.getenv("UPDATE_GITHUB_REPOSITORY") ?: "MoneyManager"}\"")
         buildConfigField("String", "GITHUB_API_BASE", "\"https://api.github.com\"")
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"MoneyManager-\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
 
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
-            if (!keystorePath.isNullOrBlank()) {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-            }
+            storeFile = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { file(it) }
+            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            // minSdk 30: v1 is unnecessary; enable v2 where supported and require v3.
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -77,6 +79,28 @@ android {
     }
 }
 
+// A release build must never silently fall back to an unsigned APK when CI secrets are missing.
+gradle.taskGraph.whenReady {
+    val releaseRequested = allTasks.any { task ->
+        task.name == "assembleRelease" ||
+            task.name == "bundleRelease" ||
+            task.name.startsWith("compileRelease") ||
+            task.name.startsWith("packageRelease")
+    }
+    if (releaseRequested) {
+        listOf(
+            "ANDROID_KEYSTORE_PATH",
+            "ANDROID_KEYSTORE_PASSWORD",
+            "ANDROID_KEY_ALIAS",
+            "ANDROID_KEY_PASSWORD",
+        ).forEach { name ->
+            check(!System.getenv(name).isNullOrBlank()) {
+                "$name is required for release builds; refusing to produce an unsigned APK"
+            }
+        }
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -115,6 +139,7 @@ dependencies {
     implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("com.jakewharton.timber:timber:5.0.1")
     implementation("com.google.code.gson:gson:2.14.0")
+    implementation("com.squareup.okhttp3:okhttp:5.3.2")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16.1")

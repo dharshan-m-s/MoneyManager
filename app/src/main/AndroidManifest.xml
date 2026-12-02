@@ -8,10 +8,10 @@
         android:name=".MoneyManagerApp"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.MoneyManager">
-
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -33,6 +33,15 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            Update hand-off: Android sends STATUS_PENDING_USER_ACTION here when a
+            PackageInstaller session needs the system's confirmation dialog.
+            The receiver is not exported; the PendingIntent is the only caller.
+        -->
+        <receiver
+            android:name=".data.InstallResultReceiver"
+            android:exported="false" />
 
     </application>
 

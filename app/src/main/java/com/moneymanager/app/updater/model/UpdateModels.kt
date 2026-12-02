@@ -32,8 +32,17 @@ data class ReleaseUpdate(
     val apkUrl: String,
     val apkName: String,
     val expectedSha256: String?,
-    val mandatory: Boolean = false
-)
+    val mandatory: Boolean = false,
+    /**
+     * Where [expectedSha256] came from, so the app never claims a checksum was verified when none
+     * was available to check. Null/blank means "no checksum published"; download then proceeds
+     * with package/version/signature verification only.
+     */
+    val checksumSource: String? = null
+) {
+    /** True when a checksum was published and therefore will actually be verified on download. */
+    val hasChecksum: Boolean get() = expectedSha256?.startsWith("sha256:") == true
+}
 
 data class UpdateDiagnostics(
     val repository: String = "",
@@ -65,6 +74,7 @@ sealed interface UpdateError {
     data object InvalidJson : UpdateError
     data object NoRelease : UpdateError
     data object NoApk : UpdateError
+    data object UnsafeUrl : UpdateError
     data object InvalidVersion : UpdateError
     data object DownloadFailed : UpdateError
     data object VerificationFailed : UpdateError
@@ -81,9 +91,6 @@ sealed interface UpdateState {
         val currentVersionCode: Long,
         val update: ReleaseUpdate
     ) : UpdateState
-    data class Downloading(val update: ReleaseUpdate, val progress: Int, val downloadedBytes: Long, val totalBytes: Long?) : UpdateState
-    data class Downloaded(val update: ReleaseUpdate, val filePath: String) : UpdateState
-    data object Installing : UpdateState
     data object Offline : UpdateState
     data class Error(val error: UpdateError) : UpdateState
 }

@@ -7,6 +7,7 @@ import com.moneymanager.app.data.local.dao.CategoryDao
 import com.moneymanager.app.data.local.dao.TransactionDao
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.TransactionEntity
+import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.PaymentType
@@ -46,7 +47,8 @@ class TransactionRepository @Inject constructor(
     private val billDao: BillDao,
     private val accountingService: AccountingService,
     private val backupManager: BackupManager,
-    private val attachmentRepository: AttachmentRepository
+    private val attachmentRepository: AttachmentRepository,
+    private val billRepository: BillRepository
 ) {
     /** Creates a new, live (non-historical) transaction and immediately applies its effect to
      *  the account's running balance via the app's own accounting engine - this is the path
@@ -64,14 +66,43 @@ class TransactionRepository @Inject constructor(
                 input.merchantReceiverSender, input.rawCategoryName
             )
 
+            val accountType = accountDao.findById(input.accountId)?.accountType ?: AccountType.UNKNOWN
+            val isCard = accountType == AccountType.CREDIT_CARD
+            // Principal movements are account-type facts, never text/category guesses. They move
+            // a balance without being reported as income or spending.
+            val principalKind = when {
+                isCard -> null
+                input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_DISBURSEMENT
+                !input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_REPAYMENT
+                input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_CONTRIBUTION
+                !input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_WITHDRAWAL
+                input.isIncome && (accountType == AccountType.WALLET || accountType == AccountType.PREPAID_CARD) ->
+                    TxnKind.STORED_VALUE_TOPUP
+                else -> null
+            }
+            val isPrincipalMovement = principalKind != null
             val entity = TransactionEntity(
                 occurredAtEpochMillis = input.occurredAtEpochMillis,
                 rawDateString = "",
                 txnType = if (input.isIncome) TxnType.CREDIT_TRANSACTION else TxnType.DEBIT_TRANSACTION,
-                txnSubType = if (input.isIncome) TxnSubType.INCOME else TxnSubType.EXPENSE,
-                txnKind = if (input.paymentType == PaymentType.CASH) {
-                    if (input.isIncome) TxnKind.CASH_INCOME else TxnKind.CASH_SPEND
-                } else TxnKind.REGULAR,
+                // Principal movements use transfer subtypes so dashboards and SQL analytics agree:
+                // they are never income/expense, even before the transaction kind is inspected.
+                txnSubType = when {
+                    isPrincipalMovement && input.isIncome -> TxnSubType.TRANSFER_IN
+                    isPrincipalMovement -> TxnSubType.TRANSFER_OUT
+                    input.isIncome -> TxnSubType.INCOME
+                    else -> TxnSubType.EXPENSE
+                },
+                // Money credited BACK to a credit card is a refund, not income: it reduces
+                // what the card owes and must never inflate the app's income totals. The
+                // refund-reversal kind is exactly that meaning in the engine's decision table.
+                txnKind = when {
+                    isCard && input.isIncome -> TxnKind.REFUND_REVERSAL
+                    principalKind != null -> principalKind
+                    input.paymentType == PaymentType.CASH ->
+                        if (input.isIncome) TxnKind.CASH_INCOME else TxnKind.CASH_SPEND
+                    else -> TxnKind.REGULAR
+                },
                 paymentType = input.paymentType,
                 rawPaymentType = input.paymentType.raw,
                 businessPersonal = input.businessPersonal,
@@ -106,7 +137,19 @@ class TransactionRepository @Inject constructor(
      *  account, payment type, flags). Historical snapshot fields stay intact. When the account
      *  changes, both the old and new accounts are recalculated by the canonical engine; when a
      *  category is chosen, the human-readable rawCategoryName is synced from the categories
-     *  table so the detail screens keep showing a sensible name. */
+     *  table so the detail screens keep showing a sensible name.
+     *
+     *  LINKED-TRANSFER CONTRACT (spec section 4): a pair shares two facts - the amount and the
+     *  date. Editing either applies to BOTH legs inside this one database transaction, each leg
+     *  keeping its own credit/debit placement, so the pair can never drift out of balance and
+     *  net worth cannot change from an edit. Everything else (merchant, notes, payment method,
+     *  flags) stays per leg. A leg may be re-pointed to a different account, but never onto the
+     *  account receiving the other side. Credit-card bill-payment pairs reject amount changes
+     *  here - that amount is owned by the bill-payment model (section 3) and must change
+     *  through it, so an edit cannot desynchronise the payment allocations.
+     *
+     *  When [amount] is null the stored magnitude and its sign are left exactly as they were;
+     *  the caller does not silently flip a signed row. */
     suspend fun updateEditableTransaction(
         transactionId: Long,
         amount: Money? = null,
@@ -124,20 +167,59 @@ class TransactionRepository @Inject constructor(
         isIncome: Boolean? = null
     ) {
         database.withTransaction {
-            val existing = transactionDao.findById(transactionId) ?: return@withTransaction
+            val existing = transactionDao.findById(transactionId)
+                ?: throw NoSuchElementException("This transaction no longer exists")
+            val now = System.currentTimeMillis()
             val isTransfer = existing.txnSubType == TxnSubType.TRANSFER_IN || existing.txnSubType == TxnSubType.TRANSFER_OUT
-            val amountValue = amount ?: Money(if (existing.creditMinorUnits != 0L) existing.creditMinorUnits else -existing.debitMinorUnits)
-            var credit = if (existing.creditMinorUnits != 0L) {
-                if (existing.creditMinorUnits < 0L) -amountValue.minorUnits else amountValue.minorUnits
-            } else 0L
-            var debit = if (existing.debitMinorUnits != 0L) {
-                if (existing.debitMinorUnits < 0L) -amountValue.minorUnits else amountValue.minorUnits
-            } else 0L
+            val peer = if (isTransfer) {
+                existing.linkedTransferTransactionId?.let { transactionDao.findById(it) }
+            } else null
+            val isBillPaymentPair = existing.isCreditCardBillPayment || existing.paysOffAccountId != null ||
+                peer?.isCreditCardBillPayment == true || (peer != null && peer.paysOffAccountId != null)
+            val linkedBillInstances = billRepository.instanceIdsReferencingTransactions(
+                setOfNotNull(existing.id, peer?.id)
+            )
+            if (linkedBillInstances.isNotEmpty()) {
+                require(amount == null && accountId == null && isIncome == null) {
+                    "This transaction is allocated to a bill. Amount, direction and account cannot be changed here; correct the bill payment allocation first."
+                }
+            }
+
+            if (accountId != null && peer != null && accountId == peer.accountId) {
+                throw IllegalArgumentException(
+                    "A transfer cannot move into the account that receives its other side"
+                )
+            }
+            // Re-pointing a leg that SETTLES a bill would desynchronise the bill from the
+            // card it pays, so it is refused outright rather than silently half-applied.
+            // A card payment that was never linked to a bill may still be moved - the card's
+            // outstanding is restored by the re-derivation below.
+            if (accountId != null && isBillPaymentPair) {
+                val settlesBill = billRepository.instanceIdsReferencingTransactions(
+                    setOfNotNull(existing.id, peer?.id)
+                ).isNotEmpty()
+                require(!settlesBill) {
+                    "A payment that settles a bill cannot be moved to another account - edit the payment on the bill instead"
+                }
+            }
+            val currentMagnitude = if (existing.creditMinorUnits != 0L) {
+                kotlin.math.abs(existing.creditMinorUnits)
+            } else {
+                kotlin.math.abs(existing.debitMinorUnits)
+            }
+            val magnitude = kotlin.math.abs(amount?.minorUnits ?: currentMagnitude)
+            if (amount != null && isBillPaymentPair && magnitude != currentMagnitude) {
+                throw IllegalArgumentException(
+                    "The amount of a credit-card bill payment is managed by the bill - edit the payment there"
+                )
+            }
+
+            var credit: Long
+            var debit: Long
             var newTxnType = existing.txnType
             var newTxnSubType = existing.txnSubType
             var newTxnKind = existing.txnKind
             if (isIncome != null && !isTransfer) {
-                val magnitude = amountValue.abs().minorUnits
                 credit = if (isIncome) magnitude else 0L
                 debit = if (isIncome) 0L else magnitude
                 newTxnType = if (isIncome) TxnType.CREDIT_TRANSACTION else TxnType.DEBIT_TRANSACTION
@@ -145,12 +227,34 @@ class TransactionRepository @Inject constructor(
                 newTxnKind = if (existing.paymentType == PaymentType.CASH) {
                     if (isIncome) TxnKind.CASH_INCOME else TxnKind.CASH_SPEND
                 } else TxnKind.REGULAR
+            } else {
+                // Keep each side's own placement and sign: credit rows keep their credit sign,
+                // debit rows their debit sign, so an edit can never invert a stored row.
+                credit = if (existing.creditMinorUnits != 0L) {
+                    if (existing.creditMinorUnits < 0L) -magnitude else magnitude
+                } else 0L
+                debit = if (existing.debitMinorUnits != 0L) {
+                    if (existing.debitMinorUnits < 0L) -magnitude else magnitude
+                } else 0L
             }
             val newCategoryId = if (categoryId == null && existing.categoryId != null) existing.categoryId else categoryId
             val categoryName = newCategoryId?.let { categoryDao.findById(it)?.name } ?: existing.rawCategoryName
             val newAccountId = accountId ?: existing.accountId
             val newDate = occurredAtEpochMillis ?: existing.occurredAtEpochMillis
             val newPaymentType = paymentType ?: existing.paymentType
+            // Card semantics belong to the ACCOUNT the leg lives on, not to the row: a leg
+            // re-pointed onto a card becomes a card payment, and a card leg moved to a bank
+            // stops being one. Re-deriving here keeps the card's outstanding correct even
+            // though the edit UI does not (yet) expose re-pointing.
+            val cardSemantics = if (isTransfer && newAccountId != existing.accountId) {
+                deriveCardSemantics(newAccountId, newTxnSubType)
+            } else null
+            if (cardSemantics != null) {
+                newTxnKind = cardSemantics.txnKind
+            }
+            val isCardBillPayment = cardSemantics?.isCreditCardBillPayment ?: existing.isCreditCardBillPayment
+            val paysOffAccountId = cardSemantics?.paysOffAccountId
+                ?: if (cardSemantics == null) existing.paysOffAccountId else null
             val fingerprint = fingerprint(newDate, newAccountId, credit, debit, merchantReceiverSender ?: existing.merchantReceiverSender, categoryName)
             transactionDao.update(existing.copy(
                 occurredAtEpochMillis = newDate,
@@ -168,38 +272,67 @@ class TransactionRepository @Inject constructor(
                 businessPersonal = businessPersonal ?: existing.businessPersonal,
                 reimbursable = reimbursable ?: existing.reimbursable,
                 includeInStatistics = includeInStatistics ?: existing.includeInStatistics,
+                isCreditCardBillPayment = isCardBillPayment,
+                paysOffAccountId = paysOffAccountId,
                 dedupeFingerprint = fingerprint,
-                updatedAtEpochMillis = System.currentTimeMillis()
+                updatedAtEpochMillis = now
             ))
-            val affected = if (newAccountId != existing.accountId) setOf(existing.accountId, newAccountId) else setOf(existing.accountId)
+
+            // Pair-level mirror: the other leg follows the amount and the date together with
+            // this one, keeping its own credit/debit placement, inside the same transaction.
+            if (peer != null && (amount != null || occurredAtEpochMillis != null)) {
+                val peerDate = if (occurredAtEpochMillis != null) newDate else peer.occurredAtEpochMillis
+                val peerMagnitude = if (amount != null) magnitude else if (peer.creditMinorUnits != 0L) {
+                    kotlin.math.abs(peer.creditMinorUnits)
+                } else {
+                    kotlin.math.abs(peer.debitMinorUnits)
+                }
+                val peerCredit = if (peer.creditMinorUnits != 0L) {
+                    if (peer.creditMinorUnits < 0L) -peerMagnitude else peerMagnitude
+                } else 0L
+                val peerDebit = if (peer.debitMinorUnits != 0L) {
+                    if (peer.debitMinorUnits < 0L) -peerMagnitude else peerMagnitude
+                } else 0L
+                transactionDao.update(peer.copy(
+                    occurredAtEpochMillis = peerDate,
+                    creditMinorUnits = peerCredit,
+                    debitMinorUnits = peerDebit,
+                    dedupeFingerprint = fingerprint(
+                        peerDate, peer.accountId, peerCredit, peerDebit,
+                        peer.merchantReceiverSender, peer.rawCategoryName
+                    ),
+                    updatedAtEpochMillis = now
+                ))
+            }
+
+            // Recalculate every account either leg touched: old and new account of this leg,
+            // plus the peer's account whenever the peer row changed with it.
+            val affected = mutableSetOf(existing.accountId, newAccountId)
+            peer?.let { affected.add(it.accountId) }
             accountingService.recalculateAccounts(affected)
         }.also { backupManager.scheduleAfterWrite() }
     }
 
     /** Permanently deletes a transaction and everything linked to it: the other leg of a
-     *  transfer, and any bill-instance payment marker (so a linked bill returns to unpaid and
-     *  never shows a stale payment). The owning account (and the peer leg's account for
-     *  transfers) is recalculated through the canonical engine afterwards. */
+     *  transfer, and every bill-payment allocation backed by it (cascaded with the row), then
+     *  recomputes each affected occurrence from its surviving allocations - it returns to
+     *  unpaid, stays partially paid, or remains settled as the remaining payments justify,
+     *  never a blanket reset that would discard a surviving partial payment. */
     suspend fun deleteTransaction(transactionId: Long) {
         database.withTransaction {
             val existing = transactionDao.findById(transactionId) ?: return@withTransaction
             val affected = linkedAccountIdsFor(existing)
             val peerIdForAttachments = existing.linkedTransferTransactionId
-
-            // Un-link a credit-card/bill payment so the bill instance returns to unpaid.
-            billDao.findByPaymentTransactionId(transactionId)?.let { instance ->
-                billDao.updateInstance(instance.copy(paid = false, paidAtEpochMillis = null, paymentTransactionId = null))
-            }
+            val linkedInstanceIds = billRepository.instanceIdsReferencingTransactions(
+                setOfNotNull(transactionId, peerIdForAttachments)
+            )
 
             transactionDao.deleteById(transactionId)
 
             // Delete the paired transfer leg too, keeping the linkedTransferTransactionId
             // columns consistent on both sides. A bill may be linked to either leg (a
-            // card-side payment is the usual case), so unlink the peer as well.
+            // card-side payment is the usual case).
             peerIdForAttachments?.let { peerId ->
-                billDao.findByPaymentTransactionId(peerId)?.let { instance ->
-                    billDao.updateInstance(instance.copy(paid = false, paidAtEpochMillis = null, paymentTransactionId = null))
-                }
                 transactionDao.findById(peerId)?.let { peer ->
                     val moreAffected = linkedAccountIdsFor(peer)
                     transactionDao.deleteById(peerId)
@@ -207,6 +340,7 @@ class TransactionRepository @Inject constructor(
                 }
             }
 
+            billRepository.recomputeInstancePaymentStates(linkedInstanceIds)
             accountingService.recalculateAccounts(affected)
 
             // Remove the receipt image files too - the attachment ROWS cascade with the
@@ -241,7 +375,12 @@ class TransactionRepository @Inject constructor(
      *  source account and a transfer-in on the destination account - rather than a single row.
      *  This is what keeps a transfer from inflating income/expense analytics: both legs use
      *  TxnSubType.TRANSFER_OUT / TRANSFER_IN, which the spend/income queries deliberately
-     *  exclude (see TransactionDao.observeTotalSpendInRange, which filters on EXPENSE only). */
+     *  exclude (see TransactionDao.observeTotalSpendInRange, which filters on EXPENSE only).
+     *
+     *  When the destination IS a credit card, the incoming leg is a card bill payment: money
+     *  reaching a card settles what the card owes. Recording it that way is what makes the
+     *  card's outstanding fall by the amount the user just paid, instead of the user having to
+     *  re-type the outstanding by hand afterwards. */
     suspend fun createTransfer(
         occurredAtEpochMillis: Long,
         fromAccountId: Long,
@@ -251,6 +390,8 @@ class TransactionRepository @Inject constructor(
     ): Pair<Long, Long> {
         return database.withTransaction {
             val now = System.currentTimeMillis()
+            val destination = accountDao.findById(toAccountId)
+            val paysOffCard = destination?.accountType == AccountType.CREDIT_CARD
             val outFingerprint = fingerprint(occurredAtEpochMillis, fromAccountId, 0, amount.minorUnits, "Transfer", "A/c to A/c")
             val inFingerprint = fingerprint(occurredAtEpochMillis, toAccountId, amount.minorUnits, 0, "Transfer", "A/c to A/c")
 
@@ -286,11 +427,16 @@ class TransactionRepository @Inject constructor(
                 id = 0,
                 txnType = TxnType.CREDIT_TRANSACTION,
                 txnSubType = TxnSubType.TRANSFER_IN,
+                // Money arriving on a credit card settles card debt; the classifier turns this
+                // into a card payment (outstanding falls, no balance movement).
+                txnKind = if (paysOffCard) TxnKind.CC_BILL_PAYMENT else TxnKind.REGULAR,
                 accountId = toAccountId,
                 creditMinorUnits = amount.minorUnits,
                 debitMinorUnits = 0,
                 dedupeFingerprint = inFingerprint,
-                linkedTransferTransactionId = outId
+                linkedTransferTransactionId = outId,
+                isCreditCardBillPayment = paysOffCard,
+                paysOffAccountId = if (paysOffCard) toAccountId else null
             )
             val inId = transactionDao.insert(inEntity)
 
@@ -304,6 +450,39 @@ class TransactionRepository @Inject constructor(
             outId to inId
         }.also { backupManager.scheduleAfterWrite() }
     }
+
+    /**
+     * The card semantics a transfer leg must carry on a given account.
+     *
+     *  - money arriving on a card settles card debt: a card payment (kind cc-bill-payment),
+     *  - money leaving a card is a cash advance: the classifier turns the plain transfer-out
+     *    into a CARD_CASH_ADVANCE, so the leg keeps the neutral kind here,
+     *  - anything on a non-card account is an ordinary transfer.
+     */
+    private suspend fun deriveCardSemantics(
+        accountId: Long,
+        subType: TxnSubType
+    ): CardSemantics {
+        val isCard = accountDao.findById(accountId)?.accountType == AccountType.CREDIT_CARD
+        return when {
+            isCard && subType == TxnSubType.TRANSFER_IN -> CardSemantics(
+                txnKind = TxnKind.CC_BILL_PAYMENT,
+                isCreditCardBillPayment = true,
+                paysOffAccountId = accountId
+            )
+            else -> CardSemantics(
+                txnKind = TxnKind.REGULAR,
+                isCreditCardBillPayment = false,
+                paysOffAccountId = null
+            )
+        }
+    }
+
+    private data class CardSemantics(
+        val txnKind: TxnKind,
+        val isCreditCardBillPayment: Boolean,
+        val paysOffAccountId: Long?
+    )
 
     private fun fingerprint(
         epochMillis: Long, accountId: Long, credit: Long, debit: Long,

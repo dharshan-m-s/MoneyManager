@@ -93,18 +93,57 @@ object FinancialSummary {
     fun accountMap(accounts: List<AccountEntity>): Map<Long, AccountEntity> =
         accounts.associateBy { it.id }
 
-    /** True when this row belongs to an account class that participates in combined totals. */
-    fun accountIncludedForStats(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean =
-        accounts[transaction.accountId]?.let { isIncluded(it) } ?: false
+    /** A linked debit card reports through its parent bank, so use the parent's inclusion and
+     *  classification rules for the child's rows. */
+    private fun reportingAccount(
+        account: AccountEntity?,
+        accounts: Map<Long, AccountEntity>
+    ): AccountEntity? =
+        account?.parentAccountId?.let { accounts[it] } ?: account
+
+    /** True when this row belongs to an account class that participates in combined totals.
+     *  A linked child and its parent must both be active/visible, matching the SQL analytics
+     *  filter; resolving through the parent must not resurrect a hidden or archived child's rows. */
+    fun accountIncludedForStats(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
+        val account = accounts[transaction.accountId] ?: return false
+        if (!account.active || account.deleted || account.hide || account.hideAccountTxns) return false
+        return reportingAccount(account, accounts)?.let { isIncluded(it) } ?: false
+    }
 
     fun semanticsOf(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): TransactionSemantics {
-        val type = accounts[transaction.accountId]?.accountType ?: AccountType.UNKNOWN
+        val type = reportingAccount(accounts[transaction.accountId], accounts)?.accountType
+            ?: AccountType.UNKNOWN
         return TransactionClassifier.classify(transaction.txnSubType, transaction.txnKind, type)
     }
+
+    /** A transfer-like row can never be promoted to income or spending by an import correction.
+     *  This keeps the dashboard, drill-downs and the SQL analytics in agreement even when a
+     *  historical export carried a misleading reporting override. */
+    private fun isForcedTransfer(transaction: TransactionEntity): Boolean =
+        transaction.linkedTransferTransactionId != null ||
+            transaction.isCreditCardBillPayment ||
+            transaction.paysOffAccountId != null ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.CC_BILL_PAYMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.LOAN_DISBURSEMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.LOAN_REPAYMENT ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.INVESTMENT_CONTRIBUTION ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.INVESTMENT_WITHDRAWAL ||
+            transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.STORED_VALUE_TOPUP ||
+            transaction.txnSubType == com.moneymanager.app.domain.model.TxnSubType.TRANSFER_IN ||
+            transaction.txnSubType == com.moneymanager.app.domain.model.TxnSubType.TRANSFER_OUT
 
     fun isSpendRow(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
         if (!transaction.includeInStatistics) return false
         if (!accountIncludedForStats(transaction, accounts)) return false
+        if (isForcedTransfer(transaction)) return false
+        when (overrideClass(transaction)) {
+            TransactionDisplayClass.EXPENSE,
+            TransactionDisplayClass.REFUND -> return true
+            TransactionDisplayClass.INCOME,
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClass.TRANSFER -> return false
+            null -> Unit
+        }
         return when (semanticsOf(transaction, accounts)) {
             TransactionSemantics.EXPENSE,
             TransactionSemantics.CARD_PURCHASE,
@@ -116,8 +155,20 @@ object FinancialSummary {
     fun isIncomeRow(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
         if (!transaction.includeInStatistics) return false
         if (!accountIncludedForStats(transaction, accounts)) return false
+        if (isForcedTransfer(transaction)) return false
+        when (overrideClass(transaction)) {
+            TransactionDisplayClass.INCOME -> return true
+            TransactionDisplayClass.EXPENSE,
+            TransactionDisplayClass.REFUND,
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClass.TRANSFER -> return false
+            null -> Unit
+        }
         return semanticsOf(transaction, accounts) == TransactionSemantics.INCOME
     }
+
+    private fun overrideClass(transaction: TransactionEntity): TransactionDisplayClass? =
+        TransactionDisplayClassifier.parseOverride(transaction.reportingClassOverride)
 
     /** Signed contribution to the spending total: purchases add, refunds/reversals subtract. */
     fun spendAmountMinor(transaction: TransactionEntity): Long =

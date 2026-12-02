@@ -1,6 +1,12 @@
 # Money Manager – Credit Card & Transaction Management Rework
 
-This local project is a standalone reworked implementation based on the `dharshan-m-s/MoneyManager` project structure and the supplied reference screenshots.
+![Money Manager app icon](app/src/main/res/drawable-nodpi/money_manager_app_icon.png)
+
+Money Manager is a personal finance app for tracking accounts, cards, income, expenses, bills and transactions.
+
+## Brand identity
+
+The launcher uses the approved high-resolution Money Manager artwork: layered payment cards with a luminous blue-violet glass finish, a rupee symbol and a card chip on a deep indigo background. The same high-resolution artwork is used by the Android launcher and this README preview.
 
 ## What was changed
 
@@ -26,8 +32,32 @@ This local project is a standalone reworked implementation based on the `dharsha
 - A Moneyview CSV import entry point is available from the dashboard.
 - Imported transactions are mapped into the same ledger used by normal app transactions.
 
-## Important build note
+### Appearance: Default and Modern
 
-The execution environment used for this deliverable does not have outbound DNS/network access, so Gradle dependency/bootstrap download could not be completed here. The project contains its Gradle bootstrap script and project files, but the final Android build must be performed in an environment with Android SDK/Gradle dependency access (for example Android Studio on your machine).
+The app ships two complete, switchable appearances. **Settings → Appearance → Look** selects
+between **Default** (the original interface and the fresh-install default) and **Modern** (a
+midnight-navy dashboard with layered surfaces, indigo accents and a
+GPU-refracted glass balance card). The choice persists across restarts, is independent of light/dark
+mode, and never affects the ledger. See `docs/MODERN_LOOK.md` for the design tokens, the shader
+physics and the package layout. The complete Modern UI lives under `ui/modern/` so the Default UI
+can be retired later without touching it.
 
-No changes were pushed from this local deliverable.
+## Build and test
+
+The project builds and its tests run with the checked-in Gradle wrapper (JDK 21 for CI, JDK 25
+locally for Robolectric). The verified commands are:
+
+```bash
+./gradlew :app:testDebugUnitTest        # unit + Robolectric suite
+./gradlew :app:lintDebug                # Android lint
+./gradlew :app:assembleDebug            # debug APK
+./gradlew :app:connectedDebugAndroidTest # Room migration tests (needs a device/emulator)
+```
+
+`./gradlew :app:assembleRelease` requires the release signing secrets and is run by the
+`.github/workflows/release.yml` workflow. See `RELEASE_CHECKLIST.md` and
+`docs/GITHUB_RELEASE_GUIDE.md`.
+
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for the full text.
