@@ -19,6 +19,7 @@ import com.moneymanager.app.data.repository.CreditCardStatementService
 import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
+import com.moneymanager.app.domain.billing.CreditCardEstimateMetadata
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeMetadata
@@ -156,8 +157,15 @@ class CreditCardFormViewModel @Inject constructor(
                 ?: creditCardStatementService.currentStatementMinorUnits(account)
             // The estimate is the FOLLOWING cycle's charges, not the statement that is due.
             // It therefore stays a different number from "Statement due" and keeps rolling as
-            // each cycle closes.
-            val estimate = creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            // each cycle closes. A value the user typed for this occurrence is authoritative
+            // until that occurrence is paid or the bill rolls to the next one.
+            val estimate = if (linkedBill != null &&
+                CreditCardEstimateMetadata.isManualFor(account, nextDue)
+            ) {
+                linkedBill.estimatedAmountMinorUnits
+            } else {
+                creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            }
             val settledCycle = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, nextDue)
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
@@ -425,11 +433,12 @@ class CreditCardFormViewModel @Inject constructor(
         if (existing == null && dueEpoch == null) return null
 
         if (existing == null) {
-            val due = dueEpoch ?: return null
+            // The linked bill and the manual-estimate scope use the same day boundary.
+            val due = dueEpoch?.let(BillSchedule::startOfDay) ?: return null
             val amount = estimate ?: accountDao.findById(cardId)?.let { card ->
                 creditCardStatementService.nextCycleEstimate(card, due, now)
             } ?: 0L
-            return billDao.insert(
+            val billId = billDao.insert(
                 BillEntity(
                     billerName = billerName,
                     billerType = BillerType.CREDIT_CARD,
@@ -448,9 +457,11 @@ class CreditCardFormViewModel @Inject constructor(
                     updatedAtEpochMillis = now
                 )
             )
+            persistEstimateManualScope(cardId, due, estimateWasEdited, cardLast4, now)
+            return billId
         }
 
-        val nextDue = dueEpoch ?: existing.nextDueDateEpochMillis
+        val nextDue = BillSchedule.startOfDay(dueEpoch ?: existing.nextDueDateEpochMillis)
         val anchor = if (dueDateWasEdited) {
             BillSchedule.anchorDay(nextDue, null)
         } else {
@@ -471,7 +482,27 @@ class CreditCardFormViewModel @Inject constructor(
                 updatedAtEpochMillis = now
             )
         )
+        persistEstimateManualScope(cardId, nextDue, estimateWasEdited, cardLast4, now)
         return existing.id
+    }
+
+    /**
+     * Remember whether the estimate on the linked bill is a user override for [dueEpochMillis].
+     * Background reconciliation honours that flag instead of replacing the amount with the
+     * auto-computed projection; the flag stops applying once the bill rolls to a later due date.
+     */
+    private suspend fun persistEstimateManualScope(
+        cardId: Long,
+        dueEpochMillis: Long,
+        edited: Boolean,
+        cardLast4: String,
+        now: Long
+    ) {
+        val card = accountDao.findById(cardId) ?: return
+        val metadata = CreditCardEstimateMetadata.forCardSave(card, dueEpochMillis, edited, cardLast4)
+        if (metadata != card.metadataJson) {
+            accountDao.update(card.copy(metadataJson = metadata, updatedAtEpochMillis = now))
+        }
     }
 
     /** Explicit recovery from the archive. Saving an archived card never revives it. */

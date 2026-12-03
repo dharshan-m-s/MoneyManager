@@ -23,7 +23,14 @@ data class AccountTypeMetadata(
      * Optional funding bank for a prepaid card. This is intentionally NOT parentAccountId: a
      * prepaid card owns its own stored value even when a bank account can top it up.
      */
-    val fundingBankAccountId: String = ""
+    val fundingBankAccountId: String = "",
+    /**
+     * A card-linked estimate is a projection until its cycle closes. Once the user types one,
+     * it is preserved until that due date has passed; auto-sync must not silently revert it.
+     */
+    val estimatedAmountManuallySet: Boolean = false,
+    /** The occurrence the manual estimate above belongs to. Null on all legacy/auto rows. */
+    val estimatedAmountManualForDueDateEpochMillis: Long? = null
 )
 
 object AccountTypeMetadataCodec {

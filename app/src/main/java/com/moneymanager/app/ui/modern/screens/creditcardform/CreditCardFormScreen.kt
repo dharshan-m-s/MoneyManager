@@ -237,7 +237,7 @@ fun CreditCardFormScreen(
                 MmAmountField(
                     value = state.outstanding,
                     onValueChange = viewModel::onOutstandingChange,
-                    label = "Current outstanding",
+                    label = "Outstanding",
                     isError = state.outstandingError != null,
                     supportingText = state.outstandingError
                 )

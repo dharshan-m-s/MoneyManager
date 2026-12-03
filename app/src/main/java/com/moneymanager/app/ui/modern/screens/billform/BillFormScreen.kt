@@ -246,7 +246,9 @@ fun BillFormScreen(
                 Spacer(Modifier.height(MmSpacing.md))
                 MmAmountField(
                     value = state.estimatedAmount,
-                    onValueChange = { viewModel.onField { copy(estimatedAmount = it) } },
+                    onValueChange = {
+                        viewModel.onField { copy(estimatedAmount = it, estimatedAmountEdited = true) }
+                    },
                     label = "Estimated amount",
                     supportingText = "An estimate until the actual bill is reconciled"
                 )

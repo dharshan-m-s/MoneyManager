@@ -4,8 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.moneymanager.app.BuildConfig
 import com.moneymanager.app.data.repository.BillRecurrenceWorker
-import com.moneymanager.app.data.repository.CreditCardBillingService
-import com.moneymanager.app.domain.billing.BillRecurrenceService
+import com.moneymanager.app.startup.StartupMaintenance
 import com.moneymanager.app.updater.data.UpdateCachePolicy
 import com.moneymanager.app.updater.data.UpdateWorker
 import com.moneymanager.app.updater.domain.UpdateScheduler
@@ -20,8 +19,7 @@ import javax.inject.Inject
 @HiltAndroidApp
 class MoneyManagerApp : Application() {
 
-    @Inject lateinit var billRecurrenceService: BillRecurrenceService
-    @Inject lateinit var creditCardBillingService: CreditCardBillingService
+    @Inject lateinit var startupMaintenance: StartupMaintenance
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -46,12 +44,11 @@ class MoneyManagerApp : Application() {
                     prefs.edit().remove(UpdateWorker.PENDING_UPDATE_KEY).apply()
                 }
             }.onFailure { Timber.w(it, "Post-update cache cleanup failed") }
-            runCatching { billRecurrenceService.reconcileAll() }
-                .onFailure { Timber.e(it, "Initial bill reconciliation failed") }
-            // A card's statement and its linked bill follow the card's billing cycle, so they
-            // are refreshed from the card's own transactions on every start.
-            runCatching { creditCardBillingService.refreshAllCards() }
-                .onFailure { Timber.e(it, "Initial credit card statement refresh failed") }
+            // Repair (when the accounting version changed), reconcile bill occurrences and
+            // refresh card statements in one serialized pass. MainActivity runs the same pass
+            // on foreground entry; the shared lock prevents the two from racing.
+            runCatching { startupMaintenance.run() }
+                .onFailure { Timber.e(it, "Startup maintenance failed") }
         }
         BillRecurrenceWorker.schedule(this)
     }

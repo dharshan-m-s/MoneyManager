@@ -420,4 +420,156 @@ class CreditCardFormCheckpointTest {
         assertEquals("State Bank of India", card.institutionName)
         assertEquals("SBI credit card", card.nickname)
     }
+
+    @Test
+    fun aTypedEstimateSurvivesSaveReconcileStartupAndReopen() = runBlocking {
+        val due = System.currentTimeMillis() + 20L * 86_400_000L
+        viewModel.issuer("HDFC Bank")
+        viewModel.onField { copy(cardNumber = "4321", billingCycleStartDay = 28) }
+        viewModel.onDueDateChange(due)
+        viewModel.onBillAmountChange("1234")
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        val bill = db.billDao().findByLinkedAccountId(card.id)!!
+        val metadata = AccountTypeMetadataCodec.decode(card.metadataJson)
+        assertTrue("the typed estimate is marked as a user override", metadata.estimatedAmountManuallySet)
+        assertEquals(bill.nextDueDateEpochMillis, metadata.estimatedAmountManualForDueDateEpochMillis)
+        assertEquals(123_400L, bill.estimatedAmountMinorUnits)
+
+        // Startup runs reconcileAll() and refreshAllCards() in sequence; neither may replace the
+        // user's number with the auto-computed projection.
+        val now = System.currentTimeMillis()
+        db.billRecurrenceService().reconcileAll(now)
+        db.creditCardBillingService().refreshAllCards(now)
+        assertEquals(123_400L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
+
+        // Reopening the form shows the saved number instead of silently recomputing it.
+        viewModel.loadForEdit(card.id)
+        pumpUntil("form reloaded") { viewModel.ui.value.editingAccountId == card.id }
+        assertEquals("1234", viewModel.ui.value.billAmount)
+
+        // Saving again without touching the estimate keeps it manual and unchanged.
+        viewModel.save()
+        pumpUntil("second save completes") { viewModel.ui.value.saved }
+        assertEquals(123_400L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
+        assertTrue(
+            AccountTypeMetadataCodec.decode(
+                db.accountDao().findById(card.id)!!.metadataJson
+            ).estimatedAmountManuallySet
+        )
+    }
+
+    @Test
+    fun editingDueDateAndEstimateTogetherKeepsTheTypedEstimate() = runBlocking {
+        val due = BillSchedule.startOfDay(System.currentTimeMillis() + 20L * 86_400_000L)
+        val cardId = db.accountDao().insert(
+            AccountEntity(
+                sourceAccountId = "cc-due-edit-${System.nanoTime()}",
+                institutionName = "HDFC Bank",
+                nickname = "HDFC Card",
+                accountType = AccountType.CREDIT_CARD,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                openingBalanceMinorUnits = 0,
+                currentBalanceMinorUnits = 0,
+                creditLimitMinorUnits = 1_000_000L,
+                outstandingMinorUnits = 0L,
+                billingCycleStartDay = 28,
+                dueDate = due,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        val billId = db.billDao().insert(
+            BillEntity(
+                billerName = "HDFC Card",
+                billerType = BillerType.CREDIT_CARD,
+                accountReferenceId = "4321",
+                nickname = "HDFC Card",
+                linkedAccountId = cardId,
+                billingCycle = BillingCycle.MONTHLY,
+                nextDueDateEpochMillis = due,
+                scheduleAnchorDay = BillSchedule.anchorDay(due, null),
+                estimatedAmountMinorUnits = 0L,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                createdAtEpochMillis = 0,
+                updatedAtEpochMillis = 0
+            )
+        )
+        db.billDao().insertInstance(
+            BillInstanceEntity(
+                billId = billId,
+                dueDateEpochMillis = due,
+                amountDueMinorUnits = 0L
+            )
+        )
+
+        val newDue = BillSchedule.startOfDay(due + 31L * 86_400_000L)
+        viewModel.loadForEdit(cardId)
+        pumpUntil("form loaded") { viewModel.ui.value.editingAccountId == cardId }
+        viewModel.onDueDateChange(newDue)
+        viewModel.onBillAmountChange("4321")
+        viewModel.save()
+        pumpUntil("due-date edit saved") {
+            viewModel.ui.value.saved || viewModel.ui.value.error != null
+        }
+
+        assertNull(viewModel.ui.value.error)
+        val bill = db.billDao().findById(billId)!!
+        val card = db.accountDao().findById(cardId)!!
+        assertEquals("moving the due date must keep the typed estimate", 432_100L, bill.estimatedAmountMinorUnits)
+        assertEquals(BillSchedule.startOfDay(newDue), bill.nextDueDateEpochMillis)
+        val metadata = AccountTypeMetadataCodec.decode(card.metadataJson)
+        assertTrue(metadata.estimatedAmountManuallySet)
+        assertEquals(bill.nextDueDateEpochMillis, metadata.estimatedAmountManualForDueDateEpochMillis)
+
+        // Background maintenance must not treat the moved-scope override as stale.
+        val now = System.currentTimeMillis()
+        db.billRecurrenceService().reconcileAll(now)
+        db.creditCardBillingService().refreshAllCards(now)
+        assertEquals(432_100L, db.billDao().findById(billId)!!.estimatedAmountMinorUnits)
+    }
+
+    @Test
+    fun aTypedEstimateStopsApplyingWhenTheBillRollsToTheNextOccurrence() = runBlocking {
+        val due = System.currentTimeMillis() + 20L * 86_400_000L
+        viewModel.issuer("HDFC Bank")
+        viewModel.onField { copy(cardNumber = "4321", billingCycleStartDay = 28) }
+        viewModel.onDueDateChange(due)
+        viewModel.onBillAmountChange("1234")
+        viewModel.save()
+        pumpUntil("credit card saved") { viewModel.ui.value.saved || viewModel.ui.value.error != null }
+
+        assertNull(viewModel.ui.value.error)
+        val card = db.accountDao().findAll().first { it.accountType == AccountType.CREDIT_CARD }
+        val bill = db.billDao().findByLinkedAccountId(card.id)!!
+        val first = db.billDao().findInstancesForBill(bill.id).minByOrNull {
+            it.dueDateEpochMillis
+        }!!
+        db.billDao().updateInstance(
+            first.copy(paid = true, paidAmountMinorUnits = first.amountDueMinorUnits)
+        )
+
+        // Paying the occurrence advances the bill to the next due date. The typed estimate was
+        // scoped to the paid one, so it must stop overriding the new cycle's projection.
+        val now = System.currentTimeMillis()
+        db.creditCardBillingService().refreshCard(card.id, now)
+
+        val refreshedCard = db.accountDao().findById(card.id)!!
+        val refreshedBill = db.billDao().findById(bill.id)!!
+        val metadata = AccountTypeMetadataCodec.decode(refreshedCard.metadataJson)
+        assertFalse("a stale manual estimate is released", metadata.estimatedAmountManuallySet)
+        assertNull(metadata.estimatedAmountManualForDueDateEpochMillis)
+        assertTrue(refreshedBill.nextDueDateEpochMillis > first.dueDateEpochMillis)
+        val nextUnpaid = db.billDao().findInstancesForBill(bill.id)
+            .filter { !it.paid }
+            .minOfOrNull { it.dueDateEpochMillis }
+            ?: refreshedBill.nextDueDateEpochMillis
+        assertEquals(
+            db.statementService().nextCycleEstimate(refreshedCard, nextUnpaid, now),
+            refreshedBill.estimatedAmountMinorUnits
+        )
+    }
 }

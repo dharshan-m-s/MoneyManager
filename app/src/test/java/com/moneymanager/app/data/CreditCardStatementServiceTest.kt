@@ -219,6 +219,11 @@ class CreditCardStatementServiceTest {
             db.accountDao().findById(cardId)!!.outstandingMinorUnits
         )
         assertEquals(5_000L, instance.amountDueMinorUnits)
+        assertEquals(
+            "the card screen's Statement due is the closed-cycle statement, not total debt",
+            5_000L,
+            currentBillAmount(cardId)
+        )
         // The estimate is the following (November) cycle, which contains the 3,000 purchase.
         assertEquals(3_000L, bill.estimatedAmountMinorUnits)
     }
@@ -328,6 +333,38 @@ class CreditCardStatementServiceTest {
             db.billDao().findInstanceById(instance.id)!!.amountDueMinorUnits
         )
         assertEquals(9_000L, db.accountDao().findById(cardId)!!.outstandingMinorUnits)
+    }
+
+    @Test
+    fun aLegacyOutstandingCheckpointOnlyAdjustsCyclesThatClosedAfterIt() = runBlocking {
+        val cardId = insertCard(cycleStartDay = 1, dueDate = at(2026, 11, 21))
+        purchase(cardId, 1_000L, at(2026, 10, 5))
+        // Legacy build: the user stated ₹5,000 against a ledger that already showed ₹1,000,
+        // so the durable offset is ₹4,000 and there is no event watermark.
+        val card = db.accountDao().findById(cardId)!!
+        db.accountDao().update(
+            card.copy(
+                outstandingMinorUnits = 5_000L,
+                outstandingCheckpointMinorUnits = 5_000L,
+                outstandingCheckpointAtEpochMillis = at(2026, 10, 10),
+                outstandingCheckpointTransactionId = null,
+                outstandingAdjustmentMinorUnits = 4_000L
+            )
+        )
+        val legacy = db.accountDao().findById(cardId)!!
+
+        // The October cycle closed after the checkpoint: it includes the ledger movement plus
+        // the user's durable correction.
+        assertEquals(
+            5_000L,
+            db.statementService().statementDueFor(legacy, at(2026, 11, 21), at(2026, 11, 10))
+        )
+        // The September cycle closed before the checkpoint: it is already history and must not
+        // inherit a correction the user made later.
+        assertEquals(
+            0L,
+            db.statementService().statementDueFor(legacy, at(2026, 10, 21), at(2026, 11, 10))
+        )
     }
 
     @Test
@@ -468,8 +505,8 @@ class CreditCardStatementServiceTest {
         db.billRecurrenceService().reconcileAll(now)
 
         val outstanding = db.accountDao().findById(cardId)!!.outstandingMinorUnits
-        // The estimate is the next (November) cycle, which has not started at "now" (22 Oct)
-        // and therefore holds no charges yet.
+        // Without a manual-edit flag the estimate is auto-managed: reconciliation repairs the
+        // stale stored value so it keeps matching the card's following cycle.
         assertEquals(0L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
         assertEquals(outstanding, db.billDao().findInstanceById(instance.id)!!.amountDueMinorUnits)
     }
@@ -492,7 +529,8 @@ class CreditCardStatementServiceTest {
         db.billRecurrenceService().reconcileAfterEdit(bill.id, now)
 
         val outstanding = db.accountDao().findById(cardId)!!.outstandingMinorUnits
-        // The estimate covers the next (November) cycle, which is still in the future.
+        // The auto estimate is repaired on reconcile; unpaid occurrence amounts are repaired
+        // from the card statement too.
         assertEquals(0L, db.billDao().findById(bill.id)!!.estimatedAmountMinorUnits)
         db.billDao().findInstancesForBill(bill.id).filter { !it.paid }.forEach {
             assertEquals(outstanding, it.amountDueMinorUnits)

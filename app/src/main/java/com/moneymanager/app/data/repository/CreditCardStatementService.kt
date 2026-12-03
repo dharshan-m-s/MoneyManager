@@ -212,11 +212,11 @@ class CreditCardStatementService @Inject constructor(
         val checkpointAmount = card.outstandingCheckpointMinorUnits
         val checkpointWatermark = card.outstandingCheckpointTransactionId
         val checkpointAt = card.outstandingCheckpointAtEpochMillis
+        // New-style checkpoint with a watermark: use it as the baseline for cycles that closed
+        // after the checkpoint was recorded.
         if (checkpointAmount != null && checkpointWatermark != null && checkpointAt != null &&
             checkpointAt < endExclusive
         ) {
-            // The user reconciled the card before this cycle closed, so the checkpoint is the
-            // baseline and only later movements (by id) up to the boundary can move it.
             return checkpointAmount + allRows
                 .filter {
                     it.id > checkpointWatermark &&
@@ -241,8 +241,16 @@ class CreditCardStatementService @Inject constructor(
                 reportedAvailableLimitMinorUnits = txn.availableLimitSnapshotMinorUnits
             )
         }
-        return AccountingEngine.balanceState(ledger).outstandingMinorUnits
+        val raw = AccountingEngine.balanceState(ledger).outstandingMinorUnits
             ?: ledger.sumOf { it.movement.cardOutstandingDeltaMinorUnits }
+        // Legacy/manual checkpoint (no watermark): apply its fixed adjustment only for cycles
+        // that closed after the checkpoint was recorded. For cycles that closed before the
+        // checkpoint, the raw ledger is the historical fact - a later correction must not
+        // rewrite an already-closed statement.
+        if (checkpointAmount != null && checkpointAt != null && checkpointAt < endExclusive) {
+            return raw + (card.outstandingAdjustmentMinorUnits ?: 0L)
+        }
+        return raw
     }
 
     /** The card's outstanding rebuilt from its ledger alone (no user checkpoint applied). */

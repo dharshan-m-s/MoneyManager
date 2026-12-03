@@ -20,10 +20,9 @@ import javax.inject.Singleton
  *
  * Two things are maintained here:
  *
- *  1. the card's "current bill amount" - what the card owes for the cycle that is running
- *     right now. It is refreshed from the card's own ledger, so a purchase, a refund or a
- *     payment moves it immediately and the number can never drift away from the outstanding
- *     the card screen shows;
+ *  1. the card's "current bill amount" - the statement the next unpaid occurrence settles.
+ *     It is refreshed from the card's own ledger and billing cycle, so a closed cycle stays
+ *     frozen while later spending moves only the following cycle;
  *  2. the card's linked bill - the one biller that represents the card. It is created
  *     automatically (with the due date derived from the card's cycle) so a card always has a
  *     bill that can be generated, paid and tracked, and its occurrences are reconciled so the
@@ -52,16 +51,6 @@ class CreditCardBillingService @Inject constructor(
             if (card.accountType != AccountType.CREDIT_CARD) return@withTransaction
             if (card.deleted) return@withTransaction
 
-            val statement = statementService.currentStatementMinorUnits(card)
-            if (card.billAmountMinorUnits != statement) {
-                accountDao.update(
-                    card.copy(
-                        billAmountMinorUnits = statement,
-                        updatedAtEpochMillis = now
-                    )
-                )
-            }
-
             val bill = billDao.findByLinkedAccountId(cardId) ?: createLinkedBill(card, now)
             if (bill.active != card.active || bill.autoPay != card.autoPay) {
                 billDao.update(
@@ -73,9 +62,31 @@ class CreditCardBillingService @Inject constructor(
                 )
             }
             billRecurrenceService.reconcileBill(bill.id, now)
-            // Reconciliation materializes the schedule and prices occurrences from the current
-            // statement. This last call is the explicit final word after schedule advancement.
+            // Reconciliation materializes the schedule and prices occurrences from the card's
+            // per-cycle statements. This last call is the explicit final word after advancement.
             billRecurrenceService.syncCardBillAmounts(bill.id, now)
+
+            // The card screen's "Statement due" must be the closed-cycle amount the next unpaid
+            // occurrence settles - not the card's whole outstanding (which the card screen shows
+            // separately as "Outstanding").
+            val activeBill = billDao.findById(bill.id) ?: bill
+            val activeDue = billDao.findInstancesForBill(activeBill.id)
+                .filter { !it.paid }
+                .minOfOrNull { it.dueDateEpochMillis }
+                ?: activeBill.nextDueDateEpochMillis
+            val statement = statementService.statementDueFor(card, activeDue, now)
+                ?: statementService.currentStatementMinorUnits(card)
+            // Re-read after reconciliation: syncing may have cleared a stale manual-estimate
+            // flag on the same account row.
+            val currentCard = accountDao.findById(cardId) ?: card
+            if (currentCard.billAmountMinorUnits != statement) {
+                accountDao.update(
+                    currentCard.copy(
+                        billAmountMinorUnits = statement,
+                        updatedAtEpochMillis = now
+                    )
+                )
+            }
         }
     }
 

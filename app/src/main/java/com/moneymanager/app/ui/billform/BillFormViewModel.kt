@@ -7,6 +7,7 @@ import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.domain.billing.BillRecurrenceService
+import com.moneymanager.app.domain.billing.CreditCardEstimateMetadata
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.BillEntity
 import com.moneymanager.app.data.local.entity.BillInstanceEntity
@@ -36,6 +37,9 @@ data class BillFormState(
     val dueDay: String = "1",
     val firstDueDateEpochMillis: Long = LocalDate.now(ZoneId.of("Asia/Kolkata")).atStartOfDay(ZoneId.of("Asia/Kolkata")).toInstant().toEpochMilli(),
     val estimatedAmount: String = "",
+    /** True only after the user deliberately edits the amount, so a plain reopen+save keeps
+     *  an auto-computed card estimate auto-managed. */
+    val estimatedAmountEdited: Boolean = false,
     val reminderEnabled: Boolean = true,
     val reminderDaysBefore: String = "10",
     val autoPay: Boolean = false,
@@ -84,6 +88,7 @@ class BillFormViewModel @Inject constructor(
                 dueDay = dueDay.toString(),
                 firstDueDateEpochMillis = b.nextDueDateEpochMillis,
                 estimatedAmount = Money(b.estimatedAmountMinorUnits).toBigDecimal().toPlainString(),
+                estimatedAmountEdited = false,
                 reminderEnabled = b.reminderEnabled,
                 reminderDaysBefore = b.reminderDaysBefore.toString(),
                 autoPay = b.autoPay,
@@ -158,6 +163,9 @@ class BillFormViewModel @Inject constructor(
                         businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                         autoGenerateBills = s.autoGenerateBills, updatedAtEpochMillis = now
                     ))
+                    linkedCard?.let {
+                        persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
+                    }
                     // Reconcile future unpaid occurrences against the edited schedule while
                     // preserving every paid/historical occurrence and its linked transaction.
                     billRecurrenceService.reconcileAfterEdit(existing.id, now)
@@ -173,6 +181,9 @@ class BillFormViewModel @Inject constructor(
                         businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                         autoGenerateBills = s.autoGenerateBills, createdAtEpochMillis = now, updatedAtEpochMillis = now
                     ))
+                    linkedCard?.let {
+                        persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
+                    }
                     // The service owns occurrence creation, so manual and generated bills use
                     // exactly the same lifecycle (including the first occurrence).
                     billRecurrenceService.reconcileAfterEdit(billId, now)
@@ -186,6 +197,24 @@ class BillFormViewModel @Inject constructor(
                     error = "Failed to save: ${e.message ?: "Unknown error"}"
                 )
             }
+        }
+    }
+
+    /**
+     * A card-linked advance payment is a projection of the card. If the user typed one, remember
+     * the occurrence it belongs to so reconciliation does not replace it with the auto estimate.
+     */
+    private suspend fun persistEstimateManualScope(
+        cardId: Long,
+        dueEpochMillis: Long,
+        edited: Boolean,
+        now: Long
+    ) {
+        val card = accountDao.findById(cardId) ?: return
+        if (card.accountType != AccountType.CREDIT_CARD) return
+        val metadata = CreditCardEstimateMetadata.forBillSave(card, dueEpochMillis, edited)
+        if (metadata != card.metadataJson) {
+            accountDao.update(card.copy(metadataJson = metadata, updatedAtEpochMillis = now))
         }
     }
 }

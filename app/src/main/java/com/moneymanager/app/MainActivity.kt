@@ -15,10 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import com.moneymanager.app.data.repository.AccountingService
-import com.moneymanager.app.data.repository.BillRepository
-import com.moneymanager.app.data.repository.CreditCardBillingService
-import com.moneymanager.app.domain.billing.BillRecurrenceService
+import com.moneymanager.app.startup.StartupMaintenance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.moneymanager.app.ui.appearance.AppRoot
@@ -33,6 +30,9 @@ object AccountingRepairPrefs {
     const val PREFS_NAME = "moneymanager_settings"
     const val VERSION_KEY = "accounting_repair_version"
 
+    /** Bump when the persisted derived-balance format or accounting formulas change. */
+    const val CURRENT_VERSION = 7
+
     /** Called after a database restore so pre-fix backups get the one-time repair on restart. */
     fun requireRepairOnNextLaunch(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -42,17 +42,13 @@ object AccountingRepairPrefs {
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
-    @Inject lateinit var accountingService: AccountingService
-    @Inject lateinit var billRepository: BillRepository
-    @Inject lateinit var billRecurrenceService: BillRecurrenceService
-    @Inject lateinit var creditCardBillingService: CreditCardBillingService
+    @Inject lateinit var startupMaintenance: StartupMaintenance
     // Appearance is presentation-only: this preference never touches the ledger.
     @Inject lateinit var appearancePreferences: AppearancePreferences
 
     private val settingsPrefsName = AccountingRepairPrefs.PREFS_NAME
     private val darkModeKey = "dark_mode"
     private val amoledKey = AppearancePreferences.KEY_AMOLED_ENABLED
-    private val accountingRepairKey = AccountingRepairPrefs.VERSION_KEY
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,25 +66,15 @@ class MainActivity : FragmentActivity() {
         // account recomputation scans every account's entire ledger and rewrites it; running it
         // unconditionally on each cold start duplicated work on the unlock path (competing with
         // the first authenticated queries for the single SQLite writer) for no benefit, since the
-        // repair is idempotent. Bump [ACCOUNTING_REPAIR_VERSION] to re-run it after a change in
-        // the accounting logic. Normal mutations and imports already recalculate their accounts.
+        // repair is idempotent. [StartupMaintenance] bumps [AccountingRepairPrefs.CURRENT_VERSION]
+        // to re-run it after a change in the accounting logic. Normal mutations and imports
+        // already recalculate their accounts.
+        //
+        // The application process starts the same maintenance pass from MoneyManagerApp; the
+        // shared lock inside StartupMaintenance makes the two passes deterministic so neither
+        // can overwrite the other's freshly repaired card/bill state with a stale copy.
         lifecycleScope.launch(Dispatchers.IO) {
-            if (prefs.getInt(accountingRepairKey, 0) < ACCOUNTING_REPAIR_VERSION) {
-                // Promote card legs of already-settled bills to the full settled amount before
-                // the account walk runs, so old offer-adjusted bills stop showing the discount
-                // as a remaining balance in the credit-card transaction list.
-                billRepository.repairLegacyCardSettlements()
-                accountingService.repairAndRecalculateAll()
-                prefs.edit().putInt(accountingRepairKey, ACCOUNTING_REPAIR_VERSION).apply()
-            }
-
-            // Reconcile on every foreground entry after any repair has finished. Running this in
-            // the same coroutine prevents a repair-version launch from racing the refresh and
-            // overwriting freshly recalculated account/card state with a stale full-entity copy.
-            runCatching { billRecurrenceService.reconcileAll() }
-            // Card statements follow the card's billing cycle: recompute them from the card's
-            // own transactions so the current bill amount can never lag behind the card.
-            runCatching { creditCardBillingService.refreshAllCards() }
+            startupMaintenance.run()
         }
 
         var darkMode by mutableStateOf(prefs.getBoolean(darkModeKey, false))
@@ -142,10 +128,5 @@ class MainActivity : FragmentActivity() {
                 amoledEnabled = amoledEnabled
             )
         }
-    }
-
-    private companion object {
-        /** Bump when the persisted derived-balance format or accounting formulas change. */
-        const val ACCOUNTING_REPAIR_VERSION = 6
     }
 }

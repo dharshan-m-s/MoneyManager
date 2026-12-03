@@ -49,6 +49,10 @@ class BillRecurrenceService @Inject constructor(
         syncCardLinkedAmounts(bill, now)
         if (!bill.active) return
         reconcile(bill, now)
+        // Advancing the schedule can change which occurrence the estimate belongs to. Re-read
+        // and sync again so a manual estimate for a newly paid occurrence is released now,
+        // not only on the next foreground refresh.
+        billDao.findById(bill.id)?.let { advanced -> syncCardLinkedAmounts(advanced, now) }
     }
 
     /** Re-prices a card-linked bill and all of its unpaid occurrences from the card statement. */
@@ -64,8 +68,16 @@ class BillRecurrenceService @Inject constructor(
      */
     suspend fun reconcileAfterEdit(billId: Long, now: Long = System.currentTimeMillis()) {
         val bill = billDao.findById(billId) ?: return
-        syncCardLinkedAmounts(bill, now)
-        if (!bill.active) return
+        if (!bill.active) {
+            // A disabled bill has no schedule to reconcile, but its card projection still
+            // has to track the card (or keep a valid manual estimate).
+            syncCardLinkedAmounts(bill, now)
+            return
+        }
+        // Do NOT sync before the stale occurrences below are deleted. If the edit moved the
+        // due date, the old occurrence is still present and would look like the "active" one,
+        // making a just-saved manual estimate appear stale and clearing it before the new
+        // schedule exists. Reconcile first, then sync against the real head occurrence.
         val anchor = BillSchedule.anchorDay(bill.nextDueDateEpochMillis, bill.scheduleAnchorDay)
         val scheduled = HashSet<Long>()
         scheduled.add(BillSchedule.startOfDay(bill.nextDueDateEpochMillis))
@@ -83,6 +95,9 @@ class BillRecurrenceService @Inject constructor(
             }
             .forEach { stale -> billDao.deleteInstanceById(stale.id) }
         reconcile(bill, now)
+        // A schedule edit can move the head to a different occurrence; release a manual
+        // estimate that belonged to the previous one immediately.
+        billDao.findById(bill.id)?.let { advanced -> syncCardLinkedAmounts(advanced, now) }
     }
 
     private suspend fun reconcile(bill: BillEntity, now: Long) {
@@ -179,22 +194,29 @@ class BillRecurrenceService @Inject constructor(
      */
     private suspend fun syncCardLinkedAmounts(bill: BillEntity, now: Long) {
         val cardId = bill.linkedAccountId ?: return
-        val card = accountDao.findById(cardId) ?: return
+        var card = accountDao.findById(cardId) ?: return
         if (card.accountType != AccountType.CREDIT_CARD) return
         val instances = billDao.findInstancesForBill(bill.id)
         val unpaid = instances.filter { !it.paid }
         val estimateDue = unpaid.minOfOrNull { it.dueDateEpochMillis }
             ?: bill.nextDueDateEpochMillis
-        // The template estimate is the FOLLOWING cycle - what the user will owe after the
-        // occurrence they are paying now - not that occurrence's own statement.
-        val estimate = statementService.nextCycleEstimate(card, estimateDue, now)
-        if (bill.estimatedAmountMinorUnits != estimate) {
-            billDao.update(
-                bill.copy(
-                    estimatedAmountMinorUnits = estimate,
-                    updatedAtEpochMillis = now
+        // A manual estimate belongs to one due date. Keep it until that occurrence is settled
+        // or the bill rolls forward; otherwise it is an auto projection and must track the card.
+        CreditCardEstimateMetadata.clearedIfStale(card, estimateDue, now)?.let { cleared ->
+            accountDao.update(cleared)
+            card = cleared
+        }
+        val manualEstimate = CreditCardEstimateMetadata.isManualFor(card, estimateDue)
+        if (!manualEstimate) {
+            val estimate = statementService.nextCycleEstimate(card, estimateDue, now)
+            if (bill.estimatedAmountMinorUnits != estimate) {
+                billDao.update(
+                    bill.copy(
+                        estimatedAmountMinorUnits = estimate,
+                        updatedAtEpochMillis = now
+                    )
                 )
-            )
+            }
         }
         unpaid.forEach { instance ->
             // An occurrence settles the statement that closed before its due date. Using the
