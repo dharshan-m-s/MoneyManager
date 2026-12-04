@@ -58,15 +58,15 @@ data class AccountEntity(
      *  never recalculated backwards over history (spec section 7). */
     val currentBalanceMinorUnits: Long,
 
-    /** Optional user-entered live balance checkpoint. When set, this becomes the account
-     *  balance at [manualBalanceOverrideAtEpochMillis]; later transactions are applied on top
-     *  of it. This lets the user copy the exact current balance from the original app without
-     *  changing or deleting historical transactions. */
+    /** Latest live balance for an account in manual-balance mode. A user correction initializes
+     *  this value; accounting recalculation then refreshes it after transaction writes, edits,
+     *  and deletions. The durable reconciliation offset below preserves the correction without
+     *  leaving this user-visible value frozen at the time it was entered. */
     @ColumnInfo(defaultValue = "0")
     val manualBalanceOverrideMinorUnits: Long? = null,
     val manualBalanceOverrideAtEpochMillis: Long? = null,
 
-    /** Durable reconciliation offset for the manual balance checkpoint.
+    /** Durable reconciliation offset for manual-balance mode.
      *
      * `effective balance = engine-derived balance + manualBalanceAdjustmentMinorUnits`.
      *
@@ -180,6 +180,17 @@ data class AccountEntity(
     val billingCycleStartDay: Int? = null,
     val dueDate: Long? = null, // epoch millis of next due date
     val billAmountMinorUnits: Long? = null,
+    /** Latest automatically calculated statement amount for the cycle represented by
+     *  [statementCycleStartEpochMillis]. Kept separately from a bank-confirmed amount. */
+    val calculatedStatementAmountMinorUnits: Long? = null,
+    /** User-confirmed amount copied from the issuer's statement. A matching cycle key prevents
+     *  an old confirmation from leaking into a later bill. */
+    val confirmedStatementAmountMinorUnits: Long? = null,
+    val statementCycleStartEpochMillis: Long? = null,
+    val confirmedStatementAtEpochMillis: Long? = null,
+    /** Calculated amount captured when the confirmed value was entered; later ledger edits
+     *  update the live calculated amount without erasing this comparison. */
+    val calculatedStatementAtConfirmationMinorUnits: Long? = null,
     val autoPay: Boolean = false,
 
     val active: Boolean = true,

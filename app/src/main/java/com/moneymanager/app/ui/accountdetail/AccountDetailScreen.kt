@@ -20,12 +20,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Divider
+import androidx.compose.material.AlertDialog
 import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
+import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -96,6 +98,9 @@ fun AccountDetailScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    var correctingStatement by rememberSaveable { mutableStateOf(false) }
+    var statementAmountText by rememberSaveable { mutableStateOf("") }
+    var statementCorrectionError by rememberSaveable { mutableStateOf<String?>(null) }
 
     // One add control with an explicit choice, matching the dashboard and cash screens, so the
     // same gesture means the same thing everywhere and no white-on-light-green icon appears in
@@ -158,6 +163,12 @@ fun AccountDetailScreen(
                 onBack = onBack,
                 onEdit = {
                     account?.let { if (state.isCreditCard) onEditCreditCard(it.id) else onEditAccount(it.id) }
+                },
+                onCorrectStatement = {
+                    statementAmountText = Money(state.currentStatementMinorUnits).toBigDecimal()
+                        .stripTrailingZeros().toPlainString()
+                    statementCorrectionError = null
+                    correctingStatement = true
                 },
                 onToggleSearch = { searchOpen = !searchOpen; if (!searchOpen) query = "" }
             )
@@ -248,6 +259,40 @@ fun AccountDetailScreen(
             }
         }
     }
+
+    if (correctingStatement && account != null) {
+        AlertDialog(
+            onDismissRequest = { correctingStatement = false },
+            title = { Text("Correct statement amount") },
+            text = {
+                Column {
+                    Text("Enter the amount shown on your bank-issued statement. Transactions are unchanged.")
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    OutlinedTextField(
+                        value = statementAmountText,
+                        onValueChange = { statementAmountText = it; statementCorrectionError = null },
+                        label = { Text("Statement amount") },
+                        singleLine = true
+                    )
+                    statementCorrectionError?.let {
+                        Spacer(Modifier.height(MmSpacing.xs))
+                        Text(it, color = MmColors.expense)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.confirmStatementAmount(account.id, statementAmountText) { error ->
+                        if (error == null) correctingStatement = false
+                        else statementCorrectionError = error
+                    }
+                }) { Text("Save confirmed amount") }
+            },
+            dismissButton = {
+                TextButton(onClick = { correctingStatement = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 private data class PeriodView(
@@ -286,6 +331,7 @@ private fun AccountHeader(
     state: AccountDetailUiState,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onCorrectStatement: () -> Unit,
     onToggleSearch: () -> Unit
 ) {
     val isCard = state.isCreditCard
@@ -377,12 +423,36 @@ private fun AccountHeader(
                 if (state.statementDueDateEpochMillis != null) {
                     Spacer(Modifier.height(MmSpacing.xs))
                     Text(
-                        "Statement ${state.currentCycle?.label.orEmpty()} • " +
+                        "Statement " +
+                                (state.cycleGroups.firstOrNull {
+                                    it.startInclusive == account.statementCycleStartEpochMillis
+                                }?.label ?: state.currentCycle?.label.orEmpty()) + " • " +
                                 "Due ${formatFullDate(state.statementDueDateEpochMillis)}",
                         color = MMWhite.copy(alpha = 0.78f),
                         style = MmType.caption,
                         modifier = Modifier.padding(horizontal = MmSpacing.screen)
                     )
+                    Text(
+                        "Amount due  ${MoneyFormat.rupeesNoDecimals(Money(state.currentStatementMinorUnits))}" +
+                            if (account.confirmedStatementAmountMinorUnits != null &&
+                                account.statementCycleStartEpochMillis != null
+                            ) "  ·  Confirmed" else "  ·  Calculated",
+                        color = MMWhite,
+                        style = MmType.caption,
+                        modifier = Modifier.padding(horizontal = MmSpacing.screen)
+                    )
+                    if (account.confirmedStatementAmountMinorUnits != null) {
+                        Text(
+                            "Calculated when confirmed  ${MoneyFormat.rupeesNoDecimals(Money(account.calculatedStatementAtConfirmationMinorUnits ?: account.calculatedStatementAmountMinorUnits ?: 0L))}",
+                            color = MMWhite.copy(alpha = 0.78f),
+                            style = MmType.caption,
+                            modifier = Modifier.padding(horizontal = MmSpacing.screen)
+                        )
+                    }
+                    TextButton(
+                        onClick = onCorrectStatement,
+                        modifier = Modifier.padding(horizontal = MmSpacing.screen)
+                    ) { Text("Correct actual statement amount", color = MMWhite) }
                 }
                 // A limit the user typed must win over the limit the engine derived, otherwise
                 // the progress bar would contradict what the card screen says the limit is.

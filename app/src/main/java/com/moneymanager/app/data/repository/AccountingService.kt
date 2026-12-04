@@ -159,7 +159,7 @@ class AccountingService @Inject constructor(
     private suspend fun refreshCreditCardStatements(accounts: List<AccountEntity>) {
         for (account in accounts) {
             if (account.accountType != AccountType.CREDIT_CARD) continue
-            runCatching { creditCardBillingService.refreshCard(account.id) }
+            creditCardBillingService.refreshCard(account.id)
         }
     }
 
@@ -372,7 +372,14 @@ class AccountingService @Inject constructor(
                 ?: owner.lastReportedBalanceMinorUnits,
             lastReportedAtEpochMillis = state.lastReportedAtEpochMillis
                 ?: owner.lastReportedAtEpochMillis,
-            manualBalanceOverrideMinorUnits = if (linkedChild) null else target.manualBalanceOverrideMinorUnits,
+            // In manual mode this persisted field mirrors the live balance after every ledger
+            // recalculation. Keep the correction offset separately so edits/deletions and startup
+            // reconciliation can still deterministically rebuild that live value.
+            manualBalanceOverrideMinorUnits = when {
+                linkedChild -> null
+                !isCard && owner.manualBalanceOverrideMinorUnits != null -> displayedBalance
+                else -> target.manualBalanceOverrideMinorUnits
+            },
             manualBalanceOverrideAtEpochMillis = if (linkedChild) null else target.manualBalanceOverrideAtEpochMillis,
             manualBalanceAdjustmentMinorUnits = if (isCard) target.manualBalanceAdjustmentMinorUnits else balanceAdjustment,
             outstandingCheckpointMinorUnits = if (isCard) checkpointAmount else target.outstandingCheckpointMinorUnits,

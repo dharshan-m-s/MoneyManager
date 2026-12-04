@@ -391,7 +391,7 @@ private fun AccountCard(
     val subtitle = when {
         !account.active -> "Inactive"
         account.hide -> "Hidden"
-        account.manualBalanceOverrideMinorUnits != null -> "Manual balance checkpoint"
+        account.manualBalanceOverrideMinorUnits != null -> "Manual balance · updates with transactions"
         account.balanceSource == AccountBalanceSource.REPORTED && account.lastReportedAtEpochMillis != null ->
             "Reported ${formatDayMonth(account.lastReportedAtEpochMillis)}"
         // A card that already has a live statement shows the real outstanding; only a card

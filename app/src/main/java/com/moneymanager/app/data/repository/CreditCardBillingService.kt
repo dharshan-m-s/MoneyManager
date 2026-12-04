@@ -14,6 +14,7 @@ import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 /**
  * Keeps a credit card and its linked bill in step with the card's billing cycle.
@@ -74,15 +75,33 @@ class CreditCardBillingService @Inject constructor(
                 .filter { !it.paid }
                 .minOfOrNull { it.dueDateEpochMillis }
                 ?: activeBill.nextDueDateEpochMillis
-            val statement = statementService.statementDueFor(card, activeDue, now)
+            val cycle = CreditCardStatement.cycleSettledByDueDate(
+                card.billingCycleStartDay ?: 1,
+                activeDue
+            )
+            val calculatedStatement = statementService.calculatedStatementForCycle(card, cycle, now)
                 ?: statementService.currentStatementMinorUnits(card)
+            val confirmedStatement = card.confirmedStatementAmountMinorUnits
+                .takeIf { card.statementCycleStartEpochMillis == cycle.startInclusive }
+            val statement = confirmedStatement ?: calculatedStatement
             // Re-read after reconciliation: syncing may have cleared a stale manual-estimate
             // flag on the same account row.
             val currentCard = accountDao.findById(cardId) ?: card
-            if (currentCard.billAmountMinorUnits != statement) {
+            if (currentCard.billAmountMinorUnits != statement ||
+                currentCard.calculatedStatementAmountMinorUnits != calculatedStatement ||
+                currentCard.statementCycleStartEpochMillis != cycle.startInclusive
+            ) {
                 accountDao.update(
                     currentCard.copy(
                         billAmountMinorUnits = statement,
+                        calculatedStatementAmountMinorUnits = calculatedStatement,
+                        confirmedStatementAmountMinorUnits = currentCard.confirmedStatementAmountMinorUnits
+                            .takeIf { currentCard.statementCycleStartEpochMillis == cycle.startInclusive },
+                        confirmedStatementAtEpochMillis = currentCard.confirmedStatementAtEpochMillis
+                            .takeIf { currentCard.statementCycleStartEpochMillis == cycle.startInclusive },
+                        calculatedStatementAtConfirmationMinorUnits = currentCard.calculatedStatementAtConfirmationMinorUnits
+                            .takeIf { currentCard.statementCycleStartEpochMillis == cycle.startInclusive },
+                        statementCycleStartEpochMillis = cycle.startInclusive,
                         updatedAtEpochMillis = now
                     )
                 )
@@ -92,9 +111,18 @@ class CreditCardBillingService @Inject constructor(
 
     /** Refreshes every credit card in the app - used on app start and on foreground resume. */
     suspend fun refreshAllCards(now: Long = System.currentTimeMillis()) {
+        var firstFailure: Throwable? = null
         statementService.allCards().forEach { card ->
-            runCatching { refreshCard(card.id, now) }
+            try {
+                refreshCard(card.id, now)
+            } catch (failure: kotlinx.coroutines.CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                Timber.e(failure, "Could not refresh credit card ${card.id}")
+                if (firstFailure == null) firstFailure = failure
+            }
         }
+        firstFailure?.let { throw IllegalStateException("One or more credit-card statements failed to refresh", it) }
     }
 
     /**

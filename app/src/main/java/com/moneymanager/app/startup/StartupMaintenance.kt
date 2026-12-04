@@ -11,6 +11,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import timber.log.Timber
 
 /**
  * One serialized entry point for everything that has to happen before account screens read
@@ -57,8 +58,10 @@ class StartupMaintenance @Inject constructor(
         // another startup pass from replacing freshly calculated card/bill state with a stale
         // full-entity copy.
         runCatching { billRecurrenceService.reconcileAll(now) }
+            .onFailure { Timber.e(it, "Bill reconciliation failed during startup") }
         // Card statements follow the card's billing cycle: recompute them from the card's own
         // transactions so the current bill amount can never lag behind the card.
         runCatching { creditCardBillingService.refreshAllCards(now) }
+            .onFailure { Timber.e(it, "Credit-card statement refresh failed during startup") }
     }
 }
