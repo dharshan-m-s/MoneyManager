@@ -343,6 +343,19 @@ object AppDatabaseMigrations {
         }
     }
 
+    /** Persist the automatically calculated and user-confirmed credit-card statement values
+     *  independently. A nullable confirmation keeps legacy cards on calculated values. */
+    val MIGRATION_15_16 = object : Migration(15, 16) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `calculatedStatementAmountMinorUnits` INTEGER")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `confirmedStatementAmountMinorUnits` INTEGER")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `statementCycleStartEpochMillis` INTEGER")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `confirmedStatementAtEpochMillis` INTEGER")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `calculatedStatementAtConfirmationMinorUnits` INTEGER")
+            db.execSQL("UPDATE `accounts` SET `calculatedStatementAmountMinorUnits` = `billAmountMinorUnits` WHERE `accountType` = 'CREDIT_CARD'")
+        }
+    }
+
     /**
      * Add new migrations above this line. Each migration must:
      * 1. Be backward-safe (can't drop columns used by older code)
@@ -364,12 +377,13 @@ object AppDatabaseMigrations {
         MIGRATION_11_12,
         MIGRATION_12_13,
         MIGRATION_13_14,
-        MIGRATION_14_15
+        MIGRATION_14_15,
+        MIGRATION_15_16
     )
 
     /**
      * Returns the latest database version. Used by DatabaseModule to set the version
      * parameter dynamically so it stays in sync with migrations.
      */
-    fun latestVersion(): Int = 15
+    fun latestVersion(): Int = 16
 }

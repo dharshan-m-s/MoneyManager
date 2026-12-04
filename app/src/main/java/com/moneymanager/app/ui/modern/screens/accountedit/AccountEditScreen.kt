@@ -313,16 +313,15 @@ fun AccountEditScreen(
                         )
                         Spacer(Modifier.height(MmSpacing.sm))
                         Text(
-                            "This is your current effective balance, including transactions after the " +
-                                "last checkpoint. Editing it creates a new reconciliation checkpoint; " +
-                                "imported history is untouched.",
+                            "This balance stays current as transactions are added, edited, or deleted. " +
+                                "Changing it corrects the balance now without changing imported history.",
                             style = MmType.caption,
                             color = MmColors.textSecondary
                         )
                         if (state.balanceDirty) {
                             Spacer(Modifier.height(MmSpacing.xs))
                             Text(
-                                "You changed this balance. Saving will apply it as a checkpoint now.",
+                                "You changed this balance. Saving applies the correction to the live balance.",
                                 style = MmType.caption,
                                 color = MmColors.accent
                             )

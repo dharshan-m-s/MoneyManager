@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.data.local.dao.TransactionDao
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
+import com.moneymanager.app.data.repository.CreditCardBillingService
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.accounting.AccountingEngine
@@ -12,6 +14,7 @@ import com.moneymanager.app.domain.accounting.AccountingEngine.BillingCycleWindo
 import com.moneymanager.app.domain.billing.CreditCardStatement
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.ui.components.AccountNumberDisplay
+import com.moneymanager.app.domain.model.Money
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,9 @@ import kotlinx.coroutines.flow.stateIn
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
+import java.math.BigDecimal
+import kotlinx.coroutines.launch
+import androidx.room.withTransaction
 import javax.inject.Inject
 
 data class MonthGroup(val label: String, val income: Long, val expense: Long, val transactions: List<TransactionEntity>)
@@ -64,7 +70,9 @@ private const val PAGE_SIZE = 300
 class AccountDetailViewModel @Inject constructor(
     private val accountDao: AccountDao,
     private val transactionDao: TransactionDao,
-    private val billDao: BillDao
+    private val billDao: BillDao,
+    private val database: MoneyManagerDatabase,
+    private val creditCardBillingService: CreditCardBillingService
 ) : ViewModel() {
 
     private val zone = ZoneId.of("Asia/Kolkata")
@@ -187,5 +195,37 @@ class AccountDetailViewModel @Inject constructor(
 
     fun loadMore() {
         limitFlow.value += PAGE_SIZE
+    }
+
+    /** Persist an issuer-confirmed statement amount without altering the transaction ledger. */
+    fun confirmStatementAmount(accountId: Long, amountText: String, onComplete: (String?) -> Unit) {
+        viewModelScope.launch {
+            val failureMessage = runCatching {
+                val amount = Money.fromRupees(BigDecimal(amountText.trim())).minorUnits
+                require(amount >= 0L) { "Statement amount cannot be negative" }
+                val cycleStart = database.withTransaction {
+                    val account = accountDao.findById(accountId)
+                        ?: error("Credit card no longer exists")
+                    require(account.accountType == AccountType.CREDIT_CARD) {
+                        "Account is not a credit card"
+                    }
+                    val cycleStart = account.statementCycleStartEpochMillis
+                        ?: error("Statement cycle is not available yet")
+                    accountDao.update(
+                        account.copy(
+                            confirmedStatementAmountMinorUnits = amount,
+                            confirmedStatementAtEpochMillis = System.currentTimeMillis(),
+                            calculatedStatementAtConfirmationMinorUnits = account.calculatedStatementAmountMinorUnits,
+                            billAmountMinorUnits = amount,
+                            updatedAtEpochMillis = System.currentTimeMillis()
+                        )
+                    )
+                    cycleStart
+                }
+                creditCardBillingService.refreshCard(accountId)
+                cycleStart
+            }.exceptionOrNull()?.message
+            onComplete(failureMessage)
+        }
     }
 }

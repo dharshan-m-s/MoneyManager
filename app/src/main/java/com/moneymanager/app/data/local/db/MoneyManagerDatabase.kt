@@ -35,7 +35,7 @@ import com.moneymanager.app.data.local.entity.TransactionEntity
         ImportRowResultEntity::class,
         TransactionAttachmentEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

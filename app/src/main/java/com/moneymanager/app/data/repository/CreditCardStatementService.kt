@@ -48,6 +48,18 @@ class CreditCardStatementService @Inject constructor(
         cycle: AccountingEngine.BillingCycleWindow,
         nowEpochMillis: Long
     ): Long? {
+        if (card.statementCycleStartEpochMillis == cycle.startInclusive) {
+            card.confirmedStatementAmountMinorUnits?.let { return it }
+        }
+        return calculatedStatementForCycle(card, cycle, nowEpochMillis)
+    }
+
+    /** Calculated ledger amount, excluding any user-confirmed bank statement correction. */
+    suspend fun calculatedStatementForCycle(
+        card: AccountEntity,
+        cycle: AccountingEngine.BillingCycleWindow,
+        nowEpochMillis: Long
+    ): Long? {
         val cycleAlreadyClosed = cycle.endExclusive <= nowEpochMillis
         val outstandingNow = if (cycleAlreadyClosed) {
             outstandingAt(card, cycle.endExclusive)
