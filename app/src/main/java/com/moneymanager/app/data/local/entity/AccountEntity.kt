@@ -53,9 +53,8 @@ data class AccountEntity(
     /** Balance as of account creation / first-seen transaction. Money stored as minor units. */
     val openingBalanceMinorUnits: Long,
 
-    /** Running current balance maintained by the accounting engine for NEW transactions.
-     *  For historical imported data this is seeded from the last known CSV Balance snapshot,
-     *  never recalculated backwards over history (spec section 7). */
+    /** Persisted current balance: interaction checkpoint plus transaction effects since it.
+     *  Transaction occurrence dates never decide whether an interaction changes this value. */
     val currentBalanceMinorUnits: Long,
 
     /** Latest live balance for an account in manual-balance mode. A user correction initializes
@@ -66,19 +65,15 @@ data class AccountEntity(
     val manualBalanceOverrideMinorUnits: Long? = null,
     val manualBalanceOverrideAtEpochMillis: Long? = null,
 
-    /** Durable reconciliation offset for manual-balance mode.
-     *
-     * `effective balance = engine-derived balance + manualBalanceAdjustmentMinorUnits`.
-     *
-     * This is deliberately NOT a timestamp filter. A backdated transaction (or an edit to an
-     * old transaction) must still move the displayed balance even though its occurrence date
-     * predates the checkpoint. The adjustment is fixed at the moment the user enters a new
-     * balance and every later ledger change is applied on top of it exactly once, regardless of
-     * when the change was entered or which date it carries.
-     *
-     * Null means "not initialised yet" - existing databases are migrated on first
-     * recalculation by deriving the offset from the value the user already saw. */
+    /** Legacy reconciliation offset retained for compatibility with older backups and forms.
+     *  Current balances use the interaction checkpoint and transaction-effect projection. */
     val manualBalanceAdjustmentMinorUnits: Long? = null,
+
+    /** Interaction-driven balance checkpoint. Null is reserved for pre-v17 rows and is
+     *  initialised once from the already persisted balance without rewriting that value. */
+    val interactionBalanceCheckpointMinorUnits: Long? = null,
+    /** Interaction-driven liability checkpoint for credit cards. */
+    val interactionOutstandingCheckpointMinorUnits: Long? = null,
 
     // --- Canonical accounting engine fields (computed by AccountingService.recalculate*)
     //     from the deterministic walks in AccountingEngine - see the field-level docs there.

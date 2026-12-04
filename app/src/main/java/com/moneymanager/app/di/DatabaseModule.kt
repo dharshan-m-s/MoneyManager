@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.moneymanager.app.data.local.dao.AccountDao
+import com.moneymanager.app.data.local.dao.AccountTransactionEffectDao
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.data.local.dao.BudgetDao
 import com.moneymanager.app.data.local.dao.CategoryDao
@@ -68,6 +69,7 @@ object DatabaseModule {
     }
 
     @Provides fun provideAccountDao(db: MoneyManagerDatabase): AccountDao = db.accountDao()
+    @Provides fun provideAccountTransactionEffectDao(db: MoneyManagerDatabase): AccountTransactionEffectDao = db.accountTransactionEffectDao()
     @Provides fun provideCategoryDao(db: MoneyManagerDatabase): CategoryDao = db.categoryDao()
     @Provides fun provideTransactionDao(db: MoneyManagerDatabase): TransactionDao = db.transactionDao()
     @Provides fun provideBillDao(db: MoneyManagerDatabase): BillDao = db.billDao()

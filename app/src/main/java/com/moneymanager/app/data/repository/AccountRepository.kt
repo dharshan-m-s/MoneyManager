@@ -73,6 +73,7 @@ class AccountRepository @Inject constructor(
                 ?: BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0L,
             balanceSource = AccountBalanceSource.ESTIMATED,
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
@@ -96,6 +97,7 @@ class AccountRepository @Inject constructor(
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0L,
             balanceSource = AccountBalanceSource.ESTIMATED,
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
@@ -115,6 +117,7 @@ class AccountRepository @Inject constructor(
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0L,
             balanceSource = AccountBalanceSource.ESTIMATED,
             isSyntheticUnlinkedAccount = true,
             createdAtEpochMillis = now,
@@ -124,10 +127,9 @@ class AccountRepository @Inject constructor(
         return entity.copy(id = id)
     }
 
-    /** Seeds an account's live balance/outstanding/limit fields from the chronologically last
-     *  historical snapshot seen during import, per spec section 7: never recompute history,
-     *  but DO use the last known snapshot as the starting point for the app's own ledger going
-     *  forward on new transactions. */
+    /** Persist imported statement reference values. The current interaction checkpoint is
+     *  reconciled separately by [AccountingService.rebaseImportedSnapshot], which also replays
+     *  imported movements after the snapshot and preserves later app-entered events. */
     suspend fun seedBalanceFromLastSnapshot(
         accountId: Long,
         lastBalanceSnapshot: Long?,
@@ -137,9 +139,7 @@ class AccountRepository @Inject constructor(
         now: Long
     ) {
         val account = accountDao.findById(accountId) ?: return
-        val newBalance = lastBalanceSnapshot ?: account.currentBalanceMinorUnits
         val updated = account.copy(
-            currentBalanceMinorUnits = newBalance,
             lastReportedBalanceMinorUnits = lastBalanceSnapshot ?: account.lastReportedBalanceMinorUnits,
             lastReportedAtEpochMillis = lastSnapshotAtEpochMillis ?: account.lastReportedAtEpochMillis,
             outstandingMinorUnits = lastOutstandingSnapshot ?: account.outstandingMinorUnits,

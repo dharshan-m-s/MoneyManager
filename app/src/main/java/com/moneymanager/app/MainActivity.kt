@@ -31,7 +31,7 @@ object AccountingRepairPrefs {
     const val VERSION_KEY = "accounting_repair_version"
 
     /** Bump when the persisted derived-balance format or accounting formulas change. */
-    const val CURRENT_VERSION = 7
+    const val CURRENT_VERSION = 8
 
     /** Called after a database restore so pre-fix backups get the one-time repair on restart. */
     fun requireRepairOnNextLaunch(context: Context) {
@@ -62,13 +62,9 @@ class MainActivity : FragmentActivity() {
 
         val prefs = getSharedPreferences(settingsPrefsName, Context.MODE_PRIVATE)
 
-        // Reconcile legacy databases once per repair version, not on every launch. The full
-        // account recomputation scans every account's entire ledger and rewrites it; running it
-        // unconditionally on each cold start duplicated work on the unlock path (competing with
-        // the first authenticated queries for the single SQLite writer) for no benefit, since the
-        // repair is idempotent. [StartupMaintenance] bumps [AccountingRepairPrefs.CURRENT_VERSION]
-        // to re-run it after a change in the accounting logic. Normal mutations and imports
-        // already recalculate their accounts.
+        // Reconcile the persisted transaction-effect projection before account data is read.
+        // The run is idempotent and also initializes checkpoints after a database-only restore.
+        // One-time legacy repairs remain version-gated inside StartupMaintenance.
         //
         // The application process starts the same maintenance pass from MoneyManagerApp; the
         // shared lock inside StartupMaintenance makes the two passes deterministic so neither

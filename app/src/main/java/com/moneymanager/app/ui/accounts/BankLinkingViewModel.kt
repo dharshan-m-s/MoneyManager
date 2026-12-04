@@ -64,6 +64,7 @@ class BankLinkingViewModel @Inject constructor(
                                 businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                 openingBalanceMinorUnits = 0L,
                                 currentBalanceMinorUnits = 0L,
+                                interactionBalanceCheckpointMinorUnits = 0L,
                                 active = true,
                                 createdAtEpochMillis = now,
                                 updatedAtEpochMillis = now
@@ -94,6 +95,7 @@ class BankLinkingViewModel @Inject constructor(
                                         businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                         openingBalanceMinorUnits = 0L,
                                         currentBalanceMinorUnits = 0L,
+                                        interactionBalanceCheckpointMinorUnits = 0L,
                                         parentAccountId = parentId,
                                         active = true,
                                         createdAtEpochMillis = now,
@@ -131,6 +133,7 @@ class BankLinkingViewModel @Inject constructor(
                                     businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                     openingBalanceMinorUnits = 0L,
                                     currentBalanceMinorUnits = 0L,
+                                    interactionBalanceCheckpointMinorUnits = 0L,
                                     active = true,
                                     createdAtEpochMillis = now,
                                     updatedAtEpochMillis = now
@@ -151,6 +154,7 @@ class BankLinkingViewModel @Inject constructor(
                                     businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                     openingBalanceMinorUnits = 0L,
                                     currentBalanceMinorUnits = 0L,
+                                    interactionBalanceCheckpointMinorUnits = 0L,
                                     active = true,
                                     createdAtEpochMillis = now,
                                     updatedAtEpochMillis = now
@@ -171,6 +175,7 @@ class BankLinkingViewModel @Inject constructor(
                                     businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                     openingBalanceMinorUnits = 0L,
                                     currentBalanceMinorUnits = 0L,
+                                    interactionBalanceCheckpointMinorUnits = 0L,
                                     active = true,
                                     createdAtEpochMillis = now,
                                     updatedAtEpochMillis = now
@@ -194,6 +199,7 @@ class BankLinkingViewModel @Inject constructor(
                                     businessPersonal = if (isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                                     openingBalanceMinorUnits = 0L,
                                     currentBalanceMinorUnits = 0L,
+                                    interactionBalanceCheckpointMinorUnits = 0L,
                                     active = true,
                                     createdAtEpochMillis = now,
                                     updatedAtEpochMillis = now

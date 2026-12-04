@@ -289,7 +289,17 @@ fun AccountDetailScreen(
                 }) { Text("Save confirmed amount") }
             },
             dismissButton = {
-                TextButton(onClick = { correctingStatement = false }) { Text("Cancel") }
+                Row {
+                    if (account.confirmedStatementAmountMinorUnits != null) {
+                        TextButton(onClick = {
+                            viewModel.clearConfirmedStatementAmount(account.id) { error ->
+                                if (error == null) correctingStatement = false
+                                else statementCorrectionError = error
+                            }
+                        }) { Text("Use calculated amount") }
+                    }
+                    TextButton(onClick = { correctingStatement = false }) { Text("Cancel") }
+                }
             }
         )
     }

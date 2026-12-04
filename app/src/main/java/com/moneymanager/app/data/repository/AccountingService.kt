@@ -2,11 +2,13 @@ package com.moneymanager.app.data.repository
 
 import androidx.room.withTransaction
 import com.moneymanager.app.data.local.dao.AccountDao
+import com.moneymanager.app.data.local.dao.AccountTransactionEffectDao
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.data.local.dao.TransactionDao
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountBalanceSource
 import com.moneymanager.app.data.local.entity.AccountEntity
+import com.moneymanager.app.data.local.entity.AccountTransactionEffectEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.accounting.AccountingEngine
 import com.moneymanager.app.domain.accounting.AccountingEngine.AccountBalanceState
@@ -21,15 +23,15 @@ import javax.inject.Singleton
 /**
  * The persistence-facing wrapper around [AccountingEngine].
  *
- * Both entry paths funnel through this one service:
- *   1. CSV import (ImportRepository) -> recalculateAccounts(...)
- *   2. Normal UI mutations (add/edit/delete/transfer/bill-pay) -> recalculateAccounts(...)
- * There is exactly ONE set of accounting formulas - the engine's - and every account-changing
- * write recomputes its derived balance state deterministically from the ledger.
+ * All transaction writes funnel through this service. AccountingEngine classifies each row's
+ * financial effect; a stable transaction-effect projection applies edits/deletes idempotently.
+ * Current balances use interaction checkpoints, while transaction dates remain inputs to
+ * reports and statement-cycle calculations.
  */
 @Singleton
 class AccountingService @Inject constructor(
     private val accountDao: AccountDao,
+    private val effectDao: AccountTransactionEffectDao,
     private val transactionDao: TransactionDao,
     private val billDao: BillDao,
     private val creditCardBillingService: CreditCardBillingService,
@@ -133,21 +135,248 @@ class AccountingService @Inject constructor(
     /** Recomputed derived-state for one or more accounts, persisted. Deterministic. */
     suspend fun recalculateAccounts(accountIds: Set<Long>) {
         if (accountIds.isEmpty()) return
-        val all = accountDao.findAll()
-        val affected = affectedAccountIds(accountDao.findByIds(accountIds), all)
-        recalculate(all.filter { it.id in affected }, all)
+        database.withTransaction {
+            val all = accountDao.findAll()
+            val affected = affectedAccountIds(accountDao.findByIds(accountIds), all)
+            recalculate(all.filter { it.id in affected }, all)
+        }
+    }
+
+    /** Establish a user-confirmed asset balance and fold all current transaction effects into it. */
+    suspend fun establishBalanceCheckpoint(accountId: Long, amountMinorUnits: Long) {
+        database.withTransaction {
+            val all = accountDao.findAll()
+            val target = all.firstOrNull { it.id == accountId } ?: error("Account no longer exists")
+            val owner = contextFor(target, all).owner
+            effectDao.rebaseAccount(owner.id)
+            val current = accountDao.findById(owner.id) ?: owner
+            accountDao.update(
+                current.copy(
+                    currentBalanceMinorUnits = amountMinorUnits,
+                    interactionBalanceCheckpointMinorUnits = amountMinorUnits,
+                    manualBalanceOverrideMinorUnits = amountMinorUnits,
+                    manualBalanceOverrideAtEpochMillis = System.currentTimeMillis(),
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    /** Establish a user-confirmed card liability without folding it into the asset balance. */
+    suspend fun establishOutstandingCheckpoint(accountId: Long, amountMinorUnits: Long) {
+        database.withTransaction {
+            val card = accountDao.findById(accountId) ?: error("Credit card no longer exists")
+            require(card.accountType == AccountType.CREDIT_CARD) { "Account is not a credit card" }
+            effectDao.rebaseAccount(card.id)
+            val current = accountDao.findById(card.id) ?: card
+            accountDao.update(
+                current.copy(
+                    outstandingMinorUnits = amountMinorUnits,
+                    interactionOutstandingCheckpointMinorUnits = amountMinorUnits,
+                    availableLimitMinorUnits = current.creditLimitMinorUnits?.minus(amountMinorUnits)
+                        ?: current.availableLimitMinorUnits,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    /**
+     * Apply a newly imported reported snapshot as an explicit baseline. Historical imported
+     * movements after that snapshot are replayed by transaction date, while already-applied
+     * user interaction deltas are carried forward regardless of their transaction dates.
+     */
+    suspend fun rebaseImportedSnapshot(
+        accountId: Long,
+        balanceSnapshotMinorUnits: Long?,
+        outstandingSnapshotMinorUnits: Long?,
+        snapshotAtEpochMillis: Long?
+    ) {
+        if (balanceSnapshotMinorUnits == null && outstandingSnapshotMinorUnits == null) return
+        database.withTransaction {
+            val all = accountDao.findAll()
+            val account = all.firstOrNull { it.id == accountId } ?: return@withTransaction
+            val owner = contextFor(account, all).owner
+            val context = contextFor(owner, all)
+            val rows = context.ledgerAccounts.flatMap { transactionDao.findByAccount(it.id) }
+                .distinctBy { it.id }
+            val allAccountIds = context.ledgerAccounts.map { it.id }.toSet()
+            val allTransactions = transactionDao.findAllForExport()
+            val existingEffects = effectDao.findForTransactions(allTransactions.map { it.id }.toSet())
+                .associateBy { it.transactionId to it.accountId }
+            val priorBalanceDelta = if (snapshotAtEpochMillis == null) {
+                effectDao.balanceDeltaForAccount(owner.id)
+            } else {
+                allTransactions.asSequence()
+                    .filter { it.createdAtEpochMillis > snapshotAtEpochMillis || it.updatedAtEpochMillis > snapshotAtEpochMillis }
+                    .mapNotNull { existingEffects[it.id to owner.id] }
+                    .sumOf { it.currentBalanceEffectMinorUnits - it.baselineBalanceEffectMinorUnits }
+            }
+            val priorLiabilityDelta = if (snapshotAtEpochMillis == null) {
+                effectDao.liabilityDeltaForAccount(owner.id)
+            } else {
+                allTransactions.asSequence()
+                    .filter { it.createdAtEpochMillis > snapshotAtEpochMillis || it.updatedAtEpochMillis > snapshotAtEpochMillis }
+                    .mapNotNull { existingEffects[it.id to owner.id] }
+                    .sumOf { it.currentLiabilityEffectMinorUnits - it.baselineLiabilityEffectMinorUnits }
+            }
+            val legacySettlementAdjustment = if (outstandingSnapshotMinorUnits != null) {
+                billDao.sumUnreflectedSettlementAdjustmentsForAccount(
+                    owner.id,
+                    afterEpochMillis = snapshotAtEpochMillis ?: Long.MIN_VALUE
+                )
+            } else 0L
+            var postSnapshotBalance = 0L
+            var postSnapshotLiability = 0L
+            if (snapshotAtEpochMillis != null) {
+                for (txn in rows) {
+                    if (!txn.isHistoricalImport || txn.occurredAtEpochMillis <= snapshotAtEpochMillis) continue
+                    val semantics = TransactionClassifier.classify(txn.txnSubType, txn.txnKind, owner.accountType)
+                    val movement = AccountingEngine.movementFor(semantics, txn.creditMinorUnits, txn.debitMinorUnits)
+                    val baseline = existingEffects[txn.id to owner.id]
+                    postSnapshotBalance += baseline?.baselineBalanceEffectMinorUnits
+                        ?: movement.ledgerDeltaMinorUnits
+                    postSnapshotLiability += baseline?.baselineLiabilityEffectMinorUnits
+                        ?: movement.cardOutstandingDeltaMinorUnits
+                }
+            }
+            val now = System.currentTimeMillis()
+            val updatedOwner = owner.copy(
+                currentBalanceMinorUnits = balanceSnapshotMinorUnits?.plus(postSnapshotBalance)?.plus(priorBalanceDelta)
+                    ?: owner.currentBalanceMinorUnits,
+                interactionBalanceCheckpointMinorUnits = balanceSnapshotMinorUnits
+                    ?.plus(postSnapshotBalance)?.plus(priorBalanceDelta)
+                    ?: owner.interactionBalanceCheckpointMinorUnits,
+                outstandingMinorUnits = outstandingSnapshotMinorUnits?.plus(postSnapshotLiability)
+                    ?.plus(priorLiabilityDelta)?.minus(legacySettlementAdjustment)
+                    ?: owner.outstandingMinorUnits,
+                interactionOutstandingCheckpointMinorUnits = outstandingSnapshotMinorUnits
+                    ?.plus(postSnapshotLiability)?.plus(priorLiabilityDelta)?.minus(legacySettlementAdjustment)
+                    ?: owner.interactionOutstandingCheckpointMinorUnits,
+                lastReportedBalanceMinorUnits = balanceSnapshotMinorUnits ?: owner.lastReportedBalanceMinorUnits,
+                lastReportedAtEpochMillis = snapshotAtEpochMillis ?: owner.lastReportedAtEpochMillis,
+                updatedAtEpochMillis = now
+            )
+            accountDao.update(updatedOwner)
+            syncTransactionEffects(
+                accounts = context.ledgerAccounts,
+                all = all,
+                previousAccounts = all.filter { it.id in allAccountIds }
+                    .associateBy { it.id }
+            )
+            effectDao.rebaseAccount(owner.id)
+        }
     }
 
     private suspend fun recalculate(accounts: List<AccountEntity>, all: List<AccountEntity>) {
         if (accounts.isEmpty()) return
-        val byId = all.associateBy { it.id }
-        val owners = accounts.map { ownerOf(it, byId) }.distinctBy { it.id }
-        val states = owners.associateWith { balanceStateFor(it, all) }
-        for (account in accounts) {
-            val owner = ownerOf(account, byId)
-            persist(account, owner, states.getValue(owner), all)
+        val requestedIds = accounts.map { it.id }.toSet()
+        val refreshIds = affectedAccountIds(accounts, all)
+        val refreshAccounts = accountDao.findByIds(refreshIds)
+        val beforeSyncById = refreshAccounts.associateBy { it.id }
+        val ownersToInitialize = refreshAccounts.map { ownerOf(it, beforeSyncById) }.distinctBy { it.id }
+        for (owner in ownersToInitialize) {
+            if (owner.interactionBalanceCheckpointMinorUnits == null ||
+                (owner.accountType == AccountType.CREDIT_CARD && owner.interactionOutstandingCheckpointMinorUnits == null)
+            ) {
+                accountDao.update(
+                    owner.copy(
+                        // Preserve the balance the user already had. Historical rows cannot
+                        // prove whether an old stored value is correct, so startup never
+                        // replaces it with a reconstruction.
+                        interactionBalanceCheckpointMinorUnits = owner.interactionBalanceCheckpointMinorUnits
+                            ?: owner.currentBalanceMinorUnits,
+                        interactionOutstandingCheckpointMinorUnits = if (owner.accountType == AccountType.CREDIT_CARD) {
+                            owner.interactionOutstandingCheckpointMinorUnits ?: owner.outstandingMinorUnits ?: 0L
+                        } else owner.interactionOutstandingCheckpointMinorUnits
+                    )
+                )
+            }
         }
-        refreshCreditCardStatements(accounts)
+        val refreshedAll = accountDao.findAll()
+        val refreshedById = refreshedAll.associateBy { it.id }
+        val accountsToRefresh = refreshedAll.filter { it.id in refreshIds }
+        syncTransactionEffects(accountsToRefresh, refreshedAll, beforeSyncById)
+        val byId = refreshedById
+        val persistAccounts = refreshedAll.filter { it.id in requestedIds || it.id in refreshIds }
+        val owners = persistAccounts.map { ownerOf(it, byId) }.distinctBy { it.id }
+        val states = owners.associateWith { balanceStateFor(it, refreshedAll) }
+        for (account in persistAccounts) {
+            val owner = ownerOf(account, byId)
+            persist(account, owner, states.getValue(owner), refreshedAll)
+        }
+        refreshCreditCardStatements(persistAccounts)
+    }
+
+    /**
+     * Reconcile transaction effects by stable transaction ID, independently of occurrence
+     * dates. Baseline effects are immutable until the user establishes a new checkpoint;
+     * current effects follow transaction edits, account moves and deletions.
+     */
+    private suspend fun syncTransactionEffects(
+        accounts: List<AccountEntity>,
+        all: List<AccountEntity>,
+        previousAccounts: Map<Long, AccountEntity>
+    ) {
+        if (accounts.isEmpty()) return
+        val accountIds = accounts.map { it.id }.toSet()
+        val transactions = accounts.flatMap { transactionDao.findByAccount(it.id) }.distinctBy { it.id }
+        val existing = effectDao.findForAccounts(accountIds)
+        val effectsByTransaction = existing.groupBy { it.transactionId }
+        val inserts = mutableListOf<AccountTransactionEffectEntity>()
+        val updates = mutableListOf<AccountTransactionEffectEntity>()
+        val processed = mutableSetOf<Long>()
+
+        for (transaction in transactions) {
+            processed += transaction.id
+            val source = all.firstOrNull { it.id == transaction.accountId } ?: continue
+            val owner = contextFor(source, all).owner
+            val semantics = TransactionClassifier.classify(
+                transaction.txnSubType, transaction.txnKind, owner.accountType
+            )
+            val movement = AccountingEngine.movementFor(
+                semantics, transaction.creditMinorUnits, transaction.debitMinorUnits
+            )
+            val current = mapOf(owner.id to (movement.ledgerDeltaMinorUnits to movement.cardOutstandingDeltaMinorUnits))
+            val oldRows = effectsByTransaction[transaction.id].orEmpty().associateBy { it.accountId }
+            val targetIds = oldRows.keys + current.keys
+            val isUninitializedAccount = previousAccounts[owner.id]?.interactionBalanceCheckpointMinorUnits == null
+            for (targetId in targetIds) {
+                val old = oldRows[targetId]
+                val newEffect = current[targetId] ?: (0L to 0L)
+                if (old == null) {
+                    val baseline = if (isUninitializedAccount) newEffect else (0L to 0L)
+                    inserts += AccountTransactionEffectEntity(
+                        transactionId = transaction.id,
+                        accountId = targetId,
+                        baselineBalanceEffectMinorUnits = baseline.first,
+                        currentBalanceEffectMinorUnits = newEffect.first,
+                        baselineLiabilityEffectMinorUnits = baseline.second,
+                        currentLiabilityEffectMinorUnits = newEffect.second
+                    )
+                } else if (old.currentBalanceEffectMinorUnits != newEffect.first ||
+                    old.currentLiabilityEffectMinorUnits != newEffect.second
+                ) {
+                    updates += old.copy(
+                        currentBalanceEffectMinorUnits = newEffect.first,
+                        currentLiabilityEffectMinorUnits = newEffect.second
+                    )
+                }
+            }
+        }
+
+        // A missing transaction means it was deleted. Keep its baseline row and clear only the
+        // current effect so retries cannot reverse the deletion more than once.
+        existing.filter { it.transactionId !in processed }.forEach { old ->
+            if (old.currentBalanceEffectMinorUnits != 0L || old.currentLiabilityEffectMinorUnits != 0L) {
+                updates += old.copy(
+                    currentBalanceEffectMinorUnits = 0L,
+                    currentLiabilityEffectMinorUnits = 0L
+                )
+            }
+        }
+        if (inserts.isNotEmpty()) effectDao.insertIgnore(inserts)
+        if (updates.isNotEmpty()) effectDao.update(updates.distinctBy { it.transactionId to it.accountId })
     }
 
     /**
@@ -169,24 +398,26 @@ class AccountingService @Inject constructor(
      * ledger, so enabling this model never makes historical card spending disappear twice.
      */
     suspend fun preserveExistingLinkedBalances() {
-        val all = accountDao.findAll()
-        val now = System.currentTimeMillis()
-        for (parent in all) {
-            if (all.none { it.parentAccountId == parent.id }) continue
-            val derived = derivedBalancesFor(parent, all).autoBalanceMinorUnits
-            // Keep an existing user's stated balance/timestamp; only re-anchor the offset so the
-            // displayed value is unchanged once child rows start participating in the ledger.
-            accountDao.update(
-                parent.copy(
-                    manualBalanceOverrideMinorUnits = parent.manualBalanceOverrideMinorUnits
-                        ?: parent.currentBalanceMinorUnits,
-                    manualBalanceOverrideAtEpochMillis = parent.manualBalanceOverrideAtEpochMillis ?: now,
-                    manualBalanceAdjustmentMinorUnits = AccountingEngine.checkpointAdjustment(
-                        enteredBalanceMinorUnits = parent.currentBalanceMinorUnits,
-                        derivedBalanceMinorUnits = derived
+        database.withTransaction {
+            val all = accountDao.findAll()
+            // On first startup there is no interaction projection yet. Let migration bootstrap
+            // each account from its stored value and baseline the ledger instead of turning a
+            // possibly stale display into a new checkpoint here.
+            if (all.any { it.interactionBalanceCheckpointMinorUnits == null }) return@withTransaction
+            syncTransactionEffects(all, all, all.associateBy { it.id })
+            for (account in all) {
+                effectDao.rebaseAccount(account.id)
+                if (account.parentAccountId != null) continue
+                accountDao.update(
+                    account.copy(
+                        interactionBalanceCheckpointMinorUnits = account.currentBalanceMinorUnits,
+                        interactionOutstandingCheckpointMinorUnits = if (account.accountType == AccountType.CREDIT_CARD) {
+                            account.outstandingMinorUnits
+                        } else account.interactionOutstandingCheckpointMinorUnits,
+                        updatedAtEpochMillis = System.currentTimeMillis()
                     )
                 )
-            )
+            }
         }
     }
 
@@ -205,10 +436,7 @@ class AccountingService @Inject constructor(
         }) {
             val bank = card.parentAccountId?.let { byId[it] }
             if (bank == null || bank.accountType != AccountType.BANK) continue
-            val standaloneDerived = derivedBalancesFor(card.copy(parentAccountId = null))
-                .autoBalanceMinorUnits
             val metadata = AccountTypeMetadataCodec.decode(card.metadataJson)
-            val statedBalance = card.currentBalanceMinorUnits
             accountDao.update(
                 card.copy(
                     parentAccountId = null,
@@ -218,12 +446,9 @@ class AccountingService @Inject constructor(
                                 .takeIf { it.isNotBlank() } ?: bank.id.toString()
                         )
                     ),
-                    manualBalanceOverrideMinorUnits = statedBalance,
-                    manualBalanceOverrideAtEpochMillis = card.manualBalanceOverrideAtEpochMillis ?: now,
-                    manualBalanceAdjustmentMinorUnits = AccountingEngine.checkpointAdjustment(
-                        enteredBalanceMinorUnits = statedBalance,
-                        derivedBalanceMinorUnits = standaloneDerived
-                    ),
+                    // Leave the interaction checkpoint unset so first reconciliation captures
+                    // this preserved value and baselines the detached historical ledger once.
+                    interactionBalanceCheckpointMinorUnits = null,
                     updatedAtEpochMillis = now
                 )
             )
@@ -234,17 +459,16 @@ class AccountingService @Inject constructor(
     suspend fun repairAndRecalculateAll() {
         database.withTransaction {
             accountDao.repairMoneyviewCashAccount()
-            // Anchor both sides of a legacy prepaid funding link BEFORE detaching it: the bank's
-            // visible balance came from the old consolidated ledger and must not move either.
-            preserveExistingLinkedBalances()
             repairPrepaidFundingLinks()
             recalculateAll()
         }
     }
 
     suspend fun recalculateAll() {
-        val all = accountDao.findAll()
-        recalculate(all, all)
+        database.withTransaction {
+            val all = accountDao.findAll()
+            recalculate(all, all)
+        }
     }
 
     /**
@@ -266,9 +490,8 @@ class AccountingService @Inject constructor(
         // ----------------------------------------------------------------
         // Balance (non-card accounts)
         // ----------------------------------------------------------------
-        // Auto balance is what the account would show with no user checkpoint. It is the same
-        // formula every screen uses; the checkpoint is an offset on top of it, never a
-        // replacement history.
+        // Keep the chronological calculation as a diagnostic/reporting value. It never
+        // overwrites the interaction-driven current balance below.
         val autoBalance = when (owner.balanceSource) {
             AccountBalanceSource.ESTIMATED -> if (state.lastReportedBalanceMinorUnits != null) {
                 state.lastReportedBalanceMinorUnits + state.adjustedCreditMinorUnits - state.adjustedDebitMinorUnits
@@ -278,9 +501,7 @@ class AccountingService @Inject constructor(
             AccountBalanceSource.REPORTED -> owner.lastReportedBalanceMinorUnits ?: state.calculatedBalanceMinorUnits
         }
 
-        // Legacy upgrade path: older builds stored only an absolute override plus the already
-        // displayed current balance. Capture the equivalent durable offset once, so the value
-        // the user was seeing is preserved and later (including backdated) movements apply.
+        // Preserve legacy fields for backup compatibility. They no longer drive current balance.
         var balanceAdjustment = owner.manualBalanceAdjustmentMinorUnits
         if (!isCard && owner.manualBalanceOverrideMinorUnits != null && balanceAdjustment == null) {
             balanceAdjustment = AccountingEngine.checkpointAdjustment(
@@ -288,24 +509,19 @@ class AccountingService @Inject constructor(
                 derivedBalanceMinorUnits = autoBalance
             )
         }
-        val displayedBalance = if (!isCard && owner.manualBalanceOverrideMinorUnits != null) {
-            AccountingEngine.effectiveBalanceWithCheckpoint(autoBalance, balanceAdjustment)
-        } else {
-            autoBalance
-        }
+        val interactionCheckpoint = owner.interactionBalanceCheckpointMinorUnits
+            ?: owner.currentBalanceMinorUnits
+        val displayedBalance = interactionCheckpoint + effectDao.balanceDeltaForAccount(owner.id)
 
         // ----------------------------------------------------------------
         // Credit-card outstanding
         // ----------------------------------------------------------------
-        // The engine's outstanding walk is authoritative when the card has reported statement
-        // snapshots. Cards created in-app have no snapshot history, so the same walk from zero
-        // is used. The user checkpoint is applied as an offset on top of that base, which is
-        // what makes an edited outstanding survive every recalculation while future purchases
-        // and payments still move it.
+        // Keep the old chronological outstanding walk for migration diagnostics only. The
+        // interaction checkpoint plus transaction effects below drives live card liability.
         var checkpointAmount = owner.outstandingCheckpointMinorUnits
         var checkpointAt = owner.outstandingCheckpointAtEpochMillis
         val checkpointWatermark = owner.outstandingCheckpointTransactionId
-        val baseOutstanding = if (isCard) {
+        val historicalOutstanding = if (isCard) {
             if (checkpointAmount != null && checkpointWatermark != null) {
                 val postCheckpoint = context.ledgerAccounts
                     .flatMap { transactionDao.findByAccount(it.id) }
@@ -321,7 +537,7 @@ class AccountingService @Inject constructor(
             // One-time capture of the value an existing user already sees.
             checkoutAdjustment = AccountingEngine.checkpointAdjustment(
                 enteredBalanceMinorUnits = owner.outstandingMinorUnits,
-                derivedBalanceMinorUnits = baseOutstanding
+                derivedBalanceMinorUnits = historicalOutstanding
             )
             checkpointAmount = owner.outstandingMinorUnits
             checkpointAt = owner.updatedAtEpochMillis
@@ -329,19 +545,15 @@ class AccountingService @Inject constructor(
         // A full-settlement discount is included in the card-side credit on current builds.
         // Only legacy rows where the card leg still equals the smaller bank debit are
         // subtracted here, so the same bill never reduces the outstanding twice.
-        val billSettlementAdjustments = if (isCard) {
-            billDao.sumUnreflectedSettlementAdjustmentsForAccount(
-                owner.id,
-                afterEpochMillis = checkpointAt ?: Long.MIN_VALUE
-            )
-        } else 0L
-        val baseEffectiveOutstanding = if (isCard) {
-            if (checkpointAmount != null && checkpointWatermark != null) baseOutstanding
-            else AccountingEngine.effectiveBalanceWithCheckpoint(baseOutstanding, checkoutAdjustment)
+        val baseOutstanding = if (isCard) {
+            owner.interactionOutstandingCheckpointMinorUnits
+                ?: owner.outstandingMinorUnits
+                ?: historicalOutstanding
         } else owner.outstandingMinorUnits
-        val effectiveOutstanding = if (baseEffectiveOutstanding != null) {
-            baseEffectiveOutstanding - billSettlementAdjustments
-        } else null
+        val baseEffectiveOutstanding = if (isCard && baseOutstanding != null) {
+            baseOutstanding + effectDao.liabilityDeltaForAccount(owner.id)
+        } else baseOutstanding
+        val effectiveOutstanding = baseEffectiveOutstanding
         // The limit the USER typed wins over the one the engine can derive from imported
         // statement snapshots - otherwise an imported card's limit could never be corrected.
         val creditLimit = if (isCard) {

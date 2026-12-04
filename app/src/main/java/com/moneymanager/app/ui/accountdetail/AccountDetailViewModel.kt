@@ -228,4 +228,30 @@ class AccountDetailViewModel @Inject constructor(
             onComplete(failureMessage)
         }
     }
+
+    fun clearConfirmedStatementAmount(accountId: Long, onComplete: (String?) -> Unit) {
+        viewModelScope.launch {
+            val failureMessage = runCatching {
+                database.withTransaction {
+                    val account = accountDao.findById(accountId)
+                        ?: error("Credit card no longer exists")
+                    require(account.accountType == AccountType.CREDIT_CARD) {
+                        "Account is not a credit card"
+                    }
+                    accountDao.update(
+                        account.copy(
+                            confirmedStatementAmountMinorUnits = null,
+                            confirmedStatementAtEpochMillis = null,
+                            calculatedStatementAtConfirmationMinorUnits = null,
+                            billAmountMinorUnits = account.calculatedStatementAmountMinorUnits
+                                ?: account.billAmountMinorUnits,
+                            updatedAtEpochMillis = System.currentTimeMillis()
+                        )
+                    )
+                }
+                creditCardBillingService.refreshCard(accountId)
+            }.exceptionOrNull()?.message
+            onComplete(failureMessage)
+        }
+    }
 }

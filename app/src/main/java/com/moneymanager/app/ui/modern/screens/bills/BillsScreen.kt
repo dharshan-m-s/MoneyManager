@@ -408,12 +408,8 @@ private fun BillPaymentDialog(
                         Column(Modifier.weight(1f)) {
                             Text("REMAINING", style = MmType.caption, color = MmColors.textSecondary, fontWeight = FontWeight.SemiBold)
                             Text(MoneyFormat.rupeesNoDecimals(Money(remainingDue)), style = MmType.amountTile, color = MmColors.textPrimary)
-                            Text(
-                                if (paidSoFar > 0L) "${MoneyFormat.rupeesNoDecimals(Money(paidSoFar))} already paid"
-                                else "Total bill ${MoneyFormat.rupeesNoDecimals(Money(totalDue))}",
-                                style = MmType.caption,
-                                color = MmColors.textSecondary
-                            )
+                            Text("Statement total  ${MoneyFormat.rupeesNoDecimals(Money(totalDue))}", style = MmType.caption, color = MmColors.textSecondary)
+                            Text("Already paid  ${MoneyFormat.rupeesNoDecimals(Money(paidSoFar))}", style = MmType.caption, color = MmColors.textSecondary)
                         }
                         Box(
                             Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MmColors.accent.copy(alpha = 0.12f)),
@@ -840,7 +836,7 @@ private fun BillCard(
     }
 
     // What still has to be paid: the remaining part of the amount due after recorded payments.
-    val amountRemainingMinor = next?.let { it.amountDueMinorUnits - it.paidAmountMinorUnits }
+    val amountRemainingMinor = next?.let { (it.amountDueMinorUnits - it.paidAmountMinorUnits).coerceAtLeast(0L) }
         ?: row.bill.estimatedAmountMinorUnits
 
     MmCard(

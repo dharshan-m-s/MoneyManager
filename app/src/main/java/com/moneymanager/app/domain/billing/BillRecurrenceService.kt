@@ -186,8 +186,8 @@ class BillRecurrenceService @Inject constructor(
 
     /**
      * Card-linked bills are a projection of the card's per-cycle statements. A paid instance is
-     * history and is never rewritten; an unpaid instance stores `statement + paid` so the row's
-     * displayed remainder still equals the statement after a partial payment.
+     * history and is never rewritten; an unpaid instance stores the original statement total,
+     * while payment allocations separately determine the remaining payable amount.
      *
      * The template's estimate mirrors the NEXT occurrence the user has to pay (not the card's
      * whole running outstanding), which is the number the card/bill edit forms show.
@@ -226,7 +226,9 @@ class BillRecurrenceService @Inject constructor(
                 instance.dueDateEpochMillis,
                 now
             ) ?: return@forEach
-            val desired = statement + instance.paidAmountMinorUnits
+            // amountDue is the original statement total. Payments remain in their own
+            // allocation rows and only reduce the separately displayed remaining amount.
+            val desired = statement
             if (instance.amountDueMinorUnits != desired) {
                 billDao.updateInstance(instance.copy(amountDueMinorUnits = desired))
             }

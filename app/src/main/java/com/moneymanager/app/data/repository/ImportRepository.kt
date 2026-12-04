@@ -154,9 +154,13 @@ class ImportRepository @Inject constructor(
 
                 val hasMeaningfulSnapshot = when (candidate.accountType) {
                     com.moneymanager.app.domain.model.AccountType.CREDIT_CARD ->
-                        candidate.outstandingSnapshot?.minorUnits != 0L ||
-                            candidate.availableLimitSnapshot?.minorUnits != 0L
-                    else -> candidate.balanceSnapshot?.minorUnits != 0L
+                        candidate.outstandingSnapshot != null ||
+                            candidate.availableLimitSnapshot != null
+                    com.moneymanager.app.domain.model.AccountType.CASH ->
+                        candidate.balanceSnapshot != null ||
+                            (candidate.txnKind == com.moneymanager.app.domain.model.TxnKind.CASH_FORWARD_RESTORE &&
+                                candidate.credit.minorUnits != 0L)
+                    else -> candidate.balanceSnapshot != null
                 }
                 if (hasMeaningfulSnapshot) {
                     val prev = lastSnapshotByAccount[account.id]
@@ -181,13 +185,24 @@ class ImportRepository @Inject constructor(
             // Seed each touched account's live balance/outstanding/limit from its last
             // historical snapshot - once, after all rows are in, not recalculated per-row.
             for ((accountId, lastCandidate) in lastSnapshotByAccount) {
+                val cashForwardBalance = lastCandidate.takeIf {
+                    it.accountType == com.moneymanager.app.domain.model.AccountType.CASH &&
+                        it.txnKind == com.moneymanager.app.domain.model.TxnKind.CASH_FORWARD_RESTORE
+                }?.credit?.minorUnits
+                val balanceSnapshot = lastCandidate.balanceSnapshot?.minorUnits ?: cashForwardBalance
                 accountRepository.seedBalanceFromLastSnapshot(
                     accountId = accountId,
-                    lastBalanceSnapshot = lastCandidate.balanceSnapshot?.minorUnits,
+                    lastBalanceSnapshot = balanceSnapshot,
                     lastOutstandingSnapshot = lastCandidate.outstandingSnapshot?.minorUnits,
                     lastAvailableLimitSnapshot = lastCandidate.availableLimitSnapshot?.minorUnits,
                     lastSnapshotAtEpochMillis = lastCandidate.occurredAtEpochMillis,
                     now = now
+                )
+                accountingService.rebaseImportedSnapshot(
+                    accountId = accountId,
+                    balanceSnapshotMinorUnits = balanceSnapshot,
+                    outstandingSnapshotMinorUnits = lastCandidate.outstandingSnapshot?.minorUnits,
+                    snapshotAtEpochMillis = lastCandidate.occurredAtEpochMillis
                 )
             }
 

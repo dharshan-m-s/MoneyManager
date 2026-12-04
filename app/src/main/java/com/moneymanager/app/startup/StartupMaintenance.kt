@@ -52,6 +52,11 @@ class StartupMaintenance @Inject constructor(
             prefs.edit()
                 .putInt(AccountingRepairPrefs.VERSION_KEY, AccountingRepairPrefs.CURRENT_VERSION)
                 .apply()
+        } else {
+            // Room backups can be restored independently of the companion preference file.
+            // Reconciliation is idempotent, so always run the event projection once on startup
+            // to initialize any checkpoint columns introduced by a database-only restore.
+            accountingService.recalculateAll()
         }
 
         // Reconcile after any repair has finished. Running this under the same lock prevents

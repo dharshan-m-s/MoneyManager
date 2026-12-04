@@ -356,6 +356,30 @@ object AppDatabaseMigrations {
         }
     }
 
+    /** Add interaction-driven account checkpoints and a stable per-transaction effect projection.
+     *  Existing balances are retained as legacy checkpoints; transaction effects are backfilled
+     *  on the first reconciliation so the migration never guesses a replacement balance. */
+    val MIGRATION_16_17 = object : Migration(16, 17) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `interactionBalanceCheckpointMinorUnits` INTEGER")
+            db.execSQL("ALTER TABLE `accounts` ADD COLUMN `interactionOutstandingCheckpointMinorUnits` INTEGER")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `account_transaction_effects` (" +
+                    "`transactionId` INTEGER NOT NULL, " +
+                    "`accountId` INTEGER NOT NULL, " +
+                    "`baselineBalanceEffectMinorUnits` INTEGER NOT NULL, " +
+                    "`currentBalanceEffectMinorUnits` INTEGER NOT NULL, " +
+                    "`baselineLiabilityEffectMinorUnits` INTEGER NOT NULL, " +
+                    "`currentLiabilityEffectMinorUnits` INTEGER NOT NULL, " +
+                    "PRIMARY KEY(`transactionId`, `accountId`))"
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_account_transaction_effects_accountId` " +
+                    "ON `account_transaction_effects` (`accountId`)"
+            )
+        }
+    }
+
     /**
      * Add new migrations above this line. Each migration must:
      * 1. Be backward-safe (can't drop columns used by older code)
@@ -378,12 +402,13 @@ object AppDatabaseMigrations {
         MIGRATION_12_13,
         MIGRATION_13_14,
         MIGRATION_14_15,
-        MIGRATION_15_16
+        MIGRATION_15_16,
+        MIGRATION_16_17
     )
 
     /**
      * Returns the latest database version. Used by DatabaseModule to set the version
      * parameter dynamically so it stays in sync with migrations.
      */
-    fun latestVersion(): Int = 16
+    fun latestVersion(): Int = 17
 }

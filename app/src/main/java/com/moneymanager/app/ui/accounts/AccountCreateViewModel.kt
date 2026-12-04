@@ -245,6 +245,7 @@ class AccountCreateViewModel @Inject constructor(
                     businessPersonal = s.businessPersonal,
                     openingBalanceMinorUnits = initialBalance,
                     currentBalanceMinorUnits = initialBalance,
+                    interactionBalanceCheckpointMinorUnits = initialBalance,
                     parentAccountId = if (type == AccountType.DEBIT_CARD) {
                         if (mode == BankAccountLinkMode.EXISTING) s.parentBankId else null
                     } else null,
@@ -273,6 +274,7 @@ class AccountCreateViewModel @Inject constructor(
                                 businessPersonal = s.businessPersonal,
                                 openingBalanceMinorUnits = amount,
                                 currentBalanceMinorUnits = amount,
+                                interactionBalanceCheckpointMinorUnits = amount,
                                 manualBalanceOverrideMinorUnits = amount.takeIf { it != 0L },
                                 manualBalanceOverrideAtEpochMillis = now.takeIf { amount != 0L },
                                 manualBalanceAdjustmentMinorUnits = amount.takeIf { it != 0L }?.let {
@@ -294,7 +296,6 @@ class AccountCreateViewModel @Inject constructor(
                         type == AccountType.DEBIT_CARD && mode == BankAccountLinkMode.EXISTING
                     }
                     if (linkedParent != null) {
-                        accountingService.preserveExistingLinkedBalances()
                         accountingService.recalculateAccounts(setOf(id, linkedParent))
                     } else {
                         accountingService.recalculateAccounts(setOf(id))

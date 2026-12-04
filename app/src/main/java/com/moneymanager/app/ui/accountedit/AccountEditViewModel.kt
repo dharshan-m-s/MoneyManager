@@ -301,6 +301,9 @@ class AccountEditViewModel @Inject constructor(
                 database.withTransaction {
                     accountDao.update(updated)
                     if (updatedCheckpoint != null) accountDao.update(updatedCheckpoint)
+                    if (shouldWriteCheckpoint && entered != null) {
+                        accountingService.establishBalanceCheckpoint(checkpointTarget.id, entered)
+                    }
                     val parentChanged = a.parentAccountId != updated.parentAccountId
                     if (parentChanged) accountingService.preserveExistingLinkedBalances()
                     val affected = setOf(updated.id) +

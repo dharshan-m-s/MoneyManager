@@ -336,6 +336,9 @@ class CreditCardFormViewModel @Inject constructor(
                                 updatedAtEpochMillis = now
                             )
                         )
+                        if (s.outstandingEdited) {
+                            accountingService.establishOutstandingCheckpoint(cardId, outstanding)
+                        }
                         accountingService.recalculateAccounts(setOf(cardId))
                     }
                 } else {
@@ -364,6 +367,8 @@ class CreditCardFormViewModel @Inject constructor(
                                 openingBalanceMinorUnits = 0,
                                 currentBalanceMinorUnits = 0,
                                 outstandingMinorUnits = outstanding,
+                                interactionBalanceCheckpointMinorUnits = 0L,
+                                interactionOutstandingCheckpointMinorUnits = outstanding,
                                 outstandingCheckpointMinorUnits = outstanding,
                                 outstandingCheckpointAtEpochMillis = now,
                                 outstandingCheckpointTransactionId = 0L,

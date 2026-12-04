@@ -689,7 +689,7 @@ private fun BillCard(
     }
 
     // What still has to be paid: the remaining part of the amount due after recorded payments.
-    val amountRemainingMinor = next?.let { it.amountDueMinorUnits - it.paidAmountMinorUnits }
+    val amountRemainingMinor = next?.let { (it.amountDueMinorUnits - it.paidAmountMinorUnits).coerceAtLeast(0L) }
         ?: row.bill.estimatedAmountMinorUnits
 
     MmCard(
