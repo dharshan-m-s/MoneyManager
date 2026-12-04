@@ -211,8 +211,7 @@ fun BillFormScreen(
                     onValueChange = {
                         viewModel.onField { copy(estimatedAmount = it, estimatedAmountEdited = true) }
                     },
-                    label = "Estimated amount",
-                    supportingText = "An estimate until the actual bill is reconciled"
+                    label = "Bill amount"
                 )
             }
 

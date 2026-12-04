@@ -68,6 +68,21 @@ class BillRecurrenceService @Inject constructor(
      */
     suspend fun reconcileAfterEdit(billId: Long, now: Long = System.currentTimeMillis()) {
         val bill = billDao.findById(billId) ?: return
+        // The bill card and payment dialog read the next unpaid occurrence, not the template.
+        // Re-price every unpaid, untouched occurrence so an edited amount is visible there
+        // even when auto-generation created the occurrence before the template was changed.
+        // Partial and paid occurrences retain their original total as payment history.
+        if (bill.linkedAccountId == null) {
+            billDao.findInstancesForBill(bill.id)
+                .filter { !it.paid && it.paidAmountMinorUnits == 0L }
+                .forEach { instance ->
+                    if (instance.amountDueMinorUnits != bill.estimatedAmountMinorUnits) {
+                        billDao.updateInstance(
+                            instance.copy(amountDueMinorUnits = bill.estimatedAmountMinorUnits)
+                        )
+                    }
+                }
+        }
         if (!bill.active) {
             // A disabled bill has no schedule to reconcile, but its card projection still
             // has to track the card (or keep a valid manual estimate).

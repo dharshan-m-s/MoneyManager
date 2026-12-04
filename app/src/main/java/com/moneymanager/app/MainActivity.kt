@@ -62,13 +62,8 @@ class MainActivity : FragmentActivity() {
 
         val prefs = getSharedPreferences(settingsPrefsName, Context.MODE_PRIVATE)
 
-        // Reconcile the persisted transaction-effect projection before account data is read.
-        // The run is idempotent and also initializes checkpoints after a database-only restore.
-        // One-time legacy repairs remain version-gated inside StartupMaintenance.
-        //
-        // The application process starts the same maintenance pass from MoneyManagerApp; the
-        // shared lock inside StartupMaintenance makes the two passes deterministic so neither
-        // can overwrite the other's freshly repaired card/bill state with a stale copy.
+        // Repairs run once when the accounting version changes or after a backup restore.
+        // The regular launch path returns immediately after the version preference check.
         lifecycleScope.launch(Dispatchers.IO) {
             startupMaintenance.run()
         }

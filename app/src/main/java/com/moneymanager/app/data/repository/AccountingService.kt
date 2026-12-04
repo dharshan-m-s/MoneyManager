@@ -202,7 +202,10 @@ class AccountingService @Inject constructor(
                 .distinctBy { it.id }
             val allAccountIds = context.ledgerAccounts.map { it.id }.toSet()
             val allTransactions = transactionDao.findAllForExport()
-            val existingEffects = effectDao.findForTransactions(allTransactions.map { it.id }.toSet())
+            // Query by the single owner account rather than binding every transaction ID.
+            // Large historical imports can exceed SQLite's host-parameter limit (999 on many
+            // devices), which otherwise aborts the entire CSV import during snapshot rebasing.
+            val existingEffects = effectDao.findForAccount(owner.id)
                 .associateBy { it.transactionId to it.accountId }
             val priorBalanceDelta = if (snapshotAtEpochMillis == null) {
                 effectDao.balanceDeltaForAccount(owner.id)

@@ -158,7 +158,7 @@ class ImportRepository @Inject constructor(
                             candidate.availableLimitSnapshot != null
                     com.moneymanager.app.domain.model.AccountType.CASH ->
                         candidate.balanceSnapshot != null ||
-                            (candidate.txnKind == com.moneymanager.app.domain.model.TxnKind.CASH_FORWARD_RESTORE &&
+                            (candidate.txnSubType == com.moneymanager.app.domain.model.TxnSubType.CREDIT_CASH_FORWARD &&
                                 candidate.credit.minorUnits != 0L)
                     else -> candidate.balanceSnapshot != null
                 }
@@ -187,7 +187,7 @@ class ImportRepository @Inject constructor(
             for ((accountId, lastCandidate) in lastSnapshotByAccount) {
                 val cashForwardBalance = lastCandidate.takeIf {
                     it.accountType == com.moneymanager.app.domain.model.AccountType.CASH &&
-                        it.txnKind == com.moneymanager.app.domain.model.TxnKind.CASH_FORWARD_RESTORE
+                        it.txnSubType == com.moneymanager.app.domain.model.TxnSubType.CREDIT_CASH_FORWARD
                 }?.credit?.minorUnits
                 val balanceSnapshot = lastCandidate.balanceSnapshot?.minorUnits ?: cashForwardBalance
                 accountRepository.seedBalanceFromLastSnapshot(

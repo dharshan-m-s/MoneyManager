@@ -12,6 +12,9 @@ interface AccountTransactionEffectDao {
     @Query("SELECT * FROM account_transaction_effects WHERE accountId IN (:accountIds)")
     suspend fun findForAccounts(accountIds: Set<Long>): List<AccountTransactionEffectEntity>
 
+    @Query("SELECT * FROM account_transaction_effects WHERE accountId = :accountId")
+    suspend fun findForAccount(accountId: Long): List<AccountTransactionEffectEntity>
+
     @Query("SELECT * FROM account_transaction_effects WHERE transactionId IN (:transactionIds)")
     suspend fun findForTransactions(transactionIds: Set<Long>): List<AccountTransactionEffectEntity>
 

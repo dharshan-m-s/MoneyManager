@@ -59,15 +59,15 @@ sealed class MoneyviewMappingResult {
 
 object MoneyviewRowMapper {
 
-    fun map(row: MoneyviewRawRow): MoneyviewMappingResult {
+    fun map(row: MoneyviewRawRow, amountsAreMinorUnits: Boolean = false): MoneyviewMappingResult {
         val epochMillis = MoneyviewDateParser.parseToEpochMillis(row.date)
             ?: return problem(row, "unparseable date: '${row.date}'")
 
         // Credit/Debit must be present and numeric - a row with garbage in these fields
         // cannot be safely imported as a financial record.
-        val credit = Money.fromCsvString(row.credit)
+        val credit = parseAmount(row.credit, amountsAreMinorUnits)
             ?: return problem(row, "unparseable Credit amount: '${row.credit}'")
-        val debit = Money.fromCsvString(row.debit)
+        val debit = parseAmount(row.debit, amountsAreMinorUnits)
             ?: return problem(row, "unparseable Debit amount: '${row.debit}'")
 
         val txnType = TxnType.from(row.type)
@@ -98,9 +98,9 @@ object MoneyviewRowMapper {
             accountType = AccountType.from(row.accountType),
             credit = credit,
             debit = debit,
-            balanceSnapshot = Money.fromCsvString(row.balance),
-            outstandingSnapshot = Money.fromCsvString(row.outstanding),
-            availableLimitSnapshot = Money.fromCsvString(row.availableLimit),
+            balanceSnapshot = parseAmount(row.balance, amountsAreMinorUnits),
+            outstandingSnapshot = parseAmount(row.outstanding, amountsAreMinorUnits),
+            availableLimitSnapshot = parseAmount(row.availableLimit, amountsAreMinorUnits),
             notes = cleanText(row.notes),
             reimbursable = parseBoolean(row.reimbursable),
             reimbursed = parseBoolean(row.reimbursed),
@@ -112,6 +112,13 @@ object MoneyviewRowMapper {
         return MoneyviewMappingResult.Ok(
             candidate.copy(dedupeFingerprint = fingerprint(candidate))
         )
+    }
+
+    private fun parseAmount(raw: String?, amountsAreMinorUnits: Boolean): Money? {
+        if (!amountsAreMinorUnits) return Money.fromCsvString(raw)
+        val value = raw?.trim()?.takeUnless { it.isEmpty() || it.equals("null", ignoreCase = true) }
+            ?: return null
+        return value.toLongOrNull()?.let(::Money)
     }
 
     /** "null" (source's literal sentinel string) and blank both mean "no value". Also strips a

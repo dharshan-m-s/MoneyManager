@@ -46,12 +46,25 @@ class CreditCardStatementService @Inject constructor(
     suspend fun statementForCycle(
         card: AccountEntity,
         cycle: AccountingEngine.BillingCycleWindow,
-        nowEpochMillis: Long
+        nowEpochMillis: Long,
+        calculatedAmountMinorUnits: Long? = null
     ): Long? {
         if (card.statementCycleStartEpochMillis == cycle.startInclusive) {
-            card.confirmedStatementAmountMinorUnits?.let { return it }
+            card.confirmedStatementAmountMinorUnits?.let { confirmed ->
+                // Keep the issuer-confirmed correction, but carry through ledger changes
+                // entered after confirmation. This includes a purchase added late with its
+                // occurrence date corrected into an already-closed cycle.
+                val calculatedNow = calculatedAmountMinorUnits
+                    ?: calculatedStatementForCycle(card, cycle, nowEpochMillis)
+                val calculatedAtConfirmation = card.calculatedStatementAtConfirmationMinorUnits
+                if (calculatedNow != null && calculatedAtConfirmation != null) {
+                    return (confirmed + (calculatedNow - calculatedAtConfirmation)).coerceAtLeast(0L)
+                }
+                return confirmed
+            }
         }
-        return calculatedStatementForCycle(card, cycle, nowEpochMillis)
+        return calculatedAmountMinorUnits
+            ?: calculatedStatementForCycle(card, cycle, nowEpochMillis)
     }
 
     /** Calculated ledger amount, excluding any user-confirmed bank statement correction. */

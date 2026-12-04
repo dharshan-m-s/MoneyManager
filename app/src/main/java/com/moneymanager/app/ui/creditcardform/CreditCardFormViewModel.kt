@@ -17,6 +17,7 @@ import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.repository.CreditCardBillingService
 import com.moneymanager.app.data.repository.CreditCardStatementService
 import com.moneymanager.app.data.repository.TransactionRepository
+import com.moneymanager.app.domain.accounting.AccountingEngine
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.billing.CreditCardEstimateMetadata
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.UUID
@@ -55,6 +57,7 @@ data class CreditCardFormState(
     val creditLimitEdited: Boolean = false,
     val billingCycleStartDay: Int = 1,
     val billingCycleSet: Boolean = true,
+    val billingCycleStartDateEpochMillis: Long? = nextBillingCycleStartDate(1, System.currentTimeMillis()),
     /** The due date of the card's next statement. It is DERIVED from the billing cycle (the
      *  statement closes at the end of the cycle and falls due a fixed credit period later)
      *  until the user picks one of their own. */
@@ -62,15 +65,14 @@ data class CreditCardFormState(
     /** True only when the user picks a new due date; preserves a 31st anchor when the loaded
      *  occurrence happens to be clamped to 28 February. */
     val dueDateEdited: Boolean = false,
-    /** The estimate used for a cycle that has not closed yet. The real statement is computed
-     *  from the card's own transactions - this is only the fallback. */
+    /** Auto-calculated purchases in the cycle after the statement due above. */
     val billAmount: String = "",
-    /** True only after the user deliberately edits the estimate. */
     val estimateEdited: Boolean = false,
-    /** The statement the next due date settles - computed, never typed. */
+    /** The statement due for the current payable cycle; users may confirm the issuer's value. */
     val currentStatement: String = "",
-    /** The cycle the statement above belongs to, e.g. "01 OCT - 31 OCT". */
     val currentCycleLabel: String = "",
+    val nextCycleLabel: String = "",
+    val statementDueEdited: Boolean = false,
     val autoPay: Boolean = false,
     val inactive: Boolean = false,
     val hideAccount: Boolean = false,
@@ -79,6 +81,7 @@ data class CreditCardFormState(
     val billerNameError: String? = null,
     val cardNumberError: String? = null,
     val outstandingError: String? = null,
+    val statementDueError: String? = null,
     val creditLimitError: String? = null,
     val billAmountError: String? = null,
     val saving: Boolean = false,
@@ -103,6 +106,14 @@ data class CreditCardFormState(
 
 private val dueDateZone = ZoneId.of("Asia/Kolkata")
 private val formDateFormatter = DateTimeFormatter.ofPattern("dd MMM yyyy")
+
+private fun nextBillingCycleStartDate(day: Int, now: Long): Long {
+    val today = Instant.ofEpochMilli(now).atZone(dueDateZone).toLocalDate()
+    fun dateIn(month: java.time.YearMonth) = month.atDay(day.coerceAtMost(month.lengthOfMonth()))
+    val thisMonth = dateIn(java.time.YearMonth.from(today))
+    val next = if (thisMonth.isBefore(today)) dateIn(java.time.YearMonth.from(today).plusMonths(1)) else thisMonth
+    return next.atStartOfDay(dueDateZone).toInstant().toEpochMilli()
+}
 
 @HiltViewModel
 class CreditCardFormViewModel @Inject constructor(
@@ -155,18 +166,14 @@ class CreditCardFormViewModel @Inject constructor(
             // the amount the user is about to pay.
             val statement = creditCardStatementService.statementDueFor(account, nextDue, now)
                 ?: creditCardStatementService.currentStatementMinorUnits(account)
-            // The estimate is the FOLLOWING cycle's charges, not the statement that is due.
-            // It therefore stays a different number from "Statement due" and keeps rolling as
-            // each cycle closes. A value the user typed for this occurrence is authoritative
-            // until that occurrence is paid or the bill rolls to the next one.
-            val estimate = if (linkedBill != null &&
-                CreditCardEstimateMetadata.isManualFor(account, nextDue)
-            ) {
-                linkedBill.estimatedAmountMinorUnits
-            } else {
-                creditCardStatementService.nextCycleEstimate(account, nextDue, now)
-            }
+            // Show next-cycle activity separately from the closed statement being paid.
+            val estimate = creditCardStatementService.nextCycleEstimate(account, nextDue, now)
             val settledCycle = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, nextDue)
+            val nextCycle = AccountingEngine.billingCycleWindowFor(
+                cycleStartDay,
+                settledCycle.endExclusive,
+                CreditCardStatement.zone
+            )
             _ui.value = CreditCardFormState(
                 editingAccountId = account.id,
                 billerName = InstitutionCatalog.resolve(account.institutionName),
@@ -179,12 +186,17 @@ class CreditCardFormViewModel @Inject constructor(
                 creditLimitEdited = false,
                 billingCycleStartDay = cycleStartDay,
                 billingCycleSet = account.billingCycleStartDay != null,
+                billingCycleStartDateEpochMillis = account.billingCycleStartDay?.let {
+                    nextBillingCycleStartDate(it, now)
+                },
                 dueDateEpochMillis = nextDue,
                 dueDateEdited = false,
                 billAmount = plain(Money(estimate)),
                 estimateEdited = false,
                 currentStatement = plain(Money(statement)),
                 currentCycleLabel = settledCycle.label,
+                nextCycleLabel = nextCycle.label,
+                statementDueEdited = false,
                 autoPay = account.autoPay,
                 autoGenerateBills = linkedBill?.autoGenerateBills ?: true,
                 inactive = !account.active,
@@ -202,6 +214,7 @@ class CreditCardFormViewModel @Inject constructor(
                 billerNameError = state.billerNameError?.takeIf { state.billerName == _ui.value.billerName },
                 cardNumberError = state.cardNumberError?.takeIf { state.cardNumber == _ui.value.cardNumber },
                 outstandingError = state.outstandingError?.takeIf { state.outstanding == _ui.value.outstanding },
+                statementDueError = state.statementDueError?.takeIf { state.currentStatement == _ui.value.currentStatement },
                 creditLimitError = state.creditLimitError?.takeIf { state.creditLimit == _ui.value.creditLimit },
                 billAmountError = state.billAmountError?.takeIf { state.billAmount == _ui.value.billAmount },
                 deleteBlockedMessage = null,
@@ -213,8 +226,13 @@ class CreditCardFormViewModel @Inject constructor(
     /** Issuer is always an explicit directory choice (or an explicit custom entry). */
     fun issuer(name: String) = onField { copy(billerName = InstitutionCatalog.resolve(name)) }
 
-    fun onBillingCycleStartDayChange(day: Int) = onField {
-        val next = copy(billingCycleStartDay = day, billingCycleSet = true)
+    fun onBillingCycleStartDateChange(epochMillis: Long) = onField {
+        val day = Instant.ofEpochMilli(epochMillis).atZone(dueDateZone).dayOfMonth
+        val next = copy(
+            billingCycleStartDay = day,
+            billingCycleSet = true,
+            billingCycleStartDateEpochMillis = epochMillis
+        )
         if (next.dueDateEdited) next
         else next.copy(
             dueDateEpochMillis = CreditCardStatement.defaultDueDate(
@@ -226,7 +244,17 @@ class CreditCardFormViewModel @Inject constructor(
 
     fun onDueDateChange(epochMillis: Long) = onField { copy(dueDateEpochMillis = epochMillis, dueDateEdited = true) }
     fun onBillAmountChange(raw: String) = onField { copy(billAmount = sanitiseAmount(raw), estimateEdited = true) }
-    fun onOutstandingChange(raw: String) = onField { copy(outstanding = sanitiseAmount(raw), outstandingEdited = true) }
+    fun onStatementDueChange(raw: String) = onField {
+        copy(currentStatement = sanitiseAmount(raw), statementDueEdited = true)
+    }
+    fun onOutstandingChange(raw: String) = onField {
+        val amount = sanitiseAmount(raw)
+        copy(
+            outstanding = amount,
+            outstandingEdited = true,
+            currentStatement = if (editingAccountId == null && !statementDueEdited) amount else currentStatement
+        )
+    }
     fun onCreditLimitChange(raw: String) = onField { copy(creditLimit = sanitiseAmount(raw), creditLimitEdited = true) }
 
     private fun sanitiseAmount(raw: String): String {
@@ -260,13 +288,24 @@ class CreditCardFormViewModel @Inject constructor(
             else -> null
         }
         val outstandingError = if (s.outstanding.isNotBlank() && parseAmount(s.outstanding) == null) "Enter a valid amount" else null
+        val enteredStatementDue = parseAmount(s.currentStatement)
+        val enteredOutstanding = parseAmount(s.outstanding) ?: 0L
+        val statementDueError = when {
+            s.statementDueEdited && enteredStatementDue == null -> "Enter a valid statement amount"
+            s.statementDueEdited && enteredStatementDue!! > enteredOutstanding ->
+                "Statement due cannot exceed the current outstanding"
+            else -> null
+        }
         val limitError = if (s.creditLimit.isNotBlank() && parseAmount(s.creditLimit) == null) "Enter a valid amount" else null
         val billError = if (s.billAmount.isNotBlank() && parseAmount(s.billAmount) == null) "Enter a valid amount" else null
-        if (billerError != null || cardError != null || outstandingError != null || limitError != null || billError != null) {
+        if (billerError != null || cardError != null || outstandingError != null ||
+            statementDueError != null || limitError != null || billError != null
+        ) {
             _ui.value = s.copy(
                 billerNameError = billerError,
                 cardNumberError = cardError,
                 outstandingError = outstandingError,
+                statementDueError = statementDueError,
                 creditLimitError = limitError,
                 billAmountError = billError
             )
@@ -326,7 +365,7 @@ class CreditCardFormViewModel @Inject constructor(
                                 creditLimitMinorUnits = limit,
                                 creditLimitOverrideMinorUnits = if (s.creditLimitEdited) limit else existing.creditLimitOverrideMinorUnits,
                                 availableLimitMinorUnits = limit?.let { it - effectiveOutstanding } ?: available,
-                                billingCycleStartDay = s.billingCycleStartDay,
+                                billingCycleStartDay = if (s.billingCycleSet) s.billingCycleStartDay else existing.billingCycleStartDay,
                                 dueDate = s.dueDateEpochMillis ?: existing.dueDate,
                                 autoPay = s.autoPay,
                                 // An archived card cannot be revived by a metadata/status edit.
@@ -404,6 +443,14 @@ class CreditCardFormViewModel @Inject constructor(
                     autoGenerateBills = s.autoGenerateBills,
                     now = now
                 )
+                if (s.statementDueEdited) {
+                    confirmStatementDue(
+                        cardId = cardId,
+                        dueEpochMillis = s.dueDateEpochMillis ?: now,
+                        amountMinorUnits = enteredStatementDue ?: error("Enter a valid statement amount"),
+                        now = now
+                    )
+                }
                 billId?.let { billRecurrenceService.reconcileAfterEdit(it, now) }
                 creditCardBillingService.refreshCard(cardId, now)
 
@@ -416,6 +463,30 @@ class CreditCardFormViewModel @Inject constructor(
                     error = "Could not save: ${e.message ?: "unknown error"}"
                 )
             }
+        }
+    }
+
+    private suspend fun confirmStatementDue(
+        cardId: Long,
+        dueEpochMillis: Long,
+        amountMinorUnits: Long,
+        now: Long
+    ) {
+        database.withTransaction {
+            val card = accountDao.findById(cardId) ?: error("Credit card no longer exists")
+            val cycle = CreditCardStatement.cycleSettledByDueDate(
+                card.billingCycleStartDay ?: 1,
+                dueEpochMillis
+            )
+            accountDao.update(card.copy(
+                billAmountMinorUnits = amountMinorUnits,
+                confirmedStatementAmountMinorUnits = amountMinorUnits,
+                confirmedStatementAtEpochMillis = now,
+                calculatedStatementAtConfirmationMinorUnits = card.calculatedStatementAmountMinorUnits,
+                statementCycleStartEpochMillis = cycle.startInclusive,
+                updatedAtEpochMillis = now
+            ))
+            accountingService.recalculateAccounts(setOf(cardId))
         }
     }
 

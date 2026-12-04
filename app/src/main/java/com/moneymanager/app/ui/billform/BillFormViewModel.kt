@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.billform
 
+import androidx.room.withTransaction
 import timber.log.Timber
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -7,7 +8,8 @@ import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.domain.billing.BillRecurrenceService
-import com.moneymanager.app.domain.billing.CreditCardEstimateMetadata
+import com.moneymanager.app.domain.billing.CreditCardStatement
+import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.BillEntity
 import com.moneymanager.app.data.local.entity.BillInstanceEntity
@@ -56,6 +58,7 @@ data class BillFormState(
 class BillFormViewModel @Inject constructor(
     private val billDao: BillDao,
     private val accountDao: AccountDao,
+    private val database: MoneyManagerDatabase,
     private val billRecurrenceService: BillRecurrenceService,
     private val backupManager: BackupManager
 ) : ViewModel() {
@@ -152,37 +155,42 @@ class BillFormViewModel @Inject constructor(
 
                 if (s.editingBillId != null) {
                     if (existing == null) return@launch
-                    billDao.update(existing.copy(
-                        billerName = s.billerName.trim(), billerType = s.billerType,
-                        accountReferenceId = s.accountReferenceId.ifBlank { null },
-                        nickname = s.nickname.ifBlank { s.billerName.trim() }, linkedAccountId = linkedCard,
-                        billingCycle = s.billingCycle, nextDueDateEpochMillis = dueMillis,
-                        scheduleAnchorDay = day,
-                        estimatedAmountMinorUnits = amount, reminderEnabled = s.reminderEnabled,
-                        reminderDaysBefore = reminderDays, autoPay = s.autoPay, active = !s.inactive,
-                        businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
-                        autoGenerateBills = s.autoGenerateBills, updatedAtEpochMillis = now
-                    ))
-                    linkedCard?.let {
-                        persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
+                    database.withTransaction {
+                        billDao.update(existing.copy(
+                            billerName = s.billerName.trim(), billerType = s.billerType,
+                            accountReferenceId = s.accountReferenceId.ifBlank { null },
+                            nickname = s.nickname.ifBlank { s.billerName.trim() }, linkedAccountId = linkedCard,
+                            billingCycle = s.billingCycle, nextDueDateEpochMillis = dueMillis,
+                            scheduleAnchorDay = day,
+                            estimatedAmountMinorUnits = amount, reminderEnabled = s.reminderEnabled,
+                            reminderDaysBefore = reminderDays, autoPay = s.autoPay, active = !s.inactive,
+                            businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
+                            autoGenerateBills = s.autoGenerateBills, updatedAtEpochMillis = now
+                        ))
+                        if (linkedCard != null && s.estimatedAmountEdited) {
+                            confirmCardBillAmount(linkedCard, dueMillis, amount, now)
+                        }
                     }
                     // Reconcile future unpaid occurrences against the edited schedule while
                     // preserving every paid/historical occurrence and its linked transaction.
                     billRecurrenceService.reconcileAfterEdit(existing.id, now)
                 } else {
-                    val billId = billDao.insert(BillEntity(
-                        billerName = s.billerName.trim(), billerType = s.billerType,
-                        accountReferenceId = s.accountReferenceId.ifBlank { null },
-                        nickname = s.nickname.ifBlank { s.billerName.trim() }, linkedAccountId = linkedCard,
-                        billingCycle = s.billingCycle, nextDueDateEpochMillis = dueMillis,
-                        scheduleAnchorDay = day,
-                        estimatedAmountMinorUnits = amount, reminderEnabled = s.reminderEnabled,
-                        reminderDaysBefore = reminderDays, autoPay = s.autoPay, active = !s.inactive,
-                        businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
-                        autoGenerateBills = s.autoGenerateBills, createdAtEpochMillis = now, updatedAtEpochMillis = now
-                    ))
-                    linkedCard?.let {
-                        persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
+                    val billId = database.withTransaction {
+                        val id = billDao.insert(BillEntity(
+                            billerName = s.billerName.trim(), billerType = s.billerType,
+                            accountReferenceId = s.accountReferenceId.ifBlank { null },
+                            nickname = s.nickname.ifBlank { s.billerName.trim() }, linkedAccountId = linkedCard,
+                            billingCycle = s.billingCycle, nextDueDateEpochMillis = dueMillis,
+                            scheduleAnchorDay = day,
+                            estimatedAmountMinorUnits = amount, reminderEnabled = s.reminderEnabled,
+                            reminderDaysBefore = reminderDays, autoPay = s.autoPay, active = !s.inactive,
+                            businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
+                            autoGenerateBills = s.autoGenerateBills, createdAtEpochMillis = now, updatedAtEpochMillis = now
+                        ))
+                        if (linkedCard != null && s.estimatedAmountEdited) {
+                            confirmCardBillAmount(linkedCard, dueMillis, amount, now)
+                        }
+                        id
                     }
                     // The service owns occurrence creation, so manual and generated bills use
                     // exactly the same lifecycle (including the first occurrence).
@@ -200,21 +208,26 @@ class BillFormViewModel @Inject constructor(
         }
     }
 
-    /**
-     * A card-linked advance payment is a projection of the card. If the user typed one, remember
-     * the occurrence it belongs to so reconciliation does not replace it with the auto estimate.
-     */
-    private suspend fun persistEstimateManualScope(
+    /** An amount edited on a card bill is an explicit correction to that cycle's statement. */
+    private suspend fun confirmCardBillAmount(
         cardId: Long,
         dueEpochMillis: Long,
-        edited: Boolean,
+        amountMinorUnits: Long,
         now: Long
     ) {
         val card = accountDao.findById(cardId) ?: return
         if (card.accountType != AccountType.CREDIT_CARD) return
-        val metadata = CreditCardEstimateMetadata.forBillSave(card, dueEpochMillis, edited)
-        if (metadata != card.metadataJson) {
-            accountDao.update(card.copy(metadataJson = metadata, updatedAtEpochMillis = now))
-        }
+        val cycle = CreditCardStatement.cycleSettledByDueDate(
+            card.billingCycleStartDay ?: 1,
+            dueEpochMillis
+        )
+        accountDao.update(card.copy(
+            billAmountMinorUnits = amountMinorUnits,
+            confirmedStatementAmountMinorUnits = amountMinorUnits,
+            confirmedStatementAtEpochMillis = now,
+            calculatedStatementAtConfirmationMinorUnits = card.calculatedStatementAmountMinorUnits,
+            statementCycleStartEpochMillis = cycle.startInclusive,
+            updatedAtEpochMillis = now
+        ))
     }
 }

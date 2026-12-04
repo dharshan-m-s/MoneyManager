@@ -65,7 +65,6 @@ import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmSegmentedControl
-import com.moneymanager.app.ui.components.MmStepper
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.MmWalletCard
@@ -279,11 +278,15 @@ fun CreditCardFormScreen(
             MmCard {
                 Text("03  ·  BILLING CYCLE", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
                 Spacer(Modifier.height(MmSpacing.md))
-                MmStepper(
-                    label = "Billing cycle starts on",
-                    value = if (state.billingCycleSet) state.billingCycleStartDay else null,
-                    onChange = { day -> viewModel.onBillingCycleStartDayChange(day) },
-                    supportingText = "Your statement runs from day ${state.billingCycleStartDay} of each month to the day before it next month."
+                MmDateField(
+                    label = "Billing cycle starts",
+                    epochMillis = state.billingCycleStartDateEpochMillis,
+                    onChange = viewModel::onBillingCycleStartDateChange
+                )
+                Text(
+                    "The selected day repeats monthly. This date advances to the next cycle when the day passes.",
+                    style = MmType.caption,
+                    color = MmColors.textSecondary
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 MmDateField(
@@ -292,23 +295,19 @@ fun CreditCardFormScreen(
                     onChange = viewModel::onDueDateChange
                 )
                 Spacer(Modifier.height(MmSpacing.md))
-                // The statement settled by the next due date is COMPUTED from the card's own
-                // ledger. A closed cycle keeps the amount it closed with, so purchases from
-                // the following cycle can never inflate the amount the user is about to pay.
-                // It can never be typed in, so it can never disagree with the linked bill.
-                MmReadOnlyAmountRow(
+                MmAmountField(
+                    value = state.currentStatement,
+                    onValueChange = viewModel::onStatementDueChange,
                     label = "Statement due",
-                    value = state.currentStatement.ifBlank { "0" },
-                    supporting = state.currentCycleLabel.takeIf { it.isNotBlank() }
+                    isError = state.statementDueError != null,
+                    supportingText = state.statementDueError
+                        ?: state.currentCycleLabel.takeIf { it.isNotBlank() }
                 )
                 Spacer(Modifier.height(MmSpacing.md))
-                MmAmountField(
-                    value = state.billAmount,
-                    onValueChange = viewModel::onBillAmountChange,
-                    label = "Estimated statement",
-                    isError = state.billAmountError != null,
-                    supportingText = state.billAmountError
-                        ?: "Only used for a cycle that has not closed yet - the real amount is computed from this card's transactions."
+                MmReadOnlyAmountRow(
+                    label = "Next cycle due",
+                    value = state.billAmount.ifBlank { "0" },
+                    supporting = state.nextCycleLabel.takeIf { it.isNotBlank() }
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 MmSwitchRow(

@@ -17,13 +17,9 @@ import timber.log.Timber
  * One serialized entry point for everything that has to happen before account screens read
  * persisted balances.
  *
- * Both [com.moneymanager.app.MoneyManagerApp] and [com.moneymanager.app.MainActivity] start a
- * maintenance pass on launch. Without a shared lock those passes can interleave: a pass that
- * read a card before an upgrade repair could write its stale estimate after the repaired value
- * was persisted, leaving the user with the wrong number until the next foreground refresh.
- *
- * The [Mutex] makes the order deterministic. Whoever runs first performs the one-time repair,
- * and every later pass waits for it to finish before reconciling bills and refreshing cards.
+ * The foreground activity starts this pass. Expensive full reconciliation is only needed after
+ * a schema/accounting repair or when restoring a database without its companion preferences;
+ * ordinary launches must not rescan every bill and card before screens can use the database.
  */
 @Singleton
 class StartupMaintenance @Inject constructor(
@@ -41,27 +37,21 @@ class StartupMaintenance @Inject constructor(
             AccountingRepairPrefs.PREFS_NAME,
             Context.MODE_PRIVATE
         )
-        if (prefs.getInt(AccountingRepairPrefs.VERSION_KEY, 0) <
+        if (prefs.getInt(AccountingRepairPrefs.VERSION_KEY, 0) >=
             AccountingRepairPrefs.CURRENT_VERSION
-        ) {
-            // Promote card legs of already-settled bills to the full settled amount before
-            // the account walk runs, so old offer-adjusted bills stop showing the discount
-            // as a remaining balance in the credit-card transaction list.
-            billRepository.repairLegacyCardSettlements()
-            accountingService.repairAndRecalculateAll()
-            prefs.edit()
-                .putInt(AccountingRepairPrefs.VERSION_KEY, AccountingRepairPrefs.CURRENT_VERSION)
-                .apply()
-        } else {
-            // Room backups can be restored independently of the companion preference file.
-            // Reconciliation is idempotent, so always run the event projection once on startup
-            // to initialize any checkpoint columns introduced by a database-only restore.
-            accountingService.recalculateAll()
-        }
+        ) return@withLock
 
-        // Reconcile after any repair has finished. Running this under the same lock prevents
-        // another startup pass from replacing freshly calculated card/bill state with a stale
-        // full-entity copy.
+        // Database restore paths clear this repair version, so normal launches can trust the
+        // cached projection and avoid opening a transaction just to scan account checkpoints.
+        // Promote card legs of already-settled bills before the one-time account walk so legacy
+        // offer-adjusted bills stop showing the discount as a card-side payment.
+        billRepository.repairLegacyCardSettlements()
+        accountingService.repairAndRecalculateAll()
+        prefs.edit()
+            .putInt(AccountingRepairPrefs.VERSION_KEY, AccountingRepairPrefs.CURRENT_VERSION)
+            .apply()
+
+        // A repair can change balances and due amounts, so reconcile after the one-time rebuild.
         runCatching { billRecurrenceService.reconcileAll(now) }
             .onFailure { Timber.e(it, "Bill reconciliation failed during startup") }
         // Card statements follow the card's billing cycle: recompute them from the card's own

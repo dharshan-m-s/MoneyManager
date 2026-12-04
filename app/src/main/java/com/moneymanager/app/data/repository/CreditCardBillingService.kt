@@ -81,9 +81,13 @@ class CreditCardBillingService @Inject constructor(
             )
             val calculatedStatement = statementService.calculatedStatementForCycle(card, cycle, now)
                 ?: statementService.currentStatementMinorUnits(card)
-            val confirmedStatement = card.confirmedStatementAmountMinorUnits
-                .takeIf { card.statementCycleStartEpochMillis == cycle.startInclusive }
-            val statement = confirmedStatement ?: calculatedStatement
+            val statement = statementService.statementForCycle(
+                card,
+                cycle,
+                now,
+                calculatedAmountMinorUnits = calculatedStatement
+            )
+                ?: calculatedStatement
             // Re-read after reconciliation: syncing may have cleared a stale manual-estimate
             // flag on the same account row.
             val currentCard = accountDao.findById(cardId) ?: card

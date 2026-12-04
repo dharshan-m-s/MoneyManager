@@ -68,7 +68,7 @@ fun ImportScreen(
     viewModel: ImportViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.onFilePicked(it) }
     }
 
@@ -81,7 +81,7 @@ fun ImportScreen(
         )
 
         when (val s = state) {
-            is ImportUiState.Idle -> IdleContent(onPick = { launcher.launch("text/*") })
+            is ImportUiState.Idle -> IdleContent(onPick = { launcher.launch(arrayOf("text/*", "application/*", "*/*")) })
 
             is ImportUiState.Analyzing -> ImportProgress(
                 label = "Reading the file",

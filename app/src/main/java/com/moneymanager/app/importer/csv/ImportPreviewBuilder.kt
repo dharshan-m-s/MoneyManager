@@ -72,6 +72,7 @@ object ImportPreviewBuilder {
 
     fun build(inputStream: InputStream, onProgress: (loadedLines: Int) -> Unit = {}): ImportPreview {
         val parseResult = MoneyviewCsvParser.parse(inputStream, onProgress)
+        val amountsAreMinorUnits = parseResult.header.joinToString(",") == MONEYMANAGER_EXPORT_HEADER
 
         val structuralProblems = parseResult.problems.map {
             RowProblem(it.rowNumber, it.reason, it.rawLine)
@@ -82,7 +83,7 @@ object ImportPreviewBuilder {
 
         for ((index, row) in parseResult.rows.withIndex()) {
             if (index % 50 == 0) onProgress(row.rowNumber)
-            when (val result = MoneyviewRowMapper.map(row)) {
+            when (val result = MoneyviewRowMapper.map(row, amountsAreMinorUnits)) {
                 is MoneyviewMappingResult.Ok -> candidates.add(result.candidate)
                 is MoneyviewMappingResult.Problem -> semanticProblems.add(
                     RowProblem(result.problem.rowNumber, result.problem.reason, result.problem.rawLine)
@@ -159,4 +160,6 @@ object ImportPreviewBuilder {
             validCandidates = candidates
         )
     }
+
+    private const val MONEYMANAGER_EXPORT_HEADER = "Date,Type,SubType,Txn Type,Payment Type,Business/Personal,Merchant/Receiver/Sender,Category,Bank Name,Account Id,Account Type,Credit,Debit,Balance,Outstanding,Available Limit,Notes,Reimbursable,Reimbursed"
 }

@@ -318,8 +318,7 @@ fun SettingsScreen(
                                     pendingRestoreUri = null
                                 }
                                 .onSuccess { result ->
-                                    // A backup can contain pre-fix balances. Force MainActivity's
-                                    // one-time accounting repair to run against the restored DB.
+                                    // Re-run the compatibility repair against the restored DB.
                                     AccountingRepairPrefs.requireRepairOnNextLaunch(context)
                                     message(
                                         "Restored ${result.accountCount} accounts and " +

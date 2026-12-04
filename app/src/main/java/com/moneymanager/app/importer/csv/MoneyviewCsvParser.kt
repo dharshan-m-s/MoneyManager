@@ -36,7 +36,9 @@ object MoneyviewCsvParser {
                 rowNumber++
                 if (rowNumber % 50 == 0) onProgress(rowNumber)
                 if (rowNumber == 1) {
-                    header = LenientCsvLineParser.parseLine(rawLine).map { it.trim() }
+                    header = LenientCsvLineParser.parseLine(rawLine).mapIndexed { index, value ->
+                        value.trim().removePrefix("\uFEFF").takeIf { index == 0 } ?: value.trim()
+                    }
                     return@forEach
                 }
                 if (rawLine.isBlank()) return@forEach // trailing blank lines are not data errors
