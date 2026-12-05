@@ -48,6 +48,7 @@ class DatabaseSelfHealTest {
         assertEquals(15, SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { it.version })
 
         val database = Room.databaseBuilder(context, MoneyManagerDatabase::class.java, name)
+            .addMigrations(*AppDatabaseMigrations.ALL_MIGRATIONS)
             .allowMainThreadQueries()
             .build()
         try {

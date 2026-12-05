@@ -96,6 +96,7 @@ class CreditCardWorkflowTest {
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = current,
+            interactionBalanceCheckpointMinorUnits = current,
             creditLimitMinorUnits = creditLimit,
             availableLimitMinorUnits = creditLimit?.let { it - (outstanding ?: 0L) },
             outstandingMinorUnits = outstanding,

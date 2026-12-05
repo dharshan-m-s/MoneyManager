@@ -60,6 +60,7 @@ class AccountingPersistenceTest {
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = current,
+            interactionBalanceCheckpointMinorUnits = current,
             creditLimitMinorUnits = if (type == AccountType.CREDIT_CARD) 100_000L else null,
             parentAccountId = parentId,
             createdAtEpochMillis = 0,
@@ -112,9 +113,12 @@ class AccountingPersistenceTest {
             target.copy(
                 manualBalanceOverrideMinorUnits = entered,
                 manualBalanceOverrideAtEpochMillis = now,
-                manualBalanceAdjustmentMinorUnits = AccountingEngine.checkpointAdjustment(entered, derived)
+                manualBalanceAdjustmentMinorUnits = AccountingEngine.checkpointAdjustment(entered, derived),
+                interactionBalanceCheckpointMinorUnits = entered
             )
         )
+        // Fold the movements already reflected in the entered balance into the new baseline.
+        db.accountTransactionEffectDao().rebaseAccount(target.id)
         service.recalculateAccounts(setOf(accountId, target.id))
     }
 
@@ -313,6 +317,11 @@ class AccountingPersistenceTest {
         db.transactionDao().insert(txn(bankId, credit = 5_000, occurredAt = at(2), subType = TxnSubType.INCOME))
         // Legacy builds never folded this card purchase into the bank balance the user saw.
         db.transactionDao().insert(txn(cardId, debit = 200, occurredAt = at(3)))
+        // Simulate a pre-v17 account: the existing balance is a legacy checkpoint that the
+        // first repair captures without replaying the already-reflected ledger.
+        db.accountDao().update(
+            db.accountDao().findById(bankId)!!.copy(interactionBalanceCheckpointMinorUnits = null)
+        )
 
         service.repairAndRecalculateAll()
         assertEquals(5_000L, db.accountDao().findById(bankId)!!.currentBalanceMinorUnits)

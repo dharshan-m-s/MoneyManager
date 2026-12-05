@@ -24,6 +24,9 @@ object DatabaseSelfHeal {
     private const val BACKUP_TABLE = "bill_payment_allocations_selfheal_old"
     private const val INDEX = "index_bill_payment_allocations_paymentAllocationId"
 
+    /** The migration whose interrupted schema this repair can finish. */
+    private const val REPAIR_VERSION = 15
+
     /** Must be called before Room opens the database. Never throws: a repair failure is logged. */
     fun repair(context: Context) {
         runCatching { repairInternal(context) }.onFailure {
@@ -39,11 +42,10 @@ object DatabaseSelfHeal {
         try {
             val latest = AppDatabaseMigrations.latestVersion()
             val current = db.version
-            if (current != latest) {
-                // Older databases must use the normal ordered migration chain; newer ones must
-                // not be downgraded by an older app build.
-                return
-            }
+            // The repair only targets the v14 -> v15 allocation rebuild. Anything older must
+            // still run the normal ordered migration chain, and anything newer than this build
+            // must not be touched by an older app.
+            if (current < REPAIR_VERSION || current > latest) return
             if (!hasTable(db, TABLE)) return
 
             val columns = tableColumns(db, TABLE)

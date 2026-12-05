@@ -2,6 +2,7 @@ package com.moneymanager.app.ui.accountdetail
 
 import androidx.room.Room
 import android.os.Looper
+import com.moneymanager.app.data.creditCardBillingService
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.BillEntity
@@ -47,7 +48,13 @@ class AccountDetailStatementTest {
         val context = RuntimeEnvironment.getApplication()
         db = Room.inMemoryDatabaseBuilder(context, MoneyManagerDatabase::class.java)
             .allowMainThreadQueries().build()
-        viewModel = AccountDetailViewModel(db.accountDao(), db.transactionDao(), db.billDao())
+        viewModel = AccountDetailViewModel(
+            db.accountDao(),
+            db.transactionDao(),
+            db.billDao(),
+            db,
+            db.creditCardBillingService()
+        )
     }
 
     @After

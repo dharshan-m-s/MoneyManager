@@ -48,6 +48,7 @@ class BillFormViewModelTest {
         viewModel = BillFormViewModel(
             db.billDao(),
             db.accountDao(),
+            db,
             db.billRecurrenceService(),
             backup
         )
@@ -82,6 +83,7 @@ class BillFormViewModelTest {
                 businessPersonal = BusinessPersonal.PERSONAL,
                 openingBalanceMinorUnits = 0,
                 currentBalanceMinorUnits = 0,
+                interactionBalanceCheckpointMinorUnits = 0,
                 outstandingMinorUnits = 0,
                 billingCycleStartDay = 28,
                 dueDate = due,

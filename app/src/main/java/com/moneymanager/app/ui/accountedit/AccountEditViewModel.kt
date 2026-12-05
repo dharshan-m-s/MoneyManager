@@ -261,6 +261,13 @@ class AccountEditViewModel @Inject constructor(
                     .checkpointAdjustment(entered!!, derived)
                 else -> checkpointTarget.manualBalanceAdjustmentMinorUnits
             }
+            // Turning manual mode off returns to the engine-derived balance, so the interaction
+            // checkpoint becomes that derived value (and existing effects are rebased below).
+            val interactionCheckpoint = when {
+                manualTurnedOff -> derived
+                shouldWriteCheckpoint -> entered
+                else -> null
+            }
             val metadataToSave = when (a.accountType) {
                 AccountType.PREPAID_CARD -> s.metadata.copy(
                     fundingBankAccountId = s.fundingBankId?.toString().orEmpty()
@@ -285,12 +292,17 @@ class AccountEditViewModel @Inject constructor(
                 manualBalanceOverrideMinorUnits = if (checkpointTarget.id == a.id) override else null,
                 manualBalanceOverrideAtEpochMillis = if (checkpointTarget.id == a.id) overrideAt else null,
                 manualBalanceAdjustmentMinorUnits = if (checkpointTarget.id == a.id) adjustment else null,
+                interactionBalanceCheckpointMinorUnits = if (checkpointTarget.id == a.id) {
+                    interactionCheckpoint ?: a.interactionBalanceCheckpointMinorUnits
+                } else a.interactionBalanceCheckpointMinorUnits,
                 updatedAtEpochMillis = now
             )
             val updatedCheckpoint = if (checkpointTarget.id == a.id) null else checkpointTarget.copy(
                 manualBalanceOverrideMinorUnits = override,
                 manualBalanceOverrideAtEpochMillis = overrideAt,
                 manualBalanceAdjustmentMinorUnits = adjustment,
+                interactionBalanceCheckpointMinorUnits = interactionCheckpoint
+                    ?: checkpointTarget.interactionBalanceCheckpointMinorUnits,
                 updatedAtEpochMillis = now
             )
             _state.value = s.copy(saving = true, error = null)
@@ -299,6 +311,11 @@ class AccountEditViewModel @Inject constructor(
                 // together: a crash between them would otherwise leave the checkpoint stored but
                 // currentBalanceMinorUnits stale until the next recalculation.
                 database.withTransaction {
+                    // Turning manual mode off must rebase the ledger effects onto the derived
+                    // balance before the null override is persisted.
+                    if (manualTurnedOff) {
+                        accountingService.establishBalanceCheckpoint(checkpointTarget.id, derived)
+                    }
                     accountDao.update(updated)
                     if (updatedCheckpoint != null) accountDao.update(updatedCheckpoint)
                     if (shouldWriteCheckpoint && entered != null) {

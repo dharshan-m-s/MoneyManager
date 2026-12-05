@@ -99,6 +99,7 @@ class CreditCardStatementServiceTest {
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0,
             creditLimitMinorUnits = 100_000L,
             availableLimitMinorUnits = 100_000L - (outstanding ?: 0L),
             outstandingMinorUnits = outstanding,

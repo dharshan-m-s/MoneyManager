@@ -128,6 +128,7 @@ class CreditCardUpgradeRepairTest {
                 businessPersonal = BusinessPersonal.PERSONAL,
                 openingBalanceMinorUnits = 0,
                 currentBalanceMinorUnits = 0,
+                interactionBalanceCheckpointMinorUnits = 0,
                 creditLimitMinorUnits = 100_000L,
                 availableLimitMinorUnits = 90_000L,
                 outstandingMinorUnits = 0L,

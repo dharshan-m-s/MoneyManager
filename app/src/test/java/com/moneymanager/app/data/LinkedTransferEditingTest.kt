@@ -102,6 +102,7 @@ class LinkedTransferEditingTest {
                 businessPersonal = BusinessPersonal.PERSONAL,
                 openingBalanceMinorUnits = 0,
                 currentBalanceMinorUnits = 0,
+                interactionBalanceCheckpointMinorUnits = 0,
                 creditLimitMinorUnits = if (type == AccountType.CREDIT_CARD) 100_000L else null,
                 outstandingMinorUnits = outstanding,
                 outstandingCheckpointMinorUnits = outstanding,

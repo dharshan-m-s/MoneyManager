@@ -112,6 +112,7 @@ class TransactionEditViewModelTransferTest {
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0,
             createdAtEpochMillis = 0,
             updatedAtEpochMillis = 0
         )
@@ -192,6 +193,7 @@ class TransactionEditViewModelTransferTest {
                 businessPersonal = BusinessPersonal.PERSONAL,
                 openingBalanceMinorUnits = 0,
                 currentBalanceMinorUnits = 0,
+                interactionBalanceCheckpointMinorUnits = 0,
                 creditLimitMinorUnits = 100_000L,
                 outstandingMinorUnits = 5_000,
                 outstandingCheckpointMinorUnits = 5_000,

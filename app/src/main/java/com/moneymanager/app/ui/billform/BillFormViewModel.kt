@@ -8,7 +8,7 @@ import com.moneymanager.app.data.local.dao.AccountDao
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.local.dao.BillDao
 import com.moneymanager.app.domain.billing.BillRecurrenceService
-import com.moneymanager.app.domain.billing.CreditCardStatement
+import com.moneymanager.app.domain.billing.CreditCardEstimateMetadata
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.BillEntity
@@ -167,8 +167,8 @@ class BillFormViewModel @Inject constructor(
                             businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                             autoGenerateBills = s.autoGenerateBills, updatedAtEpochMillis = now
                         ))
-                        if (linkedCard != null && s.estimatedAmountEdited) {
-                            confirmCardBillAmount(linkedCard, dueMillis, amount, now)
+                        linkedCard?.let {
+                            persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
                         }
                     }
                     // Reconcile future unpaid occurrences against the edited schedule while
@@ -187,8 +187,8 @@ class BillFormViewModel @Inject constructor(
                             businessPersonal = if (s.isBusiness) BusinessPersonal.BUSINESS else BusinessPersonal.PERSONAL,
                             autoGenerateBills = s.autoGenerateBills, createdAtEpochMillis = now, updatedAtEpochMillis = now
                         ))
-                        if (linkedCard != null && s.estimatedAmountEdited) {
-                            confirmCardBillAmount(linkedCard, dueMillis, amount, now)
+                        linkedCard?.let {
+                            persistEstimateManualScope(it, dueMillis, s.estimatedAmountEdited, now)
                         }
                         id
                     }
@@ -208,26 +208,21 @@ class BillFormViewModel @Inject constructor(
         }
     }
 
-    /** An amount edited on a card bill is an explicit correction to that cycle's statement. */
-    private suspend fun confirmCardBillAmount(
+    /**
+     * A card-linked advance payment is a projection of the card. If the user typed one, remember
+     * the occurrence it belongs to so reconciliation does not replace it with the auto estimate.
+     */
+    private suspend fun persistEstimateManualScope(
         cardId: Long,
         dueEpochMillis: Long,
-        amountMinorUnits: Long,
+        edited: Boolean,
         now: Long
     ) {
         val card = accountDao.findById(cardId) ?: return
         if (card.accountType != AccountType.CREDIT_CARD) return
-        val cycle = CreditCardStatement.cycleSettledByDueDate(
-            card.billingCycleStartDay ?: 1,
-            dueEpochMillis
-        )
-        accountDao.update(card.copy(
-            billAmountMinorUnits = amountMinorUnits,
-            confirmedStatementAmountMinorUnits = amountMinorUnits,
-            confirmedStatementAtEpochMillis = now,
-            calculatedStatementAtConfirmationMinorUnits = card.calculatedStatementAmountMinorUnits,
-            statementCycleStartEpochMillis = cycle.startInclusive,
-            updatedAtEpochMillis = now
-        ))
+        val metadata = CreditCardEstimateMetadata.forBillSave(card, dueEpochMillis, edited)
+        if (metadata != card.metadataJson) {
+            accountDao.update(card.copy(metadataJson = metadata, updatedAtEpochMillis = now))
+        }
     }
 }

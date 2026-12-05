@@ -90,6 +90,7 @@ class BillPaymentRepositoryTest {
             businessPersonal = BusinessPersonal.PERSONAL,
             openingBalanceMinorUnits = 0,
             currentBalanceMinorUnits = current,
+            interactionBalanceCheckpointMinorUnits = current,
             creditLimitMinorUnits = if (type == AccountType.CREDIT_CARD) 100_000L else null,
             outstandingMinorUnits = outstanding,
             manualBalanceOverrideMinorUnits = if (type != AccountType.CREDIT_CARD && current != 0L) current else null,

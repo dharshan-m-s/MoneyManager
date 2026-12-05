@@ -166,8 +166,16 @@ class CreditCardFormViewModel @Inject constructor(
             // the amount the user is about to pay.
             val statement = creditCardStatementService.statementDueFor(account, nextDue, now)
                 ?: creditCardStatementService.currentStatementMinorUnits(account)
-            // Show next-cycle activity separately from the closed statement being paid.
-            val estimate = creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            // Show next-cycle activity separately from the closed statement being paid. A value
+            // the user typed for this occurrence is authoritative until that occurrence is paid
+            // or the bill rolls to the next one.
+            val estimate = if (linkedBill != null &&
+                CreditCardEstimateMetadata.isManualFor(account, nextDue)
+            ) {
+                linkedBill.estimatedAmountMinorUnits
+            } else {
+                creditCardStatementService.nextCycleEstimate(account, nextDue, now)
+            }
             val settledCycle = CreditCardStatement.cycleSettledByDueDate(cycleStartDay, nextDue)
             val nextCycle = AccountingEngine.billingCycleWindowFor(
                 cycleStartDay,

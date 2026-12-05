@@ -556,7 +556,16 @@ class AccountingService @Inject constructor(
         val baseEffectiveOutstanding = if (isCard && baseOutstanding != null) {
             baseOutstanding + effectDao.liabilityDeltaForAccount(owner.id)
         } else baseOutstanding
-        val effectiveOutstanding = baseEffectiveOutstanding
+        // Legacy settlements credited only the bank debit to the card. Subtract the discount
+        // that is still missing from the card leg exactly once; current builds already credit the
+        // full settled amount, so the helper returns zero for those rows.
+        val legacySettlementAdjustments = if (isCard) {
+            billDao.sumUnreflectedSettlementAdjustmentsForAccount(
+                owner.id,
+                afterEpochMillis = checkpointAt ?: Long.MIN_VALUE
+            )
+        } else 0L
+        val effectiveOutstanding = baseEffectiveOutstanding?.minus(legacySettlementAdjustments)
         // The limit the USER typed wins over the one the engine can derive from imported
         // statement snapshots - otherwise an imported card's limit could never be corrected.
         val creditLimit = if (isCard) {
@@ -587,12 +596,10 @@ class AccountingService @Inject constructor(
                 ?: owner.lastReportedBalanceMinorUnits,
             lastReportedAtEpochMillis = state.lastReportedAtEpochMillis
                 ?: owner.lastReportedAtEpochMillis,
-            // In manual mode this persisted field mirrors the live balance after every ledger
-            // recalculation. Keep the correction offset separately so edits/deletions and startup
-            // reconciliation can still deterministically rebuild that live value.
+            // The override is the value the user entered, not the running balance: later
+            // movements still change currentBalanceMinorUnits without rewriting the checkpoint.
             manualBalanceOverrideMinorUnits = when {
                 linkedChild -> null
-                !isCard && owner.manualBalanceOverrideMinorUnits != null -> displayedBalance
                 else -> target.manualBalanceOverrideMinorUnits
             },
             manualBalanceOverrideAtEpochMillis = if (linkedChild) null else target.manualBalanceOverrideAtEpochMillis,

@@ -241,9 +241,20 @@ class BillRecurrenceService @Inject constructor(
                 instance.dueDateEpochMillis,
                 now
             ) ?: return@forEach
-            // amountDue is the original statement total. Payments remain in their own
-            // allocation rows and only reduce the separately displayed remaining amount.
-            val desired = statement
+            // amountDue is the original statement total. A CLOSED cycle's statement is already
+            // that total (payments after it closed are not part of the frozen figure). A cycle
+            // that is still running reports the live outstanding, which has this occurrence's
+            // payments deducted - add them back so `amountDue - paid` still equals what is owed.
+            val settled = CreditCardStatement.cycleSettledByDueDate(
+                card.billingCycleStartDay ?: 1,
+                instance.dueDateEpochMillis
+            )
+            val cycleStillRunning = settled.startInclusive <= now && settled.endExclusive > now
+            val desired = if (cycleStillRunning) {
+                statement + instance.paidAmountMinorUnits
+            } else {
+                statement
+            }
             if (instance.amountDueMinorUnits != desired) {
                 billDao.updateInstance(instance.copy(amountDueMinorUnits = desired))
             }
