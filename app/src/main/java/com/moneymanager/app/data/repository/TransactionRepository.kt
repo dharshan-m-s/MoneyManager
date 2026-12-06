@@ -76,8 +76,9 @@ class TransactionRepository @Inject constructor(
                 !input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_REPAYMENT
                 input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_CONTRIBUTION
                 !input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_WITHDRAWAL
-                input.isIncome && (accountType == AccountType.WALLET || accountType == AccountType.PREPAID_CARD) ->
-                    TxnKind.STORED_VALUE_TOPUP
+                // A wallet/prepaid income entry is real income, not an implicit transfer. Loading
+                // stored value from another account goes through the linked transfer flow, which
+                // records a transfer-in leg; the income screen must not hijack it.
                 else -> null
             }
             val isPrincipalMovement = principalKind != null

@@ -15,6 +15,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * A bill picked or captured before its transaction exists. The file already lives in private
+ * storage; only the database row waits until the transaction is created.
+ */
+data class PendingAttachment(
+    val relativePath: String,
+    val mimeType: String?,
+    val displayName: String?,
+    val sizeBytes: Long
+)
+
+/**
  * Owns receipt/bill attachments: copies the user's picked or captured image into the app's
  * private storage (so it survives the source being deleted and app restarts) and records one
  * row per attachment against the transaction id. The image bytes are not part of a database
@@ -39,12 +50,19 @@ class AttachmentRepository @Inject constructor(
      * from a database that can be restored from a user-selected backup, so only its file name is
      * trusted; `..`, absolute paths and symlinks that escape the directory are never followed.
      */
-    fun absoluteFile(attachment: TransactionAttachmentEntity): File {
+    fun absoluteFile(attachment: TransactionAttachmentEntity): File =
+        resolveReceipt(attachment.relativePath, "invalid_${attachment.id}")
+
+    /** Resolves a staged file to the same safe directory as a persisted attachment. */
+    fun absoluteFile(pending: PendingAttachment): File =
+        resolveReceipt(pending.relativePath, "invalid_pending")
+
+    private fun resolveReceipt(relativePath: String, fallbackName: String): File {
         val receipts = receiptsDir.canonicalFile
-        val fileName = File(attachment.relativePath).name
-        val candidate = File(receipts, fileName.ifBlank { "invalid_${attachment.id}" }).canonicalFile
+        val fileName = File(relativePath).name
+        val candidate = File(receipts, fileName.ifBlank { fallbackName }).canonicalFile
         if (candidate.parentFile?.canonicalPath != receipts.canonicalPath) {
-            return File(receipts, "invalid_${attachment.id}")
+            return File(receipts, fallbackName)
         }
         return candidate
     }
@@ -52,6 +70,9 @@ class AttachmentRepository @Inject constructor(
     /** Shareable content URI for viewing/opening an attachment. */
     fun contentUri(attachment: TransactionAttachmentEntity): Uri =
         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", absoluteFile(attachment))
+
+    fun contentUri(pending: PendingAttachment): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", absoluteFile(pending))
 
     /**
      * Destination URI for the camera. Returned pre-created so the capture result lands in the
@@ -66,21 +87,7 @@ class AttachmentRepository @Inject constructor(
     suspend fun attach(transactionId: Long, source: Uri, displayName: String? = null): Long =
         withContext(Dispatchers.IO) {
             val mime = context.contentResolver.getType(source)
-            val extension = when {
-                mime?.startsWith("video/") == true && mime.contains("webm") -> "webm"
-                mime?.startsWith("video/") == true && mime.contains("3gpp") -> "3gp"
-                mime?.startsWith("video/") == true && mime.contains("quicktime") -> "mov"
-                mime?.startsWith("video/") == true -> "mp4"
-                mime?.contains("png") == true -> "png"
-                mime?.contains("webp") == true -> "webp"
-                mime?.contains("pdf") == true -> "pdf"
-                else -> "jpg"
-            }
-            val target = File(receiptsDir, "${UUID.randomUUID()}.$extension")
-            context.contentResolver.openInputStream(source).use { input ->
-                requireNotNull(input) { "Unable to read the selected file" }
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
+            val target = copyToReceipts(source, mime)
             insert(transactionId, target, mime ?: "image/jpeg", displayName)
         }
 
@@ -90,13 +97,94 @@ class AttachmentRepository @Inject constructor(
      */
     suspend fun attachCaptured(transactionId: Long, capturedUri: Uri, displayName: String? = null): Long? =
         withContext(Dispatchers.IO) {
-            val file = File(capturedUri.path ?: return@withContext null)
+            val file = resolveCapturedFile(capturedUri) ?: return@withContext null
             if (!file.exists() || file.length() == 0L) {
                 file.delete()
                 return@withContext null
             }
             insert(transactionId, file, context.contentResolver.getType(capturedUri) ?: "image/jpeg", displayName)
         }
+
+    /**
+     * Copies a picked image/video into private storage before its transaction has been saved.
+     * The returned descriptor can be previewed immediately and committed once the transaction id
+     * exists; it is never inserted against a fake/zero id.
+     */
+    suspend fun stage(source: Uri, displayName: String? = null): PendingAttachment =
+        withContext(Dispatchers.IO) {
+            val mime = context.contentResolver.getType(source)
+            val target = copyToReceipts(source, mime)
+            pending(target, mime ?: "image/jpeg", displayName)
+        }
+
+    /** Stages a file already written by the camera launcher into private storage. */
+    suspend fun stageCaptured(capturedUri: Uri, displayName: String? = null): PendingAttachment? =
+        withContext(Dispatchers.IO) {
+            val file = resolveCapturedFile(capturedUri) ?: return@withContext null
+            if (!file.exists() || file.length() == 0L) {
+                file.delete()
+                return@withContext null
+            }
+            pending(file, context.contentResolver.getType(capturedUri) ?: "image/jpeg", displayName)
+        }
+
+    /**
+     * The camera returns our own FileProvider `content://…` URI, not a `file://` path, so
+     * [Uri.getPath] must never be treated as a filesystem path. The capture target is always a
+     * direct child of the receipts directory; only its file name is used.
+     */
+    private fun resolveCapturedFile(capturedUri: Uri): File? {
+        if (capturedUri.scheme == "file") return capturedUri.path?.let(::File)
+        val name = capturedUri.lastPathSegment
+            ?.substringAfterLast('/')
+            ?.takeIf { it.isNotBlank() }
+            ?: return null
+        val receipts = receiptsDir.canonicalFile
+        val candidate = File(receipts, File(name).name).canonicalFile
+        return if (candidate.parentFile?.canonicalPath == receipts.canonicalPath) candidate else null
+    }
+
+    /** Links every staged bill to the newly created transaction. */
+    suspend fun commit(transactionId: Long, pending: List<PendingAttachment>) = withContext(Dispatchers.IO) {
+        pending.forEach { staged ->
+            val file = absoluteFile(staged)
+            if (file.exists() && file.length() > 0L) {
+                insert(transactionId, file, staged.mimeType, staged.displayName)
+            }
+        }
+    }
+
+    /** Removes a staged file that will never be committed. */
+    suspend fun discard(pending: PendingAttachment) = withContext(Dispatchers.IO) {
+        absoluteFile(pending).delete()
+        Unit
+    }
+
+    private fun copyToReceipts(source: Uri, mime: String?): File {
+        val extension = when {
+            mime?.startsWith("video/") == true && mime.contains("webm") -> "webm"
+            mime?.startsWith("video/") == true && mime.contains("3gpp") -> "3gp"
+            mime?.startsWith("video/") == true && mime.contains("quicktime") -> "mov"
+            mime?.startsWith("video/") == true -> "mp4"
+            mime?.contains("png") == true -> "png"
+            mime?.contains("webp") == true -> "webp"
+            mime?.contains("pdf") == true -> "pdf"
+            else -> "jpg"
+        }
+        val target = File(receiptsDir, "${UUID.randomUUID()}.$extension")
+        context.contentResolver.openInputStream(source).use { input ->
+            requireNotNull(input) { "Unable to read the selected file" }
+            target.outputStream().use { output -> input.copyTo(output) }
+        }
+        return target
+    }
+
+    private fun pending(file: File, mime: String?, displayName: String?) = PendingAttachment(
+        relativePath = "$RECEIPTS_DIR/${file.name}",
+        mimeType = mime,
+        displayName = displayName ?: file.name,
+        sizeBytes = file.length()
+    )
 
     private suspend fun insert(transactionId: Long, file: File, mime: String?, displayName: String?): Long {
         val relative = "$RECEIPTS_DIR/${file.name}"

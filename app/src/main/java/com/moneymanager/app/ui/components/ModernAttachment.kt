@@ -67,6 +67,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.viewinterop.AndroidView
 import com.moneymanager.app.data.local.entity.TransactionAttachmentEntity
 import com.moneymanager.app.data.repository.AttachmentRepository
+import com.moneymanager.app.data.repository.PendingAttachment
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -294,6 +295,168 @@ fun MmReceiptAttachSection(
             repository = repository,
             onDismiss = { viewingAttachmentId = null }
         )
+    }
+}
+
+/**
+ * Bill/receipt controls for a transaction that has not been saved yet. The picked or captured
+ * file is staged in private storage immediately, then committed by the caller once the new
+ * transaction id exists. This is what gives the Add Transaction screen both a direct camera
+ * option and an upload-from-gallery option.
+ */
+@Composable
+fun MmPendingReceiptAttachSection(
+    pending: List<PendingAttachment>,
+    repository: AttachmentRepository,
+    onStaged: (PendingAttachment) -> Unit,
+    onRemoved: (PendingAttachment) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    onMessage: (String) -> Unit = {}
+) {
+    val scope = rememberCoroutineScope()
+    var pendingCaptureUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            runCatching { repository.stage(uri) }
+                .onSuccess {
+                    onStaged(it)
+                    onMessage("Bill attached")
+                }
+                .onFailure { onMessage(it.message ?: "Could not attach that bill") }
+            busy = false
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uriString = pendingCaptureUri
+        pendingCaptureUri = null
+        if (!success || uriString == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            runCatching { repository.stageCaptured(Uri.parse(uriString)) }
+                .onSuccess { staged ->
+                    if (staged != null) {
+                        onStaged(staged)
+                        onMessage("Bill attached")
+                    }
+                }
+                .onFailure { onMessage(it.message ?: "Could not save that photo") }
+            busy = false
+        }
+    }
+
+    Column(modifier.fillMaxWidth()) {
+        Text("Bill or receipt", style = MmType.label, color = MmColors.textSecondary)
+        Spacer(Modifier.height(MmSpacing.sm))
+
+        pending.forEach { staged ->
+            val file = remember(staged.relativePath) { repository.absoluteFile(staged) }
+            val isImage = staged.mimeType?.startsWith("image/") == true
+            val isVideo = staged.mimeType?.startsWith("video/") == true
+            val preview = rememberPreview(file, enabled = isImage)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                    .background(MmColors.surfaceMuted)
+                    .padding(MmSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MmColors.surface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (preview != null) {
+                        Image(
+                            bitmap = preview,
+                            contentDescription = staged.displayName ?: "Bill",
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Icon(
+                            if (isVideo) Icons.Filled.Movie else Icons.AutoMirrored.Filled.ReceiptLong,
+                            contentDescription = null,
+                            tint = MmColors.textSecondary
+                        )
+                    }
+                }
+                Spacer(Modifier.width(MmSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        staged.displayName ?: "Bill",
+                        style = MmType.label,
+                        color = MmColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        formatBytes(staged.sizeBytes),
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                }
+                IconButton(
+                    enabled = !busy,
+                    onClick = {
+                        // The caller owns the file lifecycle (see AddTransactionViewModel).
+                        onRemoved(staged)
+                        onMessage("Bill removed")
+                    }
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Remove bill", tint = MmColors.expense)
+                }
+            }
+            Spacer(Modifier.height(MmSpacing.sm))
+        }
+
+        if (pending.isEmpty()) {
+            Text(
+                "Take a photo of the bill now, or upload one from your gallery.",
+                style = MmType.caption,
+                color = MmColors.textSecondary
+            )
+            Spacer(Modifier.height(MmSpacing.sm))
+        }
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+            MmPickerAction(
+                icon = Icons.Filled.PhotoCamera,
+                label = "Take picture",
+                enabled = enabled && !busy,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    runCatching {
+                        val target = repository.newCaptureTarget()
+                        pendingCaptureUri = target.toString()
+                        cameraLauncher.launch(target)
+                    }.onFailure { onMessage("Camera is unavailable") }
+                }
+            )
+            MmPickerAction(
+                icon = Icons.Filled.PhotoLibrary,
+                label = "Upload from gallery",
+                enabled = enabled && !busy,
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    galleryLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                    )
+                }
+            )
+        }
     }
 }
 

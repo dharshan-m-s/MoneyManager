@@ -57,6 +57,7 @@ import com.moneymanager.app.ui.components.MmTopBarAction
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import com.moneymanager.app.ui.components.MmOption
+import com.moneymanager.app.ui.components.MmPendingReceiptAttachSection
 import com.moneymanager.app.ui.components.MmPickerSheet
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
@@ -366,6 +367,16 @@ fun AddTransactionScreen(
                     placeholder = "Optional",
                     singleLine = false,
                     minLines = 2
+                )
+            }
+
+            MmCard {
+                MmPendingReceiptAttachSection(
+                    pending = state.pendingAttachments,
+                    repository = viewModel.attachmentRepository,
+                    onStaged = viewModel::onAttachmentStaged,
+                    onRemoved = viewModel::onAttachmentRemoved,
+                    enabled = !state.saving
                 )
             }
 

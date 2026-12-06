@@ -100,6 +100,18 @@ fun ModernNavHost(
         navController.navigate(route) { launchSingleTop = true }
     }
 
+    /**
+     * Opens [route] in place of the current screen. The generic account editor uses this when
+     * handing a credit card to the dedicated card form, so Back returns to the account instead
+     * of the editor that would immediately redirect again.
+     */
+    fun replaceWith(route: String) {
+        navController.popBackStack()
+        if (route != navController.currentDestination?.route) {
+            navController.navigate(route) { launchSingleTop = true }
+        }
+    }
+
     // Deleting an account/credit card is an intentional completed operation, not a Back: it must
     // return to the Accounts list rather than leave the stack on a detail/editor screen that now
     // references a deleted row. Everything above the list (the editor, and any stale detail) is
@@ -295,7 +307,7 @@ fun ModernNavHost(
                 onBack = { safeBack() },
                 onSaved = { safeBack() },
                 onDeleted = { returnToAccountsAfterDelete() },
-                onCreditCard = { id -> go(Destination.CreditCardForm.route(id)) }
+                onCreditCard = { id -> replaceWith(Destination.CreditCardForm.route(id)) }
             )
         }
 
@@ -506,6 +518,9 @@ fun ModernNavHost(
                     go(Destination.AddTransaction.route("CASH_SPEND", null))
                 },
                 onPayCard = {
+                    go(Destination.Transfer.route(accountId))
+                },
+                onTransferIn = {
                     go(Destination.Transfer.route(accountId))
                 }
                 )

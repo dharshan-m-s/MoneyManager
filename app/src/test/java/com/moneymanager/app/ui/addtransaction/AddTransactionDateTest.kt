@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.addtransaction
 
+import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -18,6 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -29,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import com.moneymanager.app.data.accountingService
 import com.moneymanager.app.data.billRecurrenceService
+import java.io.File
 
 /**
  * Date/time contract for manual transaction entry:
@@ -43,6 +46,7 @@ import com.moneymanager.app.data.billRecurrenceService
 class AddTransactionDateTest {
 
     private lateinit var db: MoneyManagerDatabase
+    private lateinit var attachmentRepository: AttachmentRepository
     private lateinit var viewModel: AddTransactionViewModel
     private var accountId: Long = -1L
 
@@ -55,6 +59,7 @@ class AddTransactionDateTest {
         ).allowMainThreadQueries().build()
         val accountingService = db.accountingService()
         val backupManager = BackupManager(context, db, db.transactionDao(), db.accountDao(), db.categoryDao())
+        attachmentRepository = AttachmentRepository(context, db.transactionAttachmentDao())
         val repository = TransactionRepository(
             db,
             db.transactionDao(),
@@ -63,7 +68,7 @@ class AddTransactionDateTest {
             db.billDao(),
             accountingService,
             backupManager,
-            AttachmentRepository(context, db.transactionAttachmentDao()),
+            attachmentRepository,
             BillRepository(
                 database = db,
                 billDao = db.billDao(),
@@ -78,7 +83,8 @@ class AddTransactionDateTest {
             db.accountDao(),
             db.categoryDao(),
             repository,
-            AccountRepository(db.accountDao(), backupManager, db.transactionDao(), db.billDao(), db)
+            AccountRepository(db.accountDao(), backupManager, db.transactionDao(), db.billDao(), db),
+            attachmentRepository
         )
         accountId = runBlocking {
             db.accountDao().insert(
@@ -181,6 +187,48 @@ class AddTransactionDateTest {
         assertEquals(1, rows.size)
         assertEquals(chosen, rows.single().occurredAtEpochMillis)
         assertEquals(accountId, rows.single().accountId)
+    }
+
+    @Test
+    fun stagedBillIsCommittedToTheNewTransaction() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val source = File(context.cacheDir, "bill-${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 1, 2, 3))
+        }
+        val staged = attachmentRepository.stage(Uri.fromFile(source), displayName = "shop-bill.jpg")
+
+        viewModel.initialize(AddTransactionEntryPoint.ACCOUNT_SPEND, accountId)
+        awaitAccountsLoaded()
+        viewModel.onAmountChange("99")
+        viewModel.onAttachmentStaged(staged)
+        viewModel.save(AddTransactionEntryPoint.ACCOUNT_SPEND)
+        pumpUntil("save completes") { viewModel.ui.value.saved }
+
+        val row = db.transactionDao().findAllForExport().single()
+        val attachments = db.transactionAttachmentDao().findByTransaction(row.id)
+        assertEquals(1, attachments.size)
+        assertEquals("shop-bill.jpg", attachments.single().displayName)
+        assertTrue(attachmentRepository.absoluteFile(attachments.single()).exists())
+        // The staged entry is consumed exactly once, not left to be attached again.
+        assertTrue(viewModel.ui.value.pendingAttachments.isEmpty())
+    }
+
+    @Test
+    fun cameraCaptureContentUriIsStagedFromTheReceiptsDirectory() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        val receipts = File(context.filesDir, "receipts").apply { mkdirs() }
+        val capture = File(receipts, "capture-${System.nanoTime()}.jpg").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 4, 5, 6))
+        }
+        // The camera launcher hands back our own FileProvider content URI, not a file path.
+        val staged = attachmentRepository.stageCaptured(
+            Uri.parse("content://com.moneymanager.app.fileprovider/receipts/${capture.name}")
+        )
+
+        assertNotNull(staged)
+        assertEquals("receipts/${capture.name}", staged!!.relativePath)
+        assertEquals(capture.length(), staged.sizeBytes)
+        assertTrue(attachmentRepository.absoluteFile(staged).exists())
     }
 
     // --- Cash entries: bound to the app-owned Cash account, never a bank pick ---

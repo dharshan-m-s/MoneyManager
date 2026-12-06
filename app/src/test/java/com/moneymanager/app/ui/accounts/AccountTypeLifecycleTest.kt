@@ -321,9 +321,7 @@ class AccountTypeLifecycleTest {
             Triple(AccountType.LOAN, true, TxnKind.LOAN_DISBURSEMENT),
             Triple(AccountType.LOAN, false, TxnKind.LOAN_REPAYMENT),
             Triple(AccountType.INVESTMENT, true, TxnKind.INVESTMENT_CONTRIBUTION),
-            Triple(AccountType.INVESTMENT, false, TxnKind.INVESTMENT_WITHDRAWAL),
-            Triple(AccountType.WALLET, true, TxnKind.STORED_VALUE_TOPUP),
-            Triple(AccountType.PREPAID_CARD, true, TxnKind.STORED_VALUE_TOPUP)
+            Triple(AccountType.INVESTMENT, false, TxnKind.INVESTMENT_WITHDRAWAL)
         )
         cases.forEach { (type, isIncome, expectedKind) ->
             val accountId = insertAccount(type)
@@ -353,6 +351,130 @@ class AccountTypeLifecycleTest {
             assertFalse(FinancialSummary.isIncomeRow(overridden, accounts))
             assertFalse(FinancialSummary.isSpendRow(overridden, accounts))
         }
+    }
+
+    /**
+     * The wallet "Add income" screen is real income. Loading value from another account is a
+     * linked transfer and must stay a transfer, so the two gestures never get conflated.
+     */
+    @Test
+    fun walletIncomeIsIncomeWhileATransferIntoTheWalletStaysATransfer() = runBlocking {
+        val walletId = insertAccount(AccountType.WALLET)
+        val bankId = insertAccount(AccountType.BANK, balance = 100_000L)
+
+        val incomeId = transactionRepository.addTransaction(
+            NewTransactionInput(
+                occurredAtEpochMillis = 1_760_000_000_000L,
+                accountId = walletId,
+                categoryId = null,
+                rawCategoryName = "Salary",
+                merchantReceiverSender = "Employer",
+                amount = Money.fromRupees(BigDecimal("100")),
+                isIncome = true,
+                paymentType = PaymentType.UPI,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                notes = null,
+                reimbursable = false
+            )
+        )
+        val income = db.transactionDao().findById(incomeId)!!
+        assertEquals(TxnKind.REGULAR, income.txnKind)
+        assertEquals(TxnSubType.INCOME, income.txnSubType)
+        assertEquals(TransactionDisplayClass.INCOME, TransactionDisplayClassifier.classify(income))
+
+        val accounts = db.accountDao().findAll().associateBy { it.id }
+        assertTrue(FinancialSummary.isIncomeRow(income, accounts))
+        assertFalse(FinancialSummary.isSpendRow(income, accounts))
+
+        val (outId, inId) = transactionRepository.createTransfer(
+            occurredAtEpochMillis = 1_760_000_000_000L,
+            fromAccountId = bankId,
+            toAccountId = walletId,
+            amount = Money.fromRupees(BigDecimal("100")),
+            notes = null
+        )
+        val transferIn = db.transactionDao().findById(inId)!!
+        assertEquals(walletId, transferIn.accountId)
+        assertEquals(TxnSubType.TRANSFER_IN, transferIn.txnSubType)
+        assertEquals(outId, transferIn.linkedTransferTransactionId)
+        assertEquals(TransactionDisplayClass.TRANSFER, TransactionDisplayClassifier.classify(transferIn))
+        val refreshed = db.accountDao().findAll().associateBy { it.id }
+        assertFalse(FinancialSummary.isIncomeRow(transferIn, refreshed))
+        assertFalse(FinancialSummary.isSpendRow(transferIn, refreshed))
+    }
+
+    @Test
+    fun changingAccountTypeKeepsTheSameRowAndItsTransactions() = runBlocking {
+        val walletId = insertAccount(AccountType.WALLET)
+        val bankId = insertAccount(AccountType.BANK, balance = 100_000L)
+        val incomeId = transactionRepository.addTransaction(
+            NewTransactionInput(
+                occurredAtEpochMillis = 1_760_000_000_000L,
+                accountId = walletId,
+                categoryId = null,
+                rawCategoryName = "Salary",
+                merchantReceiverSender = "Employer",
+                amount = Money.fromRupees(BigDecimal("250")),
+                isIncome = true,
+                paymentType = PaymentType.UPI,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                notes = null,
+                reimbursable = false
+            )
+        )
+        val (_, transferInId) = transactionRepository.createTransfer(
+            occurredAtEpochMillis = 1_760_000_000_000L,
+            fromAccountId = bankId,
+            toAccountId = walletId,
+            amount = Money.fromRupees(BigDecimal("50")),
+            notes = null
+        )
+        val balanceBeforeMigration = db.accountDao().findById(walletId)!!.currentBalanceMinorUnits
+
+        val vm = editViewModel()
+        vm.load(walletId)
+        pumpUntil("wallet editor loaded") { vm.state.value.accountId == walletId }
+        vm.accountType(AccountType.PREPAID_CARD)
+        vm.metadata("cardLast4", "1234")
+        vm.save()
+        pumpUntil("type migration saved") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNull(vm.state.value.error)
+        val migrated = db.accountDao().findById(walletId)!!
+        assertEquals("the same account id is reused", AccountType.PREPAID_CARD, migrated.accountType)
+        assertEquals("1234", AccountTypeMetadataCodec.decode(migrated.metadataJson).cardLast4)
+        // Every existing row still points at the migrated account, including the transfer side.
+        assertEquals(walletId, db.transactionDao().findById(incomeId)!!.accountId)
+        assertEquals(walletId, db.transactionDao().findById(transferInId)!!.accountId)
+        assertNotNull(db.transactionDao().findById(transferInId)!!.linkedTransferTransactionId)
+        // Migration must not move money or double-count: the displayed balance is unchanged.
+        assertEquals(balanceBeforeMigration, migrated.currentBalanceMinorUnits)
+        // The income row is still income under the new (still cash-like) type.
+        assertEquals(
+            TransactionDisplayClass.INCOME,
+            TransactionDisplayClassifier.classify(db.transactionDao().findById(incomeId)!!)
+        )
+    }
+
+    @Test
+    fun changingAccountTypeRequiresTheNewTypesRequiredFields() = runBlocking {
+        val walletId = insertAccount(AccountType.WALLET)
+        val vm = editViewModel()
+        vm.load(walletId)
+        pumpUntil("wallet editor loaded") { vm.state.value.accountId == walletId }
+
+        vm.accountType(AccountType.PREPAID_CARD)
+        // A prepaid card needs its last four digits; the type change must prompt for them.
+        vm.save()
+        pumpUntil("validation completes") { vm.state.value.saved || vm.state.value.error != null }
+
+        assertNotNull(vm.state.value.error)
+        assertTrue(vm.state.value.error!!.contains("last 4"))
+        assertEquals(
+            "the persisted row is untouched until the new type is complete",
+            AccountType.WALLET,
+            db.accountDao().findById(walletId)!!.accountType
+        )
     }
 
     @Test

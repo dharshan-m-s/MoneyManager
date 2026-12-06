@@ -8,7 +8,9 @@ import com.moneymanager.app.data.local.entity.AccountEntity
 import com.moneymanager.app.data.local.entity.CategoryEntity
 import com.moneymanager.app.data.local.entity.CategoryKind
 import com.moneymanager.app.data.repository.AccountRepository
+import com.moneymanager.app.data.repository.AttachmentRepository
 import com.moneymanager.app.data.repository.NewTransactionInput
+import com.moneymanager.app.data.repository.PendingAttachment
 import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.BusinessPersonal
@@ -52,6 +54,8 @@ data class AddTransactionUiState(
     val notes: String = "",
     val categories: List<CategoryEntity> = emptyList(),
     val accounts: List<AccountEntity> = emptyList(),
+    /** Bills staged before save; committed to the new transaction id once it exists. */
+    val pendingAttachments: List<PendingAttachment> = emptyList(),
     val saved: Boolean = false,
     val saving: Boolean = false,
     val error: String? = null
@@ -62,7 +66,8 @@ class AddTransactionViewModel @Inject constructor(
     private val accountDao: AccountDao,
     private val categoryDao: CategoryDao,
     private val transactionRepository: TransactionRepository,
-    private val accountRepository: AccountRepository
+    private val accountRepository: AccountRepository,
+    val attachmentRepository: AttachmentRepository
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(AddTransactionUiState())
@@ -76,6 +81,7 @@ class AddTransactionViewModel @Inject constructor(
         val key = entryPoint to preselectedAccountId
         if (initializedFor == key) return
         initializedFor = key
+        val previousPending = _ui.value.pendingAttachments
         val isIncome = entryPoint == AddTransactionEntryPoint.ACCOUNT_INCOME || entryPoint == AddTransactionEntryPoint.CASH_INCOME
         val isCash = entryPoint == AddTransactionEntryPoint.CASH_INCOME || entryPoint == AddTransactionEntryPoint.CASH_SPEND
         _ui.value = _ui.value.copy(
@@ -85,9 +91,13 @@ class AddTransactionViewModel @Inject constructor(
             // Cash entries never pick an account: leave selection null here and resolve the
             // canonical Cash account asynchronously so the UI can show it while it loads.
             selectedAccountId = if (isCash) null else preselectedAccountId,
+            pendingAttachments = emptyList(),
             error = null,
             saved = false
         )
+        if (previousPending.isNotEmpty()) {
+            viewModelScope.launch { previousPending.forEach { attachmentRepository.discard(it) } }
+        }
 
         viewModelScope.launch {
             // For cash, the paying/receiving account is the single app-owned Cash account. We
@@ -139,6 +149,25 @@ class AddTransactionViewModel @Inject constructor(
     fun onReimbursableToggle(v: Boolean) { _ui.value = _ui.value.copy(reimbursable = v) }
     fun onNotesChange(text: String) { _ui.value = _ui.value.copy(notes = text) }
 
+    /** Records a bill that was staged (camera or gallery) before this transaction was saved. */
+    fun onAttachmentStaged(pending: PendingAttachment) {
+        _ui.value = _ui.value.copy(pendingAttachments = _ui.value.pendingAttachments + pending, error = null)
+    }
+
+    /** Removes a staged bill; the backing file is deleted asynchronously. */
+    fun onAttachmentRemoved(pending: PendingAttachment) {
+        _ui.value = _ui.value.copy(pendingAttachments = _ui.value.pendingAttachments - pending)
+        viewModelScope.launch { attachmentRepository.discard(pending) }
+    }
+
+    override fun onCleared() {
+        // Files staged by a form the user abandoned must not accumulate in private storage.
+        _ui.value.pendingAttachments.forEach { pending ->
+            runCatching { attachmentRepository.absoluteFile(pending).delete() }
+        }
+        super.onCleared()
+    }
+
     fun save(entryPoint: AddTransactionEntryPoint) {
         val s = _ui.value
         if (s.saving || s.saved) return
@@ -171,7 +200,7 @@ class AddTransactionViewModel @Inject constructor(
                 } else {
                     s.selectedAccountId!!
                 }
-                transactionRepository.addTransaction(
+                val transactionId = transactionRepository.addTransaction(
                     NewTransactionInput(
                         occurredAtEpochMillis = s.occurredAtEpochMillis,
                         accountId = accountId,
@@ -187,6 +216,13 @@ class AddTransactionViewModel @Inject constructor(
                         includeInStatistics = s.includeInStatistics
                     )
                 )
+                if (s.pendingAttachments.isNotEmpty()) {
+                    // The transaction already exists, so a bill failure must never make the user
+                    // save again (and create a duplicate). Attach best-effort and clear the list
+                    // so a later ViewModel cleanup cannot delete committed files.
+                    runCatching { attachmentRepository.commit(transactionId, s.pendingAttachments) }
+                    _ui.value = _ui.value.copy(pendingAttachments = emptyList())
+                }
             }.onSuccess {
                 _ui.value = _ui.value.copy(saved = true, saving = false)
             }.onFailure { error ->

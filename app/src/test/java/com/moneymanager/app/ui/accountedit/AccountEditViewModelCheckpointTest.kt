@@ -302,11 +302,11 @@ class AccountEditViewModelCheckpointTest {
     }
 
     /**
-     * Account type is fixed at creation. Editing an account's metadata must never reinterpret
-     * its historical transactions, and must never wipe its reconciliation checkpoint.
+     * A metadata-only edit must never reinterpret historical transactions or wipe the user's
+     * reconciliation checkpoint. (Changing the type is a separate, explicit migration.)
      */
     @Test
-    fun editCannotChangeAccountTypeAndPreservesTheCheckpoint() = runBlocking {
+    fun metadataEditPreservesTheCheckpointAndType() = runBlocking {
         val accountId = insertCheckpointedBankAccount()
 
         viewModel.load(accountId)

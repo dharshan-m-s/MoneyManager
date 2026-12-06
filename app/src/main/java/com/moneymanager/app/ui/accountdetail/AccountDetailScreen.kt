@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -91,6 +92,8 @@ fun AccountDetailScreen(
     onAddCashIncome: () -> Unit = {},
     onAddCashSpend: () -> Unit = {},
     onPayCard: () -> Unit = {},
+    /** Opens the linked transfer form with this account pre-selected as the destination. */
+    onTransferIn: () -> Unit = {},
     viewModel: AccountDetailViewModel = hiltViewModel()
 ) {
     val state by remember(accountId) { viewModel.stateFor(accountId) }.collectAsState()
@@ -139,6 +142,13 @@ fun AccountDetailScreen(
                         AccountAddOption("Add income", Icons.AutoMirrored.Filled.CallReceived, MmColors.income, accent = true) {
                             addExpanded = false
                             onAddAccountIncome()
+                        }
+                        // Money loaded from another account is a transfer, not fresh income. It
+                        // creates the two linked legs (out of the source, into this account) so
+                        // the balances stay in step without inflating income totals.
+                        AccountAddOption("Transfer in", Icons.Filled.SwapVert, MmColors.transfer, accent = false) {
+                            addExpanded = false
+                            onTransferIn()
                         }
                     }
                     Spacer(Modifier.height(MmSpacing.sm))

@@ -29,7 +29,10 @@ data class AccountEditState(
     val nickname: String = "",
     val institutionName: String = "",
     val sourceAccountId: String = "",
+    /** The type the user is choosing. May differ from [originalAccountType] before saving. */
     val accountType: AccountType = AccountType.BANK,
+    /** The type persisted when the editor opened; used to detect a real type migration. */
+    val originalAccountType: AccountType = AccountType.BANK,
     val businessPersonal: BusinessPersonal = BusinessPersonal.PERSONAL,
     val currentBalance: String = "",
     /** Informational engine-derived balance, shown alongside the editable checkpoint. */
@@ -90,6 +93,7 @@ class AccountEditViewModel @Inject constructor(
                 institutionName = InstitutionCatalog.resolve(a.institutionName),
                 sourceAccountId = a.sourceAccountId,
                 accountType = a.accountType,
+                originalAccountType = a.accountType,
                 businessPersonal = a.businessPersonal,
                 metadata = metadata,
                 bankAccountMode = if (linkedBankId == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
@@ -109,12 +113,12 @@ class AccountEditViewModel @Inject constructor(
                 hide = a.hide,
                 hideTransactions = a.hideAccountTxns
             )
-            if (a.accountType == AccountType.DEBIT_CARD || a.accountType == AccountType.PREPAID_CARD) {
-                accountDao.observeByType(AccountType.BANK).collect { banks ->
-                    _state.value = _state.value.copy(
-                        bankOptions = banks.filter { it.active && !it.deleted && !it.hide }
-                    )
-                }
+            // Loaded regardless of the persisted type: the user may switch this account to a
+            // linked debit or prepaid card, which needs the bank picker to be ready immediately.
+            accountDao.observeByType(AccountType.BANK).collect { banks ->
+                _state.value = _state.value.copy(
+                    bankOptions = banks.filter { it.active && !it.deleted && !it.hide }
+                )
             }
         }
     }
@@ -124,7 +128,30 @@ class AccountEditViewModel @Inject constructor(
     }
     fun sourceAccountId(v: String) { _state.value = _state.value.copy(sourceAccountId = v) }
     fun businessPersonal(v: BusinessPersonal) { _state.value = _state.value.copy(businessPersonal = v) }
-    /** Account type is immutable after creation; changing it would reinterpret all history. */
+
+    /**
+     * Chooses the type this account should have when saved. Existing balances and transactions
+     * are kept; saving reclassifies them under the new type so transfers and reports keep
+     * pointing at the same account row. Type-specific links that no longer apply are cleared so
+     * a bank/debit link from the old type cannot leak into the new one.
+     */
+    fun accountType(v: AccountType) {
+        val current = _state.value
+        if (current.accountType == v) return
+        val relevantLink = when (v) {
+            AccountType.DEBIT_CARD -> current.parentBankId
+            AccountType.PREPAID_CARD -> current.fundingBankId
+            else -> null
+        }
+        _state.value = current.copy(
+            accountType = v,
+            parentBankId = if (v == AccountType.DEBIT_CARD) current.parentBankId else null,
+            fundingBankId = if (v == AccountType.PREPAID_CARD) current.fundingBankId else null,
+            bankAccountMode = if (relevantLink == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
+            error = null
+        )
+    }
+
     fun metadata(fieldKey: String, value: String) {
         val current = _state.value.metadata
         val updated = when (fieldKey) {
@@ -180,12 +207,16 @@ class AccountEditViewModel @Inject constructor(
                 _state.value = s.copy(error = "Account not found")
                 return@launch
             }
+            // The type the user chose is the target of this save. Balances and transactions are
+            // kept; recalculation below reclassifies them under the chosen type.
+            val targetType = s.accountType
+            val targetParentId = if (targetType == AccountType.DEBIT_CARD) s.parentBankId else null
             // A linked debit card spends from its parent bank, so the manual balance belongs to
             // the parent. The card row itself remains only a labelled view of the same balance.
-            val checkpointTarget = a.parentAccountId?.let { accountDao.findById(it) } ?: a
-            // The persisted type is the single source of truth. Editing metadata can never
-            // reinterpret history or silently enable/disable a checkpoint rule.
-            val supportsManualBalance = AccountTypeCatalog.supportsManualBalance(a.accountType)
+            // Resolve the parent from the CHOSEN type so converting a card back to an ordinary
+            // account stops writing the old bank's checkpoint.
+            val checkpointTarget = targetParentId?.let { accountDao.findById(it) } ?: a
+            val supportsManualBalance = AccountTypeCatalog.supportsManualBalance(targetType)
             val manualEnabled = supportsManualBalance && s.manualBalanceEnabled
 
             // Explicitly turning manual mode off is the ONLY action that discards a durable
@@ -210,21 +241,34 @@ class AccountEditViewModel @Inject constructor(
                 return@launch
             }
 
-            if (AccountTypeFormSpec.institutionRequired(a.accountType) && s.institutionName.isBlank()) {
-                _state.value = s.copy(error = "Choose ${AccountTypeFormSpec.institutionLabel(a.accountType).lowercase()}")
+            if (AccountTypeFormSpec.institutionRequired(targetType) && s.institutionName.isBlank()) {
+                _state.value = s.copy(error = "Choose ${AccountTypeFormSpec.institutionLabel(targetType).lowercase()}")
                 return@launch
             }
-            if (a.accountType == AccountType.DEBIT_CARD || a.accountType == AccountType.PREPAID_CARD) {
-                // Imported cards may predate last-four metadata. Preserve them; only validate
-                // a value the user actually entered in this form.
+            if (targetType == AccountType.DEBIT_CARD || targetType == AccountType.PREPAID_CARD) {
+                // Imported cards may predate last-four metadata. Preserve them; only validate a
+                // value the user actually entered in this form. When the type is changing, the
+                // new card identity is a required field, so an empty value is rejected.
                 if (s.metadata.cardLast4.isNotBlank() && s.metadata.cardLast4.length != 4) {
                     _state.value = s.copy(error = "Enter exactly the last 4 digits of the card")
                     return@launch
                 }
+                if (targetType != a.accountType) {
+                    for (field in AccountTypeFormSpec.fields(targetType).filter { it.required }) {
+                        val value = when (field.key) {
+                            "cardLast4" -> s.metadata.cardLast4
+                            else -> ""
+                        }
+                        if (value.isBlank()) {
+                            _state.value = s.copy(error = "Enter ${field.label.lowercase()}")
+                            return@launch
+                        }
+                    }
+                }
             }
-            if (a.accountType == AccountType.DEBIT_CARD && s.parentBankId != null &&
-                s.parentBankId != a.parentAccountId
-            ) {
+            val newDebitLink = targetType == AccountType.DEBIT_CARD && s.parentBankId != null &&
+                (a.accountType != AccountType.DEBIT_CARD || s.parentBankId != a.parentAccountId)
+            if (newDebitLink) {
                 // Only a NEW link must be checked against the live picker. An unchanged legacy
                 // link must keep editing normally even if its bank is currently hidden/archived.
                 val parent = s.bankOptions.firstOrNull { it.id == s.parentBankId }
@@ -233,7 +277,7 @@ class AccountEditViewModel @Inject constructor(
                     return@launch
                 }
             }
-            if (a.accountType == AccountType.PREPAID_CARD && s.fundingBankId != null &&
+            if (targetType == AccountType.PREPAID_CARD && s.fundingBankId != null &&
                 s.bankOptions.none { it.id == s.fundingBankId }
             ) {
                 _state.value = s.copy(error = "Choose an active funding bank account")
@@ -268,22 +312,32 @@ class AccountEditViewModel @Inject constructor(
                 shouldWriteCheckpoint -> entered
                 else -> null
             }
-            val metadataToSave = when (a.accountType) {
+            val becomingCreditCard = targetType == AccountType.CREDIT_CARD && a.accountType != AccountType.CREDIT_CARD
+            // Only the chosen type's linkage survives. Switching away from a card must not leave
+            // a stale parent link that would keep merging this account into another ledger.
+            val metadataToSave = when (targetType) {
                 AccountType.PREPAID_CARD -> s.metadata.copy(
                     fundingBankAccountId = s.fundingBankId?.toString().orEmpty()
                 )
-                AccountType.DEBIT_CARD -> s.metadata.copy(fundingBankAccountId = "")
-                else -> s.metadata
+                else -> s.metadata.copy(fundingBankAccountId = "")
             }
             val updated = a.copy(
                 nickname = s.nickname.ifBlank { s.institutionName.ifBlank { a.institutionName } },
                 institutionName = s.institutionName.ifBlank { a.institutionName },
                 sourceAccountId = sourceId,
-                // Frozen at creation. The persisted value wins over any stale UI state.
-                accountType = a.accountType,
+                accountType = targetType,
                 businessPersonal = s.businessPersonal,
                 metadataJson = AccountTypeMetadataCodec.encode(metadataToSave),
-                parentAccountId = if (a.accountType == AccountType.DEBIT_CARD) s.parentBankId else a.parentAccountId,
+                parentAccountId = targetParentId,
+                // Converting an existing balance into a credit card carries the only figure the
+                // account has across as the payable outstanding; the card form then lets the
+                // user adjust the limit/cycle and correct it.
+                outstandingMinorUnits = if (becomingCreditCard) {
+                    a.outstandingMinorUnits ?: a.currentBalanceMinorUnits
+                } else a.outstandingMinorUnits,
+                interactionOutstandingCheckpointMinorUnits = if (becomingCreditCard) {
+                    a.outstandingMinorUnits ?: a.currentBalanceMinorUnits
+                } else a.interactionOutstandingCheckpointMinorUnits,
                 // An archived row can never be resurrected into active=1/deleted=1 by a metadata
                 // edit; it must be restored explicitly first.
                 active = if (a.deleted) false else s.active,

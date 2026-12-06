@@ -59,6 +59,8 @@ import com.moneymanager.app.ui.components.MmBankLogo
 import com.moneymanager.app.ui.components.MmInstitutionPickerField
 import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
 import com.moneymanager.app.ui.components.MmPickerField
+import com.moneymanager.app.ui.components.MmPickerSheet
+import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmWalletCard
 import com.moneymanager.app.ui.components.bankAccountPickerValue
 import com.moneymanager.app.ui.components.AccountNumberDisplay
@@ -88,17 +90,26 @@ fun AccountEditScreen(
     val state by viewModel.state.collectAsState()
     val hideAmounts = rememberHideAmounts()
     LaunchedEffect(accountId) { viewModel.load(accountId); viewModel.checkDelete() }
-    LaunchedEffect(state.saved) { if (state.saved) onSaved() }
+    LaunchedEffect(state.saved) {
+        if (state.saved) {
+            // A converted account becomes a credit card: hand it to the card form so billing
+            // cycle, limit and statement fields can be supplied next.
+            if (state.accountType == AccountType.CREDIT_CARD) onCreditCard(accountId) else onSaved()
+        }
+    }
     LaunchedEffect(state.deleted) { if (state.deleted) onDeleted() }
-    LaunchedEffect(state.accountId, state.accountType) {
-        // Credit cards own billing/limit fields; the generic editor must never edit them.
-        if (state.accountId == accountId && state.accountType == AccountType.CREDIT_CARD) {
+    LaunchedEffect(state.accountId, state.originalAccountType) {
+        // Credit cards own billing/limit fields; the generic editor must never edit them. Use
+        // the PERSISTED type here so picking "Credit card" as a new type does not redirect
+        // before the user has saved the migration.
+        if (state.accountId == accountId && state.originalAccountType == AccountType.CREDIT_CARD) {
             onCreditCard(accountId)
         }
     }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var institutionSheetOpen by remember { mutableStateOf(false) }
     var bankSheetOpen by remember { mutableStateOf(false) }
+    var typeSheetOpen by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerInset = with(LocalDensity.current) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
@@ -353,14 +364,17 @@ fun AccountEditScreen(
                     }
                 )
                 Spacer(Modifier.height(MmSpacing.md))
-                // The type is fixed at creation. Showing it read-only prevents a metadata edit
-                // from reinterpreting every historical transaction's accounting semantics.
-                Text("Account type", style = MmType.label, color = MmColors.textSecondary)
+                MmPickerField(
+                    label = "Account type",
+                    value = AccountTypeCatalog.info(state.accountType).singularLabel,
+                    onClick = { typeSheetOpen = true }
+                )
                 Spacer(Modifier.height(MmSpacing.sm))
                 Text(
-                    AccountTypeCatalog.info(state.accountType).singularLabel,
-                    style = MmType.body,
-                    color = MmColors.textPrimary
+                    "Changing the type keeps this account and all of its transactions. " +
+                        "Anything the new type needs that is still missing is requested before saving.",
+                    style = MmType.caption,
+                    color = MmColors.textSecondary
                 )
             }
 
@@ -446,6 +460,26 @@ fun AccountEditScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (typeSheetOpen) {
+        MmPickerSheet(
+            title = "Account type",
+            options = AccountTypeCatalog.supported.map {
+                MmOption(
+                    id = it.ordinal.toLong(),
+                    label = AccountTypeCatalog.info(it).singularLabel,
+                    subtitle = AccountTypeCatalog.info(it).description
+                )
+            },
+            selectedId = state.accountType.ordinal.toLong(),
+            onSelect = { option ->
+                AccountType.entries.firstOrNull { it.ordinal.toLong() == option.id }
+                    ?.let(viewModel::accountType)
+                typeSheetOpen = false
+            },
+            onDismiss = { typeSheetOpen = false }
         )
     }
 
