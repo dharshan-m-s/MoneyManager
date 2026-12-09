@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -52,6 +53,12 @@ fun AppUpdatesScreen(onBack: () -> Unit) {
     val viewModel: UpdateViewModel = viewModel()
     val state by viewModel.state.collectAsState()
     val download by viewModel.downloadState.collectAsState()
+
+    // The APK is cached, not owned: revalidate before showing Install so a wipe cannot leave
+    // a button that crashes on tap.
+    LaunchedEffect(download) {
+        if (download is AppUpdateChecker.DownloadState.Ready) viewModel.validateDownload()
+    }
 
     Column(Modifier.fillMaxSize().background(MmColors.background)) {
         MoneyManagerTopBar(

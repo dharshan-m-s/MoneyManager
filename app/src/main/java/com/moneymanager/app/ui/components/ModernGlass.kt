@@ -213,16 +213,16 @@ fun Modifier.mmFrostTopBar(cornerRadius: Dp = 24.dp): Modifier = liquidGlass(
 
 /**
  * BitChord's iOS menu material (`IosMenu.kt`): 24dp blur at quarter resolution with 1.8x
- * saturation, no lens, no highlight and no built-in shadow. The dark slab is pure black and
- * thin enough (0.62f) that the blurred page still reads through it — an 0.80f veil turns the
- * panel into an opaque sheet on a dark page.
+ * saturation, no lens, no highlight and no built-in shadow. The dark slab is the reference's
+ * charcoal (0xFF1C1C1E) at 0.60f so the blurred page still reads through it; a pure-black
+ * 0.80f veil turns the panel into an opaque sheet on a dark page.
  */
 private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
 private const val MM_MENU_SATURATION = 1.8f
-private const val MM_MENU_DARK_ALPHA = 0.62f
+private const val MM_MENU_DARK_ALPHA = 0.60f
 private val MmMenuFillLight = Color(0xFFF6F6F7)
-private val MmMenuFillDark = Color(0xFF000000)
+private val MmMenuFillDark = Color(0xFF1C1C1E)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {

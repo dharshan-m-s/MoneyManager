@@ -18,12 +18,27 @@ object UpdateCachePolicy {
     private const val PREFS = "moneymanager_updates"
     private const val KEY_LAST_RUN_VERSION_CODE = "last_run_version_code"
 
-    fun directory(context: Context): File = File(context.cacheDir, CACHE_SUBDIR)
+    /**
+     * The update cache directory, created on demand.
+     *
+     * `Context.getCacheDir()` is not guaranteed to exist: Android may evict it while the app is
+     * in the background, and the user can wipe it from system settings. Recreating the directory
+     * here means the app never opens with a cache path that throws on the next `outputStream()`.
+     */
+    fun directory(context: Context): File =
+        File(context.cacheDir, CACHE_SUBDIR).apply {
+            runCatching { if (!isDirectory) mkdirs() }
+        }
+
+    /** Safe directory listing: a missing or unreadable directory simply has no children. */
+    private fun children(directory: File): List<File> =
+        runCatching { if (directory.isDirectory) directory.listFiles()?.toList() else null }
+            .getOrNull()
+            .orEmpty()
 
     /** Full wipe of the update cache. Best-effort: a file that cannot be removed is retried later. */
     fun clear(directory: File) {
-        if (!directory.isDirectory) return
-        directory.listFiles()?.forEach(::deleteTree)
+        children(directory).forEach(::deleteTree)
     }
 
     fun clear(context: Context) = clear(directory(context))
@@ -33,10 +48,9 @@ object UpdateCachePolicy {
      * artifact. Used before a download so an installer for an older version cannot linger.
      */
     fun pruneExceptVersion(directory: File, versionName: String) {
-        if (!directory.isDirectory) return
         val version = versionName.trim().removePrefix("v")
         if (version.isBlank()) return
-        directory.listFiles()?.forEach { file ->
+        children(directory).forEach { file ->
             val belongsToTarget = file.name.contains("-$version-") ||
                 file.name.contains("-v$version-")
             if (!belongsToTarget) deleteTree(file)
@@ -49,9 +63,8 @@ object UpdateCachePolicy {
      * succeeds so the user can retry without downloading again.
      */
     fun deleteOldVersions(directory: File, keepFile: File) {
-        if (!directory.isDirectory) return
         val keepPath = keepFile.absolutePath
-        directory.listFiles()?.forEach { file ->
+        children(directory).forEach { file ->
             if (file.absolutePath != keepPath) deleteTree(file)
         }
     }

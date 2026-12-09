@@ -233,6 +233,21 @@ object AppUpdateChecker {
     }
 
     /**
+     * Re-checks a [DownloadState.Ready] file before the UI offers Install. The APK lives in the
+     * OS cache, so Android (or the user clearing storage) can delete it while this process is
+     * alive. Transitions to [DownloadState.Failed] instead of leaving a dead Install button.
+     */
+    fun validateReadyDownload() {
+        val ready = _download.value as? DownloadState.Ready ?: return
+        if (!ready.file.isFile || ready.file.length() <= 0L) {
+            runCatching { ready.file.delete() }
+            _download.value = DownloadState.Failed(
+                "The downloaded update is no longer available. Download it again."
+            )
+        }
+    }
+
+    /**
      * Verifies the downloaded APK before it is handed to the system installer. This is also
      * called again in [installApk] in case the ready file was touched after the download.
      */
@@ -293,14 +308,29 @@ object AppUpdateChecker {
             return false
         }
         val expectedSha256 = info.expectedSha256
-        if (expectedSha256 == null ||
+        // The ready file lives in the OS cache, which Android or the user may wipe while the
+        // app sits in the background. Never let a missing file throw from the tap handler:
+        // fail closed and let the dialog offer a fresh download instead.
+        if (!file.isFile || file.length() <= 0L) {
+            runCatching { file.delete() }
+            _download.value = DownloadState.Failed(
+                "The downloaded update is no longer available. Download it again."
+            )
+            return false
+        }
+        val actualSha256 = runCatching { file.sha256Hex() }.getOrNull()
+        if (expectedSha256 == null || actualSha256 == null ||
             !MessageDigest.isEqual(
                 expectedSha256.removePrefix("sha256:").toByteArray(Charsets.UTF_8),
-                file.sha256Hex().toByteArray(Charsets.UTF_8),
+                actualSha256.removePrefix("sha256:").toByteArray(Charsets.UTF_8),
             )
         ) {
-            file.delete()
-            _download.value = DownloadState.Failed("Update verification failed: checksum changed")
+            runCatching { file.delete() }
+            _download.value = if (actualSha256 == null) {
+                DownloadState.Failed("The downloaded update could not be read. Download it again.")
+            } else {
+                DownloadState.Failed("Update verification failed: checksum changed")
+            }
             return false
         }
         verifyApk(context, file, info)?.let { problem ->

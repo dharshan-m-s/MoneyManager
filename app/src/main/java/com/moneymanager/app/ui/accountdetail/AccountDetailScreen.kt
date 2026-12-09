@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Divider
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -61,6 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.components.MmAnimatedAmount
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmPill
@@ -271,44 +271,38 @@ fun AccountDetailScreen(
     }
 
     if (correctingStatement && account != null) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { correctingStatement = false },
-            title = { Text("Correct statement amount") },
-            text = {
-                Column {
-                    Text("Enter the amount shown on your bank-issued statement. Transactions are unchanged.")
-                    Spacer(Modifier.height(MmSpacing.sm))
-                    OutlinedTextField(
-                        value = statementAmountText,
-                        onValueChange = { statementAmountText = it; statementCorrectionError = null },
-                        label = { Text("Statement amount") },
-                        singleLine = true
-                    )
-                    statementCorrectionError?.let {
-                        Spacer(Modifier.height(MmSpacing.xs))
-                        Text(it, color = MmColors.expense)
-                    }
+            title = "Correct statement amount",
+            message = "Enter the amount shown on your bank-issued statement. Transactions are unchanged.",
+            confirmLabel = "Save confirmed amount",
+            onConfirm = {
+                viewModel.confirmStatementAmount(account.id, statementAmountText) { error ->
+                    if (error == null) correctingStatement = false
+                    else statementCorrectionError = error
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    viewModel.confirmStatementAmount(account.id, statementAmountText) { error ->
-                        if (error == null) correctingStatement = false
-                        else statementCorrectionError = error
-                    }
-                }) { Text("Save confirmed amount") }
-            },
-            dismissButton = {
-                Row {
-                    if (account.confirmedStatementAmountMinorUnits != null) {
-                        TextButton(onClick = {
-                            viewModel.clearConfirmedStatementAmount(account.id) { error ->
-                                if (error == null) correctingStatement = false
-                                else statementCorrectionError = error
-                            }
-                        }) { Text("Use calculated amount") }
-                    }
-                    TextButton(onClick = { correctingStatement = false }) { Text("Cancel") }
+            dismissLabel = "Cancel",
+            content = {
+                Spacer(Modifier.height(MmSpacing.sm))
+                OutlinedTextField(
+                    value = statementAmountText,
+                    onValueChange = { statementAmountText = it; statementCorrectionError = null },
+                    label = { Text("Statement amount") },
+                    singleLine = true
+                )
+                if (account.confirmedStatementAmountMinorUnits != null) {
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    TextButton(onClick = {
+                        viewModel.clearConfirmedStatementAmount(account.id) { error ->
+                            if (error == null) correctingStatement = false
+                            else statementCorrectionError = error
+                        }
+                    }) { Text("Use calculated amount", color = MmColors.accent) }
+                }
+                statementCorrectionError?.let {
+                    Spacer(Modifier.height(MmSpacing.xs))
+                    Text(it, color = MmColors.expense, style = MmType.caption)
                 }
             }
         )

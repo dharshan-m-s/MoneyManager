@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
@@ -48,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.ui.components.MmAmountField
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmIconBadge
@@ -329,25 +329,14 @@ fun CreditCardFormScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete this credit card?") },
-            text = {
-                Text(
-                    "The card and its linked biller are removed. Any transactions already recorded stay in your history.",
-                    style = MmType.body,
-                    color = MmColors.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    viewModel.delete()
-                }) {
-                    Text("Delete", color = MmColors.expense, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+            title = "Delete this credit card?",
+            message = "The card and its linked biller are removed. Any transactions already recorded stay in your history.",
+            confirmLabel = "Delete",
+            onConfirm = { showDeleteConfirm = false; viewModel.delete() },
+            dismissLabel = "Cancel",
+            destructive = true
         )
     }
 }

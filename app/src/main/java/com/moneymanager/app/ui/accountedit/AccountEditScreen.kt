@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
@@ -44,6 +43,7 @@ import com.moneymanager.app.domain.model.AccountTypeCatalog
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
@@ -249,31 +249,17 @@ fun AccountEditScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        val accountLabel = AccountTypeCatalog.label(state.accountType)
+        val accountName = state.nickname.ifBlank { state.institutionName.ifBlank { "this $accountLabel" } }
+        MmDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete this account?") },
-            text = {
-                val account = state.accountId
-                val accountLabel = AccountTypeCatalog.label(state.accountType)
-                val accountName = state.nickname.ifBlank { state.institutionName.ifBlank { "this $accountLabel" } }
-                val msg = state.deleteBlockedMessage
-                Text(
-                    text = if (msg != null) msg
-                    else
-                        "\"$accountName\" ($accountLabel) has no financial history, so it can be permanently deleted. This cannot be undone.",
-                    style = MmType.body,
-                    color = MmColors.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    viewModel.delete()
-                }) {
-                    Text("Delete", color = MmColors.expense, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+            title = "Delete this account?",
+            message = state.deleteBlockedMessage
+                ?: "\"$accountName\" ($accountLabel) has no financial history, so it can be permanently deleted. This cannot be undone.",
+            confirmLabel = "Delete",
+            onConfirm = { showDeleteConfirm = false; viewModel.delete() },
+            dismissLabel = "Cancel",
+            destructive = true
         )
     }
 }

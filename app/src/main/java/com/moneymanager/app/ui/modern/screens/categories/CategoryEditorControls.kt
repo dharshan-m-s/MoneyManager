@@ -14,10 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -62,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.data.local.entity.CategoryEntity
 import com.moneymanager.app.ui.components.MmOption
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmPickerField
 import com.moneymanager.app.ui.components.MmPickerSheet
 import com.moneymanager.app.ui.theme.MmColors
@@ -226,49 +225,32 @@ fun DeleteCategoryDialog(
     var chosen by remember { mutableStateOf<Long?>(null) }
     val chosenName = targets.firstOrNull { it.id == chosen }?.name
 
-    AlertDialog(
+    MmDialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(28.dp),
-        backgroundColor = MmColors.surface,
-        contentColor = MmColors.textPrimary,
-        title = {
-            Text(
-                "Delete \"${category.name}\"?",
-                style = MmType.sectionTitle,
-                color = MmColors.textPrimary
-            )
+        title = "Delete \"${category.name}\"?",
+        message = when {
+            usageCount == 0 -> "No transactions use this category, so nothing else changes."
+            chosenName != null -> "$usageCount transactions will be moved to \"$chosenName\"."
+            targets.isEmpty() ->
+                "$usageCount transactions use this category. They will become uncategorised, but their original category name is kept for reference."
+            else ->
+                "$usageCount transactions use this category. Choose where they should go, or leave them uncategorised."
         },
-        text = {
-            Column {
-                Text(
-                    when {
-                        usageCount == 0 -> "No transactions use this category, so nothing else changes."
-                        chosenName != null -> "$usageCount transactions will be moved to \"$chosenName\"."
-                        targets.isEmpty() ->
-                            "$usageCount transactions use this category. They will become uncategorised, but their original category name is kept for reference."
-                        else ->
-                            "$usageCount transactions use this category. Choose where they should go, or leave them uncategorised."
-                    },
-                    style = MmType.body,
-                    color = MmColors.textSecondary
+        confirmLabel = "Delete",
+        onConfirm = { onConfirm(chosen) },
+        dismissLabel = "Cancel",
+        destructive = true,
+        content = {
+            if (usageCount > 0 && targets.isNotEmpty()) {
+                Spacer(Modifier.height(MmSpacing.md))
+                MmPickerField(
+                    label = "Move its transactions to",
+                    value = chosenName.orEmpty(),
+                    onClick = { sheet = true },
+                    placeholder = "Leave them uncategorised"
                 )
-                if (usageCount > 0 && targets.isNotEmpty()) {
-                    Spacer(Modifier.height(MmSpacing.md))
-                    MmPickerField(
-                        label = "Move its transactions to",
-                        value = chosenName.orEmpty(),
-                        onClick = { sheet = true },
-                        placeholder = "Leave them uncategorised"
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(chosen) }) {
-                Text("Delete", color = MmColors.expense)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        }
     )
 
     if (sheet) {

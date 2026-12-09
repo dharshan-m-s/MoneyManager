@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.CircularProgressIndicator
@@ -33,9 +32,8 @@ import androidx.compose.material.OutlinedButton
 import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
-import androidx.compose.material.Switch
+import com.moneymanager.app.ui.components.MmIosSwitch
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CheckCircle
@@ -81,6 +79,7 @@ import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.security.AppLock
 import com.moneymanager.app.security.LockMethod
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmPill
 import com.moneymanager.app.ui.components.MmSwitchRow
@@ -293,46 +292,37 @@ fun SettingsScreen(
     }
 
     if (pendingRestoreUri != null) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { if (!restoreBusy) pendingRestoreUri = null },
-            title = { Text("Restore this backup?") },
-            text = {
-                Text(
-                    "Everything in the app - transactions, accounts, bills and budgets - will be " +
-                        "replaced by the selected file. Your current data is kept as " +
-                        "moneymanager.db.pre_restore, and the app restarts when the restore is done. " +
-                        "Receipt images are not part of backups."
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !restoreBusy,
-                    onClick = {
-                        val uri = pendingRestoreUri ?: return@TextButton
-                        restoreBusy = true
-                        scope.launch {
-                            backupManager.restoreFromUri(uri)
-                                .onFailure {
-                                    message(it.message ?: "Restore failed; your data was left unchanged")
-                                    restoreBusy = false
-                                    pendingRestoreUri = null
-                                }
-                                .onSuccess { result ->
-                                    // Re-run the compatibility repair against the restored DB.
-                                    AccountingRepairPrefs.requireRepairOnNextLaunch(context)
-                                    message(
-                                        "Restored ${result.accountCount} accounts and " +
-                                            "${result.transactionCount} transactions - restarting…"
-                                    )
-                                    restartApp(context)
-                                }
+            title = "Restore this backup?",
+            message = "Everything in the app - transactions, accounts, bills and budgets - will be " +
+                "replaced by the selected file. Your current data is kept as " +
+                "moneymanager.db.pre_restore, and the app restarts when the restore is done. " +
+                "Receipt images are not part of backups.",
+            confirmLabel = if (restoreBusy) "Restoring…" else "Restore",
+            confirmEnabled = !restoreBusy,
+            confirmLoading = restoreBusy,
+            dismissLabel = "Cancel",
+            dismissEnabled = !restoreBusy,
+            onConfirm = {
+                val uri = pendingRestoreUri ?: return@MmDialog
+                restoreBusy = true
+                scope.launch {
+                    backupManager.restoreFromUri(uri)
+                        .onFailure {
+                            message(it.message ?: "Restore failed; your data was left unchanged")
+                            restoreBusy = false
+                            pendingRestoreUri = null
                         }
-                    }
-                ) { Text(if (restoreBusy) "Restoring…" else "Restore") }
-            },
-            dismissButton = {
-                TextButton(enabled = !restoreBusy, onClick = { pendingRestoreUri = null }) {
-                    Text("Cancel")
+                        .onSuccess { result ->
+                            // Re-run the compatibility repair against the restored DB.
+                            AccountingRepairPrefs.requireRepairOnNextLaunch(context)
+                            message(
+                                "Restored ${result.accountCount} accounts and " +
+                                    "${result.transactionCount} transactions - restarting…"
+                            )
+                            restartApp(context)
+                        }
                 }
             }
         )
@@ -638,73 +628,56 @@ fun SettingsScreen(
     // Switching methods while the lock is on is confirmed first; the active method keeps
     // protecting the app until the user finishes the new one's setup.
     confirmSwitchTo?.let { target ->
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { confirmSwitchTo = null },
-            title = { Text("Change how you unlock?") },
-            text = {
-                Text(
-                    if (target == LockMethod.SYSTEM_BIOMETRIC)
-                        "App lock will verify with this device's screen lock. Your in-app PIN " +
-                            "stays saved as a recovery code."
-                    else
-                        "App lock will verify with a 4-8 digit code that only works in this app. " +
-                            "The device screen lock stops being used.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
+            title = "Change how you unlock?",
+            message = if (target == LockMethod.SYSTEM_BIOMETRIC)
+                "App lock will verify with this device's screen lock. Your in-app PIN " +
+                    "stays saved as a recovery code."
+            else
+                "App lock will verify with a 4-8 digit code that only works in this app. " +
+                    "The device screen lock stops being used.",
+            confirmLabel = "Continue",
+            onConfirm = {
+                confirmSwitchTo = null
+                if (target == LockMethod.SYSTEM_BIOMETRIC) {
+                    pendingSystemVerify = true
+                } else {
+                    pendingPinMethod = LockMethod.IN_APP_PIN
+                    showPinDialog = true
+                }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmSwitchTo = null
-                    if (target == LockMethod.SYSTEM_BIOMETRIC) {
-                        pendingSystemVerify = true
-                    } else {
-                        pendingPinMethod = LockMethod.IN_APP_PIN
-                        showPinDialog = true
-                    }
-                }) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmSwitchTo = null }) { Text("Cancel") }
-            }
+            dismissLabel = "Cancel"
         )
     }
 
     // Turning the lock off is destructive (the saved code is forgotten), so it is confirmed.
     if (switchArmed) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { switchArmed = false },
-            title = { Text("Turn off app lock?") },
-            text = {
-                Text(
-                    "Your ledger will open without asking for verification, and the saved " +
-                        "recovery code is forgotten. You can turn the lock back on at any time.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
+            title = "Turn off app lock?",
+            message = "Your ledger will open without asking for verification, and the saved " +
+                "recovery code is forgotten. You can turn the lock back on at any time.",
+            confirmLabel = "Turn off",
+            onConfirm = {
+                switchArmed = false
+                // Turning protection off requires proving the current credential first, so a
+                // fleeting tap on an unlocked device can't silently strip the lock.
+                when (lockMethod) {
+                    LockMethod.SYSTEM_BIOMETRIC -> disableSystemVerify = true
+                    LockMethod.IN_APP_PIN ->
+                        if (appLock.hasPin()) disablePinVerify = true
+                        else {
+                            // Corrupt/lost PIN with a live lock: nothing to verify against.
+                            lockEnabled = false
+                            lockMethod = LockMethod.IN_APP_PIN
+                            appLock.disable()
+                            message("App lock turned off")
+                        }
+                }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    switchArmed = false
-                    // Turning protection off requires proving the current credential first, so a
-                    // fleeting tap on an unlocked device can't silently strip the lock.
-                    when (lockMethod) {
-                        LockMethod.SYSTEM_BIOMETRIC -> disableSystemVerify = true
-                        LockMethod.IN_APP_PIN ->
-                            if (appLock.hasPin()) disablePinVerify = true
-                            else {
-                                // Corrupt/lost PIN with a live lock: nothing to verify against.
-                                lockEnabled = false
-                                lockMethod = LockMethod.IN_APP_PIN
-                                appLock.disable()
-                                message("App lock turned off")
-                            }
-                    }
-                }) { Text("Turn off", color = MmColors.expense) }
-            },
-            dismissButton = {
-                TextButton(onClick = { switchArmed = false }) { Text("Keep it on") }
-            }
+            dismissLabel = "Keep it on",
+            destructive = true
         )
     }
 
@@ -1016,69 +989,54 @@ private fun PinVerifyDialog(
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    AlertDialog(
+    MmDialog(
         onDismissRequest = { if (!checking) onDismiss() },
-        title = { Text("Confirm your PIN") },
-        text = {
-            Column {
-                Text(
-                    "Enter your current PIN to turn off app lock.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
-                Spacer(Modifier.height(MmSpacing.md))
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { value ->
-                        pin = value.filter { it.isDigit() }.take(expectedLength.coerceIn(4, 8))
-                        error = null
-                    },
-                    label = { Text("PIN") },
-                    singleLine = true,
-                    enabled = !checking,
-                    isError = error != null,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let {
-                    Spacer(Modifier.height(MmSpacing.xs))
-                    Text(it, style = MmType.caption, color = MmColors.expense)
+        title = "Confirm your PIN",
+        message = "Enter your current PIN to turn off app lock.",
+        confirmLabel = "Confirm",
+        confirmEnabled = !checking,
+        confirmLoading = checking,
+        dismissLabel = "Cancel",
+        dismissEnabled = !checking,
+        onConfirm = {
+            if (pin.length < 4) {
+                error = "Enter your PIN"
+                return@MmDialog
+            }
+            checking = true
+            val entered = pin
+            scope.launch {
+                val ok = onVerify(entered)
+                checking = false
+                if (!ok) {
+                    pin = ""
+                    error = "Incorrect PIN"
                 }
             }
         },
-        confirmButton = {
-            TextButton(
+        content = {
+            Spacer(Modifier.height(MmSpacing.md))
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { value ->
+                    pin = value.filter { it.isDigit() }.take(expectedLength.coerceIn(4, 8))
+                    error = null
+                },
+                label = { Text("PIN") },
+                singleLine = true,
                 enabled = !checking,
-                onClick = {
-                    if (pin.length < 4) {
-                        error = "Enter your PIN"
-                        return@TextButton
-                    }
-                    checking = true
-                    val entered = pin
-                    scope.launch {
-                        val ok = onVerify(entered)
-                        checking = false
-                        if (!ok) {
-                            pin = ""
-                            error = "Incorrect PIN"
-                        }
-                    }
-                }
-            ) {
-                if (checking) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                } else {
-                    Text("Confirm")
-                }
+                isError = error != null,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            error?.let {
+                Spacer(Modifier.height(MmSpacing.xs))
+                Text(it, style = MmType.caption, color = MmColors.expense)
             }
-        },
-        dismissButton = {
-            TextButton(enabled = !checking, onClick = onDismiss) { Text("Cancel") }
         }
     )
 }

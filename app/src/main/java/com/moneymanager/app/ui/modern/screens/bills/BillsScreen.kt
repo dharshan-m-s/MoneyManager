@@ -47,7 +47,6 @@ import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Text
 import androidx.compose.material.TextButton
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.RadioButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.icons.Icons
@@ -101,6 +100,7 @@ import com.moneymanager.app.domain.billing.BillPaymentWindow
 import com.moneymanager.app.domain.model.Money
  import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPickerSheet
@@ -942,16 +942,17 @@ private fun BillCard(
         }
     }
     if (showDeleteConfirmation) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { showDeleteConfirmation = false },
-            title = { Text("Delete ${row.bill.billerName}?") },
-            text = { Text("This removes the bill and its scheduled payment history. Transactions already recorded in your accounts will remain in your ledger.") },
-            confirmButton = {
-                TextButton(onClick = { showDeleteConfirmation = false; onDelete() }) {
-                    Text("Delete", color = MmColors.expense)
-                }
+            title = "Delete ${row.bill.billerName}?",
+            message = "This removes the bill and its scheduled payment history. Transactions already recorded in your accounts will remain in your ledger.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                showDeleteConfirmation = false
+                onDelete()
             },
-            dismissButton = { TextButton(onClick = { showDeleteConfirmation = false }) { Text("Cancel") } }
+            dismissLabel = "Cancel",
+            destructive = true
         )
     }
 }

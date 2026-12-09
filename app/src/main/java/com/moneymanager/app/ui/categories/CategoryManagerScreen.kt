@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
@@ -44,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.entity.CategoryEntity
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmAnchoredMenu
+import com.moneymanager.app.ui.components.MmMenuRow
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmPill
 import com.moneymanager.app.ui.components.MmSearchField
@@ -229,17 +229,23 @@ private fun CategoryRow(
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Filled.Edit, contentDescription = "Edit ${category.name}", tint = MmColors.accent)
                 }
-                Box {
+                MmAnchoredMenu(
+                    expanded = menu,
+                    onDismiss = { menu = false },
+                    menuContent = {
+                        MmMenuRow(
+                            label = if (category.active) "Hide category" else "Show category",
+                            onClick = { menu = false; onToggle() }
+                        )
+                        MmMenuRow(
+                            label = "Delete category",
+                            destructive = true,
+                            onClick = { menu = false; onDelete() }
+                        )
+                    }
+                ) {
                     IconButton(onClick = { menu = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More actions", tint = MmColors.textSecondary)
-                    }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(onClick = { menu = false; onToggle() }) {
-                            Text(if (category.active) "Hide category" else "Show category")
-                        }
-                        DropdownMenuItem(onClick = { menu = false; onDelete() }) {
-                            Text("Delete category", color = MmColors.expense)
-                        }
                     }
                 }
             }

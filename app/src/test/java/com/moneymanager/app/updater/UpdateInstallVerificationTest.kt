@@ -4,12 +4,15 @@ import com.moneymanager.app.data.AppUpdateChecker
 import com.moneymanager.app.updater.model.ReleaseUpdate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 /**
  * The verified installer must never act on a stale or unverifiable release candidate.
@@ -60,5 +63,23 @@ class UpdateInstallVerificationTest {
         AppUpdateChecker.downloadApk(android.app.Application())
         val state = AppUpdateChecker.download.value
         assertTrue(state is AppUpdateChecker.DownloadState.Failed)
+    }
+
+    @Test
+    fun installWithAnEvictedCacheFileFailsClosedInsteadOfThrowing() {
+        AppUpdateChecker.prepare(releaseUpdate("sha256:$digest"))
+        val missing = File(
+            RuntimeEnvironment.getApplication().cacheDir,
+            "moneymanager-1.2.3-evicted.apk",
+        ).apply { delete() }
+
+        val installed = AppUpdateChecker.installApk(RuntimeEnvironment.getApplication(), missing)
+
+        assertFalse("a missing APK must never be installed", installed)
+        val state = AppUpdateChecker.download.value
+        assertTrue(
+            "a wiped cache must surface a retryable failure, not crash",
+            state is AppUpdateChecker.DownloadState.Failed,
+        )
     }
 }

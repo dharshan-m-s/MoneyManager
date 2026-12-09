@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
@@ -60,6 +59,7 @@ import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.InstitutionCatalog
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmInstitutionPickerField
 import com.moneymanager.app.ui.components.MmInstitutionPickerSheet
 import com.moneymanager.app.ui.components.MmDateField
@@ -378,33 +378,19 @@ fun CreditCardFormScreen(
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
+        MmDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            shape = RoundedCornerShape(28.dp),
-            backgroundColor = MmColors.surface,
-            contentColor = MmColors.textPrimary,
-            title = { Text("Delete this credit card?") },
-            text = {
-                val warning = state.deleteBlockedMessage
-                Text(
-                    text = if (warning == null) {
-                        "The card and its linked biller are removed. There is no financial history to keep."
-                    } else {
-                        "$warning The card is archived with its transactions and linked bill kept for audit."
-                    },
-                    style = MmType.body,
-                    color = MmColors.textSecondary
-                )
+            title = "Delete this credit card?",
+            message = state.deleteBlockedMessage?.let { warning ->
+                "$warning The card is archived with its transactions and linked bill kept for audit."
+            } ?: "The card and its linked biller are removed. There is no financial history to keep.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                showDeleteConfirm = false
+                viewModel.delete()
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    viewModel.delete()
-                }) {
-                    Text("Delete", color = MmColors.expense, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } }
+            dismissLabel = "Cancel",
+            destructive = true
         )
     }
 

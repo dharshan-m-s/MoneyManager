@@ -3,12 +3,14 @@ package com.moneymanager.app.ui.components
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -43,17 +46,21 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -594,11 +601,22 @@ fun MmSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    badge: (@Composable () -> Unit)? = null
+    badge: (@Composable () -> Unit)? = null,
+    enabled: Boolean = true
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
     Row(
         modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(MmSpacing.radiusRow))
-            .pressableClick(haptic = true) { onCheckedChange(!checked) }
+            .background(
+                if (pressed && enabled) MmColors.surfaceContainer.copy(alpha = 0.55f)
+                else Color.Transparent
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) { onCheckedChange(!checked) }
             .padding(MmSpacing.card),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -611,15 +629,13 @@ fun MmSwitchRow(
                 Text(subtitle, style = MmType.caption, color = MmColors.textSecondary)
             }
         }
-        androidx.compose.material.Switch(
+        MmIosSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = androidx.compose.material.SwitchDefaults.colors(
-                checkedThumbColor = MmColors.onAccent,
-                checkedTrackColor = MmColors.accent,
-                uncheckedThumbColor = MmColors.textTertiary,
-                uncheckedTrackColor = MmColors.surfaceContainerHigh
-            )
+            // The row owns the tap. Giving the switch its own handler as well would
+            // toggle twice when the thumb itself is tapped.
+            onCheckedChange = null,
+            enabled = enabled,
+            contentDescription = title
         )
     }
 }
@@ -745,6 +761,21 @@ fun MmBottomSheet(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    // A short, critically damped rise: the sheet should read as arriving under the thumb,
+    // not as a window switching on. The scrim brightens with the same curve so the two
+    // layers never separate visually.
+    val progress by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        label = "mmSheet"
+    )
+    val scrim by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "mmSheetScrim"
+    )
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -752,44 +783,75 @@ fun MmBottomSheet(
             decorFitsSystemWindows = false
         )
     ) {
-        // Move the whole sheet above the IME. imePadding on the inner content alone is not
-        // enough inside a dialog window, so the keyboard previously covered the lower rows.
-        Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.BottomCenter) {
-            Column(
+        Box(Modifier.fillMaxSize()) {
+            // The outside tap dismisses, matching the floating menu scrim's weight.
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .shadow(24.dp, RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet))
-                    .clip(RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet))
-                    .background(MmColors.surface)
-                    .border(BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.40f)))
-                    .navigationBarsPadding()
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f * scrim))
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                        onClick = onDismiss
+                    )
+            )
+            // Move the whole sheet above the IME. imePadding on the inner content alone is not
+            // enough inside a dialog window, so the keyboard previously covered the lower rows.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .imePadding(),
+                contentAlignment = Alignment.BottomCenter
             ) {
-                Box(
-                    Modifier
-                        .padding(top = 10.dp)
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MmColors.outline)
-                        .align(Alignment.CenterHorizontally)
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(title, style = MmType.sectionTitle, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = MmColors.textSecondary)
-                    }
-                }
                 Column(
                     Modifier
+                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = MmSpacing.screen)
-                        .padding(bottom = MmSpacing.xl),
-                    content = content
-                )
+                        .graphicsLayer {
+                            translationY = (1f - progress) * 52.dp.toPx()
+                            alpha = progress.coerceIn(0f, 1f)
+                        }
+                        .shadow(
+                            28.dp,
+                            RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet),
+                            ambientColor = Color.Black.copy(alpha = 0.28f),
+                            spotColor = Color.Black.copy(alpha = 0.28f)
+                        )
+                        .clip(RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet))
+                        .background(MmColors.surface)
+                        .border(
+                            BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.40f)),
+                            RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet)
+                        )
+                        .navigationBarsPadding()
+                ) {
+                    Box(
+                        Modifier
+                            .padding(top = 10.dp)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(MmColors.outline)
+                            .align(Alignment.CenterHorizontally)
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(title, style = MmType.sectionTitle, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onDismiss) {
+                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = MmColors.textSecondary)
+                        }
+                    }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = MmSpacing.screen)
+                            .padding(bottom = MmSpacing.xl),
+                        content = content
+                    )
+                }
             }
         }
     }

@@ -83,6 +83,9 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
         ready?.let { AppUpdateChecker.installApk(getApplication(), it.file) }
     }
 
+    /** Drops a Ready state whose cached APK was evicted, so the screen offers Download again. */
+    fun validateDownload() = AppUpdateChecker.validateReadyDownload()
+
     fun resetDownload() = AppUpdateChecker.resetDownload()
 
     fun autoUpdateEnabled(): Boolean = prefs.getBoolean(UpdateWorker.AUTO_UPDATE_KEY, false)

@@ -94,6 +94,30 @@ class UpdateCachePolicyTest {
     }
 
     @Test
+    fun operationsSurviveAMissingCacheDirectory() {
+        // Simulates Android evicting the cache, or the user wiping it from system settings.
+        dir.deleteRecursively()
+        assertFalse(dir.exists())
+
+        // Every entry point must tolerate the directory being gone instead of throwing.
+        UpdateCachePolicy.clear(dir)
+        UpdateCachePolicy.pruneExceptVersion(dir, "2.4.0")
+        UpdateCachePolicy.deleteOldVersions(dir, File(dir, "moneymanager-2.4.0-abc.apk"))
+
+        val recreated = UpdateCachePolicy.directory(context)
+        assertTrue("the cache directory must be recreated on demand", recreated.isDirectory)
+    }
+
+    @Test
+    fun postUpdateCleanupSurvivesACacheWipe() {
+        context.cacheDir.deleteRecursively()
+        prefs.edit().remove("last_run_version_code").commit()
+
+        assertTrue(UpdateCachePolicy.cleanupAfterUpdateIfNeeded(context, 1_002_004L, prefs))
+        assertTrue("cleanup must leave a usable cache directory behind", dir.isDirectory)
+    }
+
+    @Test
     fun postUpdateCleanupRunsOnceForEachNewVersionCode() {
         val firstInstaller = file("moneymanager-2.4.0-first.apk")
 

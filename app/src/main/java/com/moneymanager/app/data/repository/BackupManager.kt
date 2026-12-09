@@ -199,8 +199,11 @@ class BackupManager @Inject constructor(
                 runCatching { WorkManager.getInstance(context).cancelUniqueWork(AUTO_BACKUP_WORK) }
             }
 
-            // 1) Stage a private copy - the picked file is never trusted in place.
-            val staged = File(context.cacheDir, RESTORE_STAGED_FILE)
+            // 1) Stage a private copy - the picked file is never trusted in place. The OS may
+            //    have evicted the cache directory since the last run, so recreate it first.
+            val staged = File(context.cacheDir, RESTORE_STAGED_FILE).apply {
+                parentFile?.mkdirs()
+            }
             staged.delete()
             openInput(uri).use { input ->
                 requireNotNull(input) { "Cannot read the selected backup file" }

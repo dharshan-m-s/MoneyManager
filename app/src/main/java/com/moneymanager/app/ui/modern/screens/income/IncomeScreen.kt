@@ -25,8 +25,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
-import androidx.compose.material.DropdownMenu
-import androidx.compose.material.DropdownMenuItem
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -56,8 +54,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.components.MmAnimatedAmount
+import com.moneymanager.app.ui.components.MmAnchoredMenu
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmBalancePanel
+import com.moneymanager.app.ui.components.MmMenuRow
 import com.moneymanager.app.ui.components.MmSpotlightPanel
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmTransactionRow
@@ -174,15 +174,24 @@ fun IncomeScreen(
             modifier = Modifier.zIndex(3f).overlayWithoutLayoutSpace().onSizeChanged { headerHeightPx = it.height },
             actions = {
                 MmTopBarAction(Icons.Filled.Search, "Search income", { searchOpen = !searchOpen; if (!searchOpen) query = "" })
-                Box {
-                    MmTopBarAction(Icons.Filled.FilterList, "Filter income", { filterMenuOpen = true })
-                    DropdownMenu(expanded = filterMenuOpen, onDismissRequest = { filterMenuOpen = false }) {
+                MmAnchoredMenu(
+                    expanded = filterMenuOpen,
+                    onDismiss = { filterMenuOpen = false },
+                    width = 232.dp,
+                    menuContent = {
                         periodLabels.forEachIndexed { index, label ->
-                            DropdownMenuItem(onClick = { periodFilter = index; filterMenuOpen = false }) {
-                                Text(label, color = if (periodFilter == index) MmColors.accent else MmColors.textPrimary)
-                            }
+                            MmMenuRow(
+                                label = label,
+                                selected = periodFilter == index,
+                                onClick = {
+                                    periodFilter = index
+                                    filterMenuOpen = false
+                                }
+                            )
                         }
                     }
+                ) {
+                    MmTopBarAction(Icons.Filled.FilterList, "Filter income", { filterMenuOpen = true })
                 }
             },
             bottomContent = {

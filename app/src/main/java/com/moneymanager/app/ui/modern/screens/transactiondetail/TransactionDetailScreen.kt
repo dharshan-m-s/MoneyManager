@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
@@ -71,6 +70,7 @@ import com.moneymanager.app.ui.components.mmLiquidGlass
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import com.moneymanager.app.ui.components.glass.backdrop.backdrops.layerBackdrop
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmInfoRow
@@ -423,36 +423,34 @@ private fun DeleteTransactionDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    AlertDialog(
+    MmDialog(
         onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(28.dp),
-            backgroundColor = MmColors.surface,
-            contentColor = MmColors.textPrimary,
-        title = { Text("Delete this transaction?") },
-        text = {
-            Column {
+        title = "Delete this transaction?",
+        message = "This permanently removes the transaction and updates your account balance, " +
+            "credit-card outstanding, budgets and reports.",
+        confirmLabel = "Delete",
+        onConfirm = onConfirm,
+        dismissLabel = "Cancel",
+        destructive = true,
+        icon = Icons.Filled.Delete,
+        content = {
+            if (linkedTransfer) {
+                Spacer(Modifier.height(MmSpacing.sm))
                 Text(
-                    "This permanently removes the transaction and updates your account balance, " +
-                        "credit-card outstanding, budgets and reports.",
-                    style = MmType.body,
+                    "The matching transfer entry is removed as well.",
+                    style = MmType.caption,
                     color = MmColors.textSecondary
                 )
-                if (linkedTransfer) {
-                    Spacer(Modifier.height(MmSpacing.sm))
-                    Text("The matching transfer entry is removed as well.", style = MmType.caption, color = MmColors.textSecondary)
-                }
-                if (billPayment) {
-                    Spacer(Modifier.height(MmSpacing.sm))
-                    Text("The linked bill returns to unpaid.", style = MmType.caption, color = MmColors.textSecondary)
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text("Delete", color = MmColors.expense, fontWeight = FontWeight.SemiBold)
+            if (billPayment) {
+                Spacer(Modifier.height(MmSpacing.sm))
+                Text(
+                    "The linked bill returns to unpaid.",
+                    style = MmType.caption,
+                    color = MmColors.textSecondary
+                )
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        }
     )
 }
 

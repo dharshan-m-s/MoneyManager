@@ -19,13 +19,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.AlertDialog
 import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.OutlinedTextField
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
 import androidx.compose.material.icons.filled.Lock
@@ -50,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.security.PinHasher
 import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.mmBrandWash
 import com.moneymanager.app.ui.theme.MmColors
@@ -78,103 +77,85 @@ fun PinSetupDialog(
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    AlertDialog(
+    MmDialog(
         onDismissRequest = { if (!saving) onDismiss() },
-        shape = RoundedCornerShape(28.dp),
-        backgroundColor = MmColors.surface,
-        contentColor = MmColors.textPrimary,
-        title = { Text(if (isChange) "Change PIN" else "Set a PIN", style = MmType.sectionTitle, color = MmColors.textPrimary) },
-        text = {
-            Column {
-                Text(
-                    "Choose 4 to 8 digits. You'll enter this PIN whenever the app has been in the " +
-                        "background for more than 30 seconds.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
-                Spacer(Modifier.height(MmSpacing.md))
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { value ->
-                        pin = value.filter { it.isDigit() }.take(8)
-                        error = null
-                    },
-                    label = { Text("PIN") },
-                    singleLine = true,
-                    enabled = !saving,
-                    isError = error != null,
-                    visualTransformation =
-                        if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                    trailingIcon = {
-                        IconButton(onClick = { reveal = !reveal }) {
-                            Icon(
-                                if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                contentDescription = if (reveal) "Hide PIN" else "Show PIN",
-                                tint = MmColors.textSecondary
-                            )
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword,
-                        imeAction = ImeAction.Next
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(MmSpacing.sm))
-                OutlinedTextField(
-                    value = confirm,
-                    onValueChange = { value ->
-                        confirm = value.filter { it.isDigit() }.take(8)
-                        error = null
-                    },
-                    label = { Text("Confirm PIN") },
-                    singleLine = true,
-                    enabled = !saving,
-                    isError = error != null,
-                    visualTransformation =
-                        if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.NumberPassword,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                error?.let {
-                    Spacer(Modifier.height(MmSpacing.xs))
-                    Text(it, style = MmType.caption, color = MmColors.expense)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = !saving,
-                onClick = {
-                    when {
-                        !PinHasher.isValidPin(pin) -> error = "Use 4 to 8 digits"
-                        pin != confirm -> error = "The two PINs don't match"
-                        else -> {
-                            saving = true
-                            val value = pin
-                            scope.launch {
-                                // onSubmit owns the off-thread hop for the (slow) PBKDF2 hash and
-                                // any UI-safe messaging, so this stays on the main dispatcher.
-                                val ok = onSubmit(value)
-                                saving = false
-                                if (!ok) error = "Could not save the PIN"
-                            }
-                        }
+        title = if (isChange) "Change PIN" else "Set a PIN",
+        message = "Choose 4 to 8 digits. You'll enter this PIN whenever the app has been in the " +
+            "background for more than 30 seconds.",
+        confirmLabel = "Save",
+        confirmEnabled = !saving,
+        confirmLoading = saving,
+        dismissLabel = "Cancel",
+        dismissEnabled = !saving,
+        onConfirm = {
+            when {
+                !PinHasher.isValidPin(pin) -> error = "Use 4 to 8 digits"
+                pin != confirm -> error = "The two PINs don't match"
+                else -> {
+                    saving = true
+                    val value = pin
+                    scope.launch {
+                        // onSubmit owns the off-thread hop for the (slow) PBKDF2 hash and
+                        // any UI-safe messaging, so this stays on the main dispatcher.
+                        val ok = onSubmit(value)
+                        saving = false
+                        if (!ok) error = "Could not save the PIN"
                     }
                 }
-            ) {
-                if (saving) {
-                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                } else {
-                    Text("Save")
-                }
             }
         },
-        dismissButton = {
-            TextButton(enabled = !saving, onClick = onDismiss) { Text("Cancel") }
+        content = {
+            Spacer(Modifier.height(MmSpacing.md))
+            OutlinedTextField(
+                value = pin,
+                onValueChange = { value ->
+                    pin = value.filter { it.isDigit() }.take(8)
+                    error = null
+                },
+                label = { Text("PIN") },
+                singleLine = true,
+                enabled = !saving,
+                isError = error != null,
+                visualTransformation =
+                    if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { reveal = !reveal }) {
+                        Icon(
+                            if (reveal) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                            contentDescription = if (reveal) "Hide PIN" else "Show PIN",
+                            tint = MmColors.textSecondary
+                        )
+                    }
+                },
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Next
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(MmSpacing.sm))
+            OutlinedTextField(
+                value = confirm,
+                onValueChange = { value ->
+                    confirm = value.filter { it.isDigit() }.take(8)
+                    error = null
+                },
+                label = { Text("Confirm PIN") },
+                singleLine = true,
+                enabled = !saving,
+                isError = error != null,
+                visualTransformation =
+                    if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            error?.let {
+                Spacer(Modifier.height(MmSpacing.xs))
+                Text(it, style = MmType.caption, color = MmColors.expense)
+            }
         }
     )
 }
