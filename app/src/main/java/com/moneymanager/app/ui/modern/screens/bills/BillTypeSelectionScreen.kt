@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.bills
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
@@ -96,13 +97,13 @@ fun BillTypeSelectionScreen(
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(mmSquircle(24.dp))
                     .background(Brush.linearGradient(listOf(MmColors.warning.copy(alpha = 0.15f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.warning.copy(alpha = 0.22f), RoundedCornerShape(24.dp))
+                    .border(1.dp, MmColors.warning.copy(alpha = 0.22f), mmSquircle(24.dp))
                     .padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MmColors.warning.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).clip(mmSquircle(14.dp)).background(MmColors.warning.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = MmColors.warning, modifier = Modifier.size(22.dp))
                 }
                 Spacer(Modifier.width(MmSpacing.md))
@@ -146,7 +147,7 @@ private fun BillTypeCard(
             Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            MmIconBadge(icon = option.icon, tint = MmColors.accent, size = 46.dp)
+            MmIconBadge(icon = option.icon, tint = MmColors.textSecondary, size = 46.dp)
             Spacer(Modifier.height(MmSpacing.sm))
             Text(
                 option.label,

@@ -48,8 +48,8 @@ import com.moneymanager.app.ui.theme.MmColors
  *  - haptics only when the value actually changes, not on the first composition;
  *  - a full disabled treatment.
  *
- * Colours stay inside Money Manager's indigo identity instead of borrowing the
- * reference product's green.
+ * Colours follow Money Manager's fixed semantic palette: the track is brand green when on,
+ * neutral grey when off, and the thumb stays white in both appearances.
  */
 @Composable
 fun MmIosSwitch(

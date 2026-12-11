@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.categories
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,7 +83,7 @@ fun CategoryVisual(
 ) {
     val image = rememberImageBitmap(category.imageUri)
     val tint = parseColor(category.colorHex)
-    val shape = RoundedCornerShape(18.dp)
+    val shape = mmSquircle(18.dp)
     Box(
         modifier = modifier
             .size(size)
@@ -193,4 +194,4 @@ fun categoryIcon(name: String, key: String = ""): androidx.compose.ui.graphics.v
 }
 
 private fun parseColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }
-    .getOrDefault(Color(0xFF6D5DFB))
+    .getOrDefault(Color(0xFF5C6E7B))

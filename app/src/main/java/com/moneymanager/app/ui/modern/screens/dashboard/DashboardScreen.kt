@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.dashboard
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -30,7 +31,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -75,6 +75,8 @@ import com.moneymanager.app.data.local.dao.CategoryTotal
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.reporting.TransactionDisplayClass
 import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
+import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmCard
@@ -366,22 +368,20 @@ fun DashboardScreen(
             )
             Spacer(Modifier.height(MmSpacing.xl))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-                TextButton(
+                MmTextButton(
+                    text = "Clear all",
                     onClick = {
                         query = ""; typeFilter = RecentTypeFilter.ALL.name
                         fromEpoch = null; toEpoch = null
                     },
-                    modifier = Modifier.weight(1f)
-                ) { Text("Clear all") }
-                androidx.compose.material.Button(
-                    onClick = { filterOpen = false },
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow),
-                    colors = androidx.compose.material.ButtonDefaults.buttonColors(
-                        backgroundColor = MmColors.accentFill,
-                        contentColor = MmColors.onAccent
-                    )
-                ) { Text("Show ${filteredRecent.size}") }
+                    contentColor = MmColors.textSecondary
+                )
+                MmPrimaryButton(
+                    text = "Show ${filteredRecent.size}",
+                    onClick = { filterOpen = false },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
@@ -427,9 +427,10 @@ private fun CircleAction(
 }
 
 /**
- * The balance hero: a lit navy/indigo card carrying the only number that matters at a glance,
- * with the balance-visibility control and the real breakdown affordance. The decorative card art
- * is a pure Canvas illustration (no data), and the whole surface receives the GPU refraction pass.
+ * The balance hero: a deep graphite card carrying the only number that matters at a glance,
+ * with the balance-visibility control and the real breakdown affordance. The surface is
+ * deliberately neutral — a faint forest cast and a hairline highlight, never a green wash.
+ * The decorative card art is a pure Canvas illustration (no data).
  */
 @Composable
 private fun BalanceHeroCard(
@@ -447,16 +448,17 @@ private fun BalanceHeroCard(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MmSpacing.lg)
-            .clip(RoundedCornerShape(32.dp))
+            .clip(mmSquircle(32.dp))
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color(0xFF555BD1),
-                        Color(0xFF343B7A),
-                        Color(0xFF202743)
+                        MmColors.surfaceContainerHigh,
+                        MmColors.surfaceContainer,
+                        MmColors.surface
                     )
                 )
             )
+            .border(0.8.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(32.dp))
             .pressableClick(onClick = onOpenBreakdown)
             .testTag("dashboard.balance")
     ) {
@@ -465,18 +467,23 @@ private fun BalanceHeroCard(
                 .matchParentSize()
                 .background(
                     Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.16f), Color(0xFF9CA3FF).copy(alpha = 0.07f), Color.Transparent),
+                        colors = listOf(
+                            MmColors.brand.copy(alpha = 0.10f),
+                            MmColors.brand.copy(alpha = 0.03f),
+                            Color.Transparent
+                        ),
                         center = Offset(320f, 40f),
                         radius = 420f
                     )
                 )
         )
+        val heroBrand = MmColors.brand
         Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * 0.87f, size.height * 0.46f)
             rotate(orbitalShift.value, pivot = center) {
                 for (ring in 0..2) {
                     drawArc(
-                        color = Color.White.copy(alpha = 0.055f + ring * 0.025f),
+                        color = heroBrand.copy(alpha = 0.05f + ring * 0.02f),
                         startAngle = 194f,
                         sweepAngle = 138f,
                         useCenter = false,
@@ -486,7 +493,7 @@ private fun BalanceHeroCard(
                     )
                 }
                 drawCircle(
-                    color = Color.White.copy(alpha = 0.30f),
+                    color = heroBrand.copy(alpha = 0.55f),
                     radius = 2.5.dp.toPx(),
                     center = Offset(center.x + size.width * 0.14f, center.y - size.height * 0.22f)
                 )
@@ -497,7 +504,7 @@ private fun BalanceHeroCard(
                 Text(
                     "Total balance",
                     style = MmType.label,
-                    color = Color.White.copy(alpha = 0.86f)
+                    color = MmColors.textSecondary
                 )
                 Spacer(Modifier.width(2.dp))
                 Box(
@@ -510,7 +517,7 @@ private fun BalanceHeroCard(
                     Icon(
                         if (hideAmounts) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
-                        tint = Color.White.copy(alpha = 0.9f),
+                        tint = MmColors.textSecondary,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -519,15 +526,15 @@ private fun BalanceHeroCard(
                     Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .background(MmColors.surfaceContainerHigh.copy(alpha = 0.72f))
+                        .border(1.dp, MmColors.outline.copy(alpha = 0.62f), CircleShape)
                         .pressableClick(onClick = onOpenBreakdown),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Filled.ChevronRight,
                         contentDescription = "Open balance breakdown",
-                        tint = Color.White,
+                        tint = MmColors.textSecondary,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -537,7 +544,7 @@ private fun BalanceHeroCard(
                 Text(
                     "••••••",
                     style = MmType.amountHero,
-                    color = Color.White,
+                    color = MmColors.textPrimary,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -546,7 +553,7 @@ private fun BalanceHeroCard(
                     value = state.netWorth.minorUnits,
                     formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
                     style = MmType.amountHero,
-                    color = Color.White
+                    color = MmColors.textPrimary
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -555,7 +562,7 @@ private fun BalanceHeroCard(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF22D3EE))
+                        .background(MmColors.brand)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -566,7 +573,7 @@ private fun BalanceHeroCard(
                         "Net worth across your accounts"
                     },
                     style = MmType.caption,
-                    color = Color.White.copy(alpha = 0.82f),
+                    color = MmColors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -577,8 +584,8 @@ private fun BalanceHeroCard(
 
 /**
  * Decorative layered-card illustration in the hero's right half. It is drawn, not an asset: three
- * tilted rounded rectangles with an indigo edge light, kept at low contrast so the amount always
- * wins. Purely ornamental — it encodes no numbers.
+ * tilted rounded rectangles with a faint forest edge light, kept at low contrast so the amount
+ * always wins. Purely ornamental — it encodes no numbers.
  */
 
 
@@ -631,7 +638,7 @@ private fun MonthSummaryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(25.dp)
+    val shape = mmSquircle(25.dp)
     Box(
         modifier.fillMaxWidth()
             .clip(shape)
@@ -653,7 +660,7 @@ private fun MonthSummaryCard(
         }
         Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp)).background(tint.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(34.dp).clip(mmSquircle(12.dp)).background(tint.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
                     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
                 }
                 Spacer(Modifier.width(8.dp))
@@ -689,7 +696,7 @@ private fun BudgetCard(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                    .clip(mmSquircle(MmSpacing.radiusRow))
                     .background(MmColors.surfaceMuted)
                     .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
             ) {
@@ -697,7 +704,7 @@ private fun BudgetCard(
                     Text("Set a monthly budget", style = MmType.sectionTitle, color = MmColors.textPrimary)
                     Text("Track how much is left to spend", style = MmType.caption, color = MmColors.textSecondary)
                 }
-                TextButton(onClick = onOpenBudget) { Text("Set up", color = MmColors.accent) }
+                MmTextButton(text = "Set up", onClick = onOpenBudget)
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -974,7 +981,7 @@ private fun CashStatTile(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(MmSpacing.radiusRow))
+            .clip(mmSquircle(MmSpacing.radiusRow))
             .background(MmColors.surfaceMuted)
             .padding(horizontal = MmSpacing.md, vertical = MmSpacing.sm)
     ) {

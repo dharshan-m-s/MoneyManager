@@ -141,7 +141,7 @@ fun TransactionDetailScreen(
                             amountColor = when (displayClass) {
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.TRANSFER -> MmColors.transfer
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.NOT_A_SPEND -> MmColors.textPrimary
-                                com.moneymanager.app.domain.reporting.TransactionDisplayClass.REFUND -> MmColors.accent
+                                com.moneymanager.app.domain.reporting.TransactionDisplayClass.REFUND -> MmColors.transfer
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.INCOME -> MmColors.income
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.EXPENSE -> MmColors.expense
                             },
@@ -149,7 +149,7 @@ fun TransactionDetailScreen(
                             statusTint = when (displayClass) {
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.TRANSFER -> MmColors.transfer
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.NOT_A_SPEND -> MmColors.textSecondary
-                                com.moneymanager.app.domain.reporting.TransactionDisplayClass.REFUND -> MmColors.accent
+                                com.moneymanager.app.domain.reporting.TransactionDisplayClass.REFUND -> MmColors.transfer
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.INCOME -> MmColors.income
                                 com.moneymanager.app.domain.reporting.TransactionDisplayClass.EXPENSE -> MmColors.expense
                             },

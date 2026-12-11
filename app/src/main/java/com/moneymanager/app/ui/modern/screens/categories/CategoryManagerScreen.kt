@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
@@ -62,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.entity.CategoryEntity
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmAnchoredMenu
 import com.moneymanager.app.ui.components.MmMenuRow
@@ -263,9 +263,10 @@ fun CategoryManagerScreen(
                                   color = MmColors.textSecondary,
                                   modifier = Modifier.weight(1f)
                               )
-                              TextButton(onClick = { showHidden = !showHidden }) {
-                                  Text(if (showHidden) "Hide them" else "Show hidden", style = MmType.caption)
-                              }
+                              MmTextButton(
+                                  text = if (showHidden) "Hide them" else "Show hidden",
+                                  onClick = { showHidden = !showHidden }
+                              )
                           }
                       }
                   }
@@ -318,7 +319,7 @@ private fun CategoryRow(
                 Spacer(Modifier.padding(top = 2.dp))
                 when {
                     !category.active -> MmPill("Hidden", tint = MmColors.textSecondary)
-                    category.isCustom -> MmPill("Custom", tint = MmColors.accent)
+                    category.isCustom -> MmPill("Custom", tint = MmColors.textSecondary)
                     category.isImportedOnly -> MmPill("Imported", tint = MmColors.textSecondary)
                     else -> MmPill("Default", tint = MmColors.textSecondary)
                 }
@@ -328,7 +329,7 @@ private fun CategoryRow(
             } else {
                 Icon(Icons.Filled.DragHandle, contentDescription = "Long press and drag to reorder", tint = MmColors.textTertiary, modifier = Modifier.padding(horizontal = 5.dp))
                 IconButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit ${category.name}", tint = MmColors.accent)
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit ${category.name}", tint = MmColors.textSecondary)
                 }
                 MmAnchoredMenu(
                     expanded = menu,

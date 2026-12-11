@@ -108,14 +108,12 @@ class MainActivity : FragmentActivity() {
                 appearance = selectedAppearance
                 applySystemBarAppearance(darkMode, selectedAppearance)
             }
-            val accentTheme by appearancePreferences.accentTheme.collectAsState()
             val glassEnabled by appearancePreferences.glassEnabled.collectAsState()
             val amoledEnabled by appearancePreferences.amoledEnabled.collectAsState()
             AppRoot(
                 appearance = selectedAppearance,
                 darkTheme = darkMode,
                 glassEnabled = glassEnabled,
-                accentTheme = accentTheme,
                 amoledEnabled = amoledEnabled
             )
         }

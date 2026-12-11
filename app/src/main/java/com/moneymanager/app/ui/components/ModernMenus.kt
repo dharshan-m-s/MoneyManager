@@ -16,13 +16,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
@@ -30,25 +31,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -58,7 +57,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
+import kotlin.math.roundToInt
 
 /**
  * The colour roles of a floating menu panel. These are deliberately independent of
@@ -79,30 +80,51 @@ data class MmMenuColors(
 
 private val DarkMenu = MmMenuColors(
     dark = true,
-    fill = Color(0xFF1C1C1E),
-    rim = Color.White.copy(alpha = 0.10f),
-    label = Color.White.copy(alpha = 0.94f),
-    secondaryLabel = Color.White.copy(alpha = 0.60f),
-    separator = Color.White.copy(alpha = 0.10f),
-    pressed = Color.White.copy(alpha = 0.10f),
+    fill = Color(0xFF1A211D),
+    rim = Color.White.copy(alpha = 0.09f),
+    label = Color(0xFFF1F5F1),
+    secondaryLabel = Color(0xFFA5B1A8),
+    separator = Color(0xFF303B33),
+    pressed = Color.White.copy(alpha = 0.08f),
 )
 
 private val LightMenu = MmMenuColors(
     dark = false,
-    fill = Color(0xFFF6F6F7),
-    rim = Color.Black.copy(alpha = 0.06f),
-    label = Color(0xFF1A1A1A),
-    secondaryLabel = Color(0xFF1A1A1A).copy(alpha = 0.55f),
-    separator = Color.Black.copy(alpha = 0.09f),
-    pressed = Color.Black.copy(alpha = 0.07f),
+    fill = Color(0xFFFFFFFF),
+    rim = Color.Black.copy(alpha = 0.08f),
+    label = Color(0xFF17211C),
+    secondaryLabel = Color(0xFF5E6961),
+    separator = Color(0xFFE1E7E1),
+    pressed = Color(0xFFF0F2EF),
+)
+
+/**
+ * The solid-panel variant for a pure-black page. The standard charcoal slab reads as a grey
+ * sheet against AMOLED, so the fill drops toward the page and the white lift that marks a
+ * pressed row is softened with it.
+ */
+private val AmoledMenu = DarkMenu.copy(
+    fill = Color(0xFF151515),
+    rim = Color.White.copy(alpha = 0.07f),
+    pressed = Color.White.copy(alpha = 0.07f),
 )
 
 @Composable
-fun mmMenuColors(): MmMenuColors =
-    if (MaterialTheme.colors.isLight) LightMenu else DarkMenu
+fun mmMenuColors(): MmMenuColors = when {
+    MaterialTheme.colors.isLight -> LightMenu
+    LocalMmAmoledEnabled.current -> AmoledMenu
+    else -> DarkMenu
+}
 
 /** A large, softly curved silhouette shared by every menu surface. */
-val MmMenuShape = RoundedCornerShape(30.dp)
+val MmMenuShape: CornerBasedShape = mmSquircle(30.dp)
+
+/** The pressed fill under a menu row's finger. */
+private val MenuRowShape: CornerBasedShape = mmSquircle(14.dp)
+
+/** The plate behind a launcher tile's glyph. */
+private val MenuTileShape: CornerBasedShape = mmSquircle(16.dp)
+private val MenuTileGlyphShape: CornerBasedShape = mmSquircle(11.dp)
 
 /**
  * Shadow, slab and rim — the menu's material without its contents.
@@ -206,7 +228,7 @@ fun MmMenuRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(MenuRowShape)
             .background(if (pressed && enabled) colors.pressed else Color.Transparent)
             .then(
                 if (onClick != null) {
@@ -303,12 +325,12 @@ fun MmMenuTile(
     val view = LocalView.current
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MenuTileShape)
             .background(
                 when {
-                    selected -> MmColors.accent.copy(alpha = 0.14f)
+                    selected -> MmColors.selection
                     pressed -> colors.pressed
-                    colors.dark -> Color.White.copy(alpha = 0.06f)
+                    colors.dark -> Color.White.copy(alpha = 0.04f)
                     else -> colors.fill.copy(alpha = 0.72f)
                 }
             )
@@ -330,7 +352,7 @@ fun MmMenuTile(
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(11.dp))
+                .clip(MenuTileGlyphShape)
                 .background(tint.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center
         ) {
@@ -351,9 +373,16 @@ fun MmMenuTile(
 enum class MmMenuHorizontalAlignment { Start, Center, End }
 
 /**
- * A menu hung off a trigger, aligned to the trigger's trailing edge and grown from the
- * corner nearest it. This replaces Material's default [androidx.compose.material.DropdownMenu]
- * with the same interaction language as the floating Add/More panels.
+ * A menu hung off a trigger, grown out of the corner nearest that trigger.
+ *
+ * This is the app's replacement for Material's [androidx.compose.material.DropdownMenu]. It keeps
+ * the reference's interaction model: a full-window scrim that pushes the page back and dismisses
+ * on an outside tap; a panel that lines its trailing edge up with the trigger; and a critically
+ * damped scale out of the corner nearest the button, so a menu opened near the top grows down and
+ * one near the bottom grows up.
+ *
+ * The panel is hosted in its own window, so it uses the same solid slab material as the other
+ * popover surfaces rather than sampling the page's glass layer across windows.
  */
 @Composable
 fun MmAnchoredMenu(
@@ -367,85 +396,119 @@ fun MmAnchoredMenu(
 ) {
     Box(modifier) { trigger() }
 
-    if (!expanded) return
-
     val density = LocalDensity.current
-    val provider = remember(horizontalAlignment, density) {
-        MmMenuPositionProvider(
-            horizontal = horizontalAlignment,
-            marginPx = with(density) { 10.dp.roundToPx() },
-            gapPx = with(density) { 6.dp.roundToPx() }
-        )
+    val anchor = remember { MmMenuAnchor() }
+    val provider = remember {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ): IntOffset {
+                // The popup itself fills the window; the bounds are captured here so the panel can
+                // be placed against the trigger inside the scrim.
+                anchor.bounds = anchorBounds
+                anchor.window = windowSize
+                return IntOffset.Zero
+            }
+        }
     }
-    var appeared by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { appeared = true }
     val progress by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 720f),
+        targetValue = if (expanded) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 640f),
         label = "mmMenuGrow"
     )
+    // Keep the popup composed while it plays its way out, then let it go.
+    if (!expanded && progress <= 0.01f) return
+    val colors = mmMenuColors()
+    val scrimAlpha = if (colors.dark) 0.30f else 0.15f
+
     Popup(
         popupPositionProvider = provider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(
             focusable = true,
-            dismissOnClickOutside = true,
+            dismissOnClickOutside = false,
             dismissOnBackPress = true,
             clippingEnabled = false
         )
     ) {
-        MmMenuPanel(
-            width = width,
-            frost = false,
-            modifier = Modifier.graphicsLayer {
-                alpha = (progress * 1.6f).coerceIn(0f, 1f)
-                val scale = 0.90f + 0.10f * progress
-                scaleX = scale
-                scaleY = scale
-                transformOrigin = TransformOrigin(
-                    if (horizontalAlignment == MmMenuHorizontalAlignment.Start) 0f else 1f,
-                    0.5f
+        Layout(
+            modifier = Modifier.fillMaxSize(),
+            content = {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = progress.coerceIn(0f, 1f) }
+                        .background(Color.Black.copy(alpha = scrimAlpha))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        )
                 )
-            },
-            content = menuContent
-        )
+                Box(
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                ) {
+                    MmMenuPanel(width = width, frost = false, colors = colors) {
+                        menuContent()
+                    }
+                }
+            }
+        ) { measurables, constraints ->
+            val widthPx = constraints.maxWidth
+            val heightPx = constraints.maxHeight
+            val marginPx = 14.dp.roundToPx()
+            val gapPx = 6.dp.roundToPx()
+            val scrim = measurables[0].measure(Constraints.fixed(widthPx, heightPx))
+            val panel = measurables[1].measure(
+                Constraints(
+                    minWidth = 0,
+                    maxWidth = (widthPx - marginPx * 2).coerceAtLeast(0),
+                    minHeight = 0,
+                    maxHeight = (heightPx - marginPx * 2).coerceAtLeast(0)
+                )
+            )
+            val bounds = anchor.bounds
+            val rawX = when (horizontalAlignment) {
+                MmMenuHorizontalAlignment.Start -> bounds.left.toFloat()
+                MmMenuHorizontalAlignment.Center -> bounds.center.x.toFloat() - panel.width / 2f
+                MmMenuHorizontalAlignment.End -> bounds.right.toFloat() - panel.width
+            }
+            val x = rawX.roundToInt().coerceIn(
+                marginPx,
+                (widthPx - marginPx - panel.width).coerceAtLeast(marginPx)
+            )
+            val lowest = (heightPx - marginPx - panel.height).coerceAtLeast(marginPx)
+            // A trigger in the top half grows the panel down from its top corner; one lower down
+            // settles at the bottom and grows from its bottom corner.
+            val hangsDown = bounds.center.y.toFloat() < heightPx / 2f
+            val y = when {
+                bounds == androidx.compose.ui.unit.IntRect.Zero -> marginPx
+                hangsDown -> (bounds.bottom + gapPx).coerceIn(marginPx, lowest)
+                else -> (bounds.top - gapPx - panel.height).coerceIn(marginPx, lowest)
+            }
+            layout(widthPx, heightPx) {
+                scrim.place(0, 0)
+                panel.placeWithLayer(x, y) {
+                    alpha = (progress * 1.8f).coerceIn(0f, 1f)
+                    val scale = 0.86f + 0.14f * progress
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(1f, if (hangsDown) 0f else 1f)
+                }
+            }
+        }
     }
 }
 
-private class MmMenuPositionProvider(
-    private val horizontal: MmMenuHorizontalAlignment,
-    private val marginPx: Int,
-    private val gapPx: Int
-) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: androidx.compose.ui.unit.IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize
-    ): IntOffset {
-        val popupWidth = popupContentSize.width
-        val popupHeight = popupContentSize.height
-        val anchorWidth = anchorBounds.width
-        val anchorLeft = anchorBounds.left
-        val anchorRight = anchorBounds.right
-        val anchorTop = anchorBounds.top
-        val anchorBottom = anchorBounds.bottom
-
-        val startX = when (horizontal) {
-            MmMenuHorizontalAlignment.Start -> anchorLeft
-            MmMenuHorizontalAlignment.Center -> anchorLeft + (anchorWidth - popupWidth) / 2
-            MmMenuHorizontalAlignment.End -> anchorRight - popupWidth
-        }
-        val maxX = (windowSize.width - popupWidth - marginPx).coerceAtLeast(marginPx)
-        val x = startX.coerceIn(marginPx, maxX)
-
-        val below = anchorBottom + gapPx
-        val above = anchorTop - popupHeight - gapPx
-        val y = when {
-            below + popupHeight <= windowSize.height - marginPx -> below
-            above >= marginPx -> above
-            else -> (windowSize.height - popupHeight - marginPx).coerceAtLeast(marginPx)
-        }
-        return IntOffset(x, y)
-    }
+/** The window-space rectangle of the trigger, captured by the popup's position provider. */
+private class MmMenuAnchor {
+    var bounds: androidx.compose.ui.unit.IntRect = androidx.compose.ui.unit.IntRect.Zero
+    var window: IntSize = IntSize.Zero
 }

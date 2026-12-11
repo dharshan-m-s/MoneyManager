@@ -120,7 +120,9 @@ object AccountTypeFormSpec {
             AccountMetadataField("expiry", "Expiry", "MM/YY", maxLength = 5)
         )
         AccountType.PREPAID_CARD -> listOf(
-            AccountMetadataField("cardLast4", "Card last 4 digits", "1234", digitsOnly = true, maxLength = 4, required = true),
+            // Prepaid cards can be issuer-only top-up cards, and imported prepaid rows often
+            // predate card digits. The last four is useful identity, not a requirement.
+            AccountMetadataField("cardLast4", "Card last 4 digits", "1234", digitsOnly = true, maxLength = 4),
             AccountMetadataField("expiry", "Expiry / valid thru", "MM/YY", maxLength = 5)
         )
         AccountType.INVESTMENT -> listOf(

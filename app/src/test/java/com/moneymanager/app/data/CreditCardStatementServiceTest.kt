@@ -518,10 +518,15 @@ class CreditCardStatementServiceTest {
         purchase(cardId, 5_000L, at(2026, 10, 5))
         refresh(cardId)
         val bill = db.billDao().findByLinkedAccountId(cardId)!!
-        val futureId = db.billDao().insertInstanceIgnore(
+        val futureDue = at(2026, 12, 21)
+        // A purchase can already have materialised this occurrence through the card's bill
+        // reconciliation (whose clock is the real wall clock, not this test's fixed `now`), so
+        // the insert is allowed to be ignored. Either way the occurrence must exist and its
+        // amount must be repaired by the edit reconciliation below.
+        db.billDao().insertInstanceIgnore(
             BillInstanceEntity(
                 billId = bill.id,
-                dueDateEpochMillis = at(2026, 12, 21),
+                dueDateEpochMillis = futureDue,
                 amountDueMinorUnits = 111L
             )
         )
@@ -536,7 +541,10 @@ class CreditCardStatementServiceTest {
         db.billDao().findInstancesForBill(bill.id).filter { !it.paid }.forEach {
             assertEquals(outstanding, it.amountDueMinorUnits)
         }
-        assertTrue("the future occurrence is still scheduled", futureId > 0L)
+        assertNotNull(
+            "the future occurrence is still scheduled",
+            db.billDao().findInstance(bill.id, futureDue)
+        )
     }
 
     @Test

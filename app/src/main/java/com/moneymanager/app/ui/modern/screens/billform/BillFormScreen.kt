@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.billform
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.app.DatePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -139,13 +140,13 @@ fun BillFormScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
         ) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
+                Modifier.fillMaxWidth().clip(mmSquircle(26.dp))
                     .background(Brush.linearGradient(listOf(MmColors.warning.copy(alpha = 0.17f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.warning.copy(alpha = 0.24f), RoundedCornerShape(26.dp))
+                    .border(1.dp, MmColors.warning.copy(alpha = 0.24f), mmSquircle(26.dp))
                     .padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(MmColors.warning.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(54.dp).clip(mmSquircle(18.dp)).background(MmColors.warning.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Receipt, contentDescription = null, tint = MmColors.warning, modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.width(MmSpacing.md))

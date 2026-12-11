@@ -50,18 +50,18 @@ fun FinanceArtwork(
     }
     val normalized = kind.lowercase()
     val secondary = when {
-        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> Color(0xFF8A9CFF)
+        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> Color(0xFF7A9CC4)
         normalized.contains("bill_electricity") -> Color(0xFFFFC45B)
         normalized.contains("bill_water") -> Color(0xFF63C7F3)
         normalized.contains("bill_gas") -> Color(0xFFFF9A55)
-        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> Color(0xFF9D8BFF)
+        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> Color(0xFF7BA7C4)
         normalized.contains("bill_rent") -> Color(0xFF6CCFA7)
         normalized.contains("bill_insurance") -> Color(0xFF6AB8D8)
         normalized.contains("bill_loan") -> Color(0xFFFFA66E)
         normalized.contains("income") || normalized.contains("cash") || normalized.contains("wallet") -> Color(0xFF75DDB4)
         normalized.contains("investment") -> Color(0xFF78C6E8)
         normalized.contains("loan") -> Color(0xFFFFB56B)
-        else -> Color(0xFF9DABFF)
+        else -> Color(0xFF7E93A8)
     }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {

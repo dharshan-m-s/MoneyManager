@@ -84,7 +84,7 @@ private fun MethodRow(
         contentPadding = PaddingValues(MmSpacing.md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MmIconBadge(icon = icon, tint = MmColors.accent, size = 40.dp)
+            MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 40.dp)
             Spacer(Modifier.width(MmSpacing.md))
             Column(Modifier.weight(1f)) {
                 Text(

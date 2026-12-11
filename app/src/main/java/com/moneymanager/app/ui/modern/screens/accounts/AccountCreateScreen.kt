@@ -97,7 +97,7 @@ fun AccountCreateScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
         ) {
             MmCard(backgroundColor = MmColors.surfaceContainer) {
-                Text("ACCOUNT TYPE", style = MmType.caption.copy(letterSpacing = 1.sp), color = MmColors.accent)
+                Text("ACCOUNT TYPE", style = MmType.caption.copy(letterSpacing = 1.sp), color = MmColors.textTertiary)
                 Spacer(Modifier.height(4.dp))
                 Text(info.singularLabel, style = MmType.sectionTitle, color = MmColors.textPrimary)
                 Text(info.description, style = MmType.caption, color = MmColors.textSecondary)

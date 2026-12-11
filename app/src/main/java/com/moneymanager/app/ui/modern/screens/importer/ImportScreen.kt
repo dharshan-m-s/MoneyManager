@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.importer
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -19,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.repository.ImportCommitResult
+import com.moneymanager.app.ui.components.MmSecondaryButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmInfoRow
@@ -50,6 +51,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmSpotlightPanel
 import com.moneymanager.app.ui.components.revealOnAppear
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -256,13 +258,11 @@ private fun ErrorContent(message: String, onRetry: () -> Unit) {
                 }
             }
         }
-        OutlinedButton(
+        MmSecondaryButton(
+            text = "Try another file",
             onClick = onRetry,
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-            shape = RoundedCornerShape(MmSpacing.radiusRow)
-        ) {
-            Text("Try another file", style = MmType.label)
-        }
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -363,13 +363,12 @@ private fun PreviewContent(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
-                OutlinedButton(
+                MmSecondaryButton(
+                    text = "Cancel",
                     onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow)
-                ) {
-                    Text("Cancel", style = MmType.label, color = Color.Unspecified)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    contentColor = MmColors.textSecondary
+                )
             }
         }
     }

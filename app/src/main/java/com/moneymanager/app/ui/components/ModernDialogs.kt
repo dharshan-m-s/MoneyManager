@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
@@ -74,7 +73,7 @@ fun MmDialog(
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 620f),
         label = "mmDialogGrow"
     )
-    val shape = RoundedCornerShape(28.dp)
+    val shape = MmSquircleShape(28.dp)
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -194,10 +193,10 @@ private fun DialogAction(
                 .padding(horizontal = 18.dp, vertical = 11.dp)
         ) {
             if (loading) {
-                CircularProgressIndicator(
+                MmLoadingIndicator(
                     strokeWidth = 2.dp,
                     color = content,
-                    modifier = Modifier.size(16.dp)
+                    size = 16.dp
                 )
             } else {
                 Text(

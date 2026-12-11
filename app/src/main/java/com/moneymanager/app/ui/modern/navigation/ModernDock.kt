@@ -1,15 +1,20 @@
 package com.moneymanager.app.ui.modern.navigation
 
+import android.view.HapticFeedbackConstants
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,11 +29,11 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
-import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -41,10 +46,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -59,6 +63,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.navigation.Destination
+import kotlin.math.abs
 
 /** Which floating menu, if any, is open above the dock. Exactly one can be open at a time. */
 internal enum class DockOverlay { NONE, ADD, MORE }
@@ -120,13 +125,23 @@ internal fun ModernDock(
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val unit = maxWidth / 4.8f
-                val selectedCenter = when (selectedSlot) {
-                    0 -> unit * 0.5f
-                    1 -> unit * 1.5f
-                    3 -> unit * 3.3f
-                    else -> unit * 4.3f
+                // The four visible tabs sit at these centres inside the weighted row: two
+                // leading tabs, the add gap, then the two trailing tabs.
+                val slotCenters = remember(unit) {
+                    listOf(0.5f, 1.5f, 3.3f, 4.3f).map { unit * it }
                 }
-                val indicatorTarget = (selectedCenter - 30.dp).coerceAtLeast(0.dp)
+                val selectedTabIndex = when (selectedSlot) {
+                    1 -> 1
+                    3 -> 2
+                    4 -> 3
+                    else -> 0
+                }
+                val selectedCenter = slotCenters[selectedTabIndex]
+                var dragOffset by remember { mutableStateOf(0.dp) }
+                LaunchedEffect(selectedTabIndex) { dragOffset = 0.dp }
+                val desiredCenter = (selectedCenter + dragOffset)
+                    .coerceIn(slotCenters.first(), slotCenters.last())
+                val indicatorTarget = (desiredCenter - 30.dp).coerceAtLeast(0.dp)
                 val indicatorX by animateDpAsState(
                     targetValue = indicatorTarget,
                     animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
@@ -138,6 +153,8 @@ internal fun ModernDock(
                 // whole tab row — four icons, four labels and the glass surface — on every
                 // frame of the animation, which is what made a tab change feel slow.
                 val stepPx = with(LocalDensity.current) { unit.toPx() }.coerceAtLeast(1f)
+                val view = LocalView.current
+                val density = LocalDensity.current
                 Box(
                     modifier = Modifier
                         .align(Alignment.CenterStart)
@@ -153,14 +170,62 @@ internal fun ModernDock(
                         }
                         // A second, smaller lens lets the selected item refract the page
                         // independently of the dock's broader frosted surface.
-                        .clip(RoundedCornerShape(27.dp))
-                        .background(MmColors.accent.copy(alpha = 0.10f))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(27.dp))
+                        .clip(mmSquircle(27.dp))
+                        .background(MmColors.selection)
+                        .border(0.6.dp, MmColors.brand.copy(alpha = 0.20f), mmSquircle(27.dp))
                         .mmGlassHighlight(cornerRadius = 27.dp)
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 4.dp)
+                        // The bar is also a scrubber: dragging across it hands the selection to
+                        // the tab under the finger. The pill lags behind by design, so it reads
+                        // as one thing being drawn across rather than four separate taps.
+                        .pointerInput(overlay, selectedTabIndex, unit) {
+                            if (overlay != DockOverlay.NONE) return@pointerInput
+                            fun nearest(center: androidx.compose.ui.unit.Dp): Int =
+                                slotCenters.indices.minBy { index ->
+                                    abs((slotCenters[index] - center).value)
+                                }
+                            var ticked = selectedTabIndex
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    ticked = selectedTabIndex
+                                    dragOffset = 0.dp
+                                },
+                                onDragCancel = { dragOffset = 0.dp },
+                                onDragEnd = {
+                                    val target = nearest(
+                                        (selectedCenter + dragOffset)
+                                            .coerceIn(slotCenters.first(), slotCenters.last())
+                                    )
+                                    dragOffset = 0.dp
+                                    if (target != selectedTabIndex) {
+                                        when (target) {
+                                            0 -> onNavigate(DockTab.HOME.route!!)
+                                            1 -> onNavigate(DockTab.TRANSACTIONS.route!!)
+                                            2 -> onNavigate(DockTab.ACCOUNTS.route!!)
+                                            else -> onToggleMore()
+                                        }
+                                    }
+                                },
+                                onHorizontalDrag = { change, delta ->
+                                    change.consume()
+                                    val next = (selectedCenter + dragOffset + with(density) { delta.toDp() })
+                                        .coerceIn(slotCenters.first(), slotCenters.last())
+                                    dragOffset = next - selectedCenter
+                                    val nearestIndex = nearest(next)
+                                    if (nearestIndex != ticked) {
+                                        view.performHapticFeedback(
+                                            HapticFeedbackConstants.CLOCK_TICK
+                                        )
+                                        ticked = nearestIndex
+                                    }
+                                }
+                            )
+                        },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     DockItem(DockTab.HOME, selectedSlot == 0, Modifier.weight(1f)) {
@@ -208,15 +273,7 @@ private fun AddOrb(
             .testTag("dock.add")
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MmColors.accent.copy(alpha = 0.98f),
-                        MmColors.accentFill,
-                        MmColors.accent.copy(alpha = 0.88f)
-                    )
-                )
-            )
+            .background(MmColors.brandFill)
             .mmGlassHighlight(cornerRadius = 27.dp)
             .pressableClick(haptic = true, onClick = onClick)
             .semantics {
@@ -241,9 +298,7 @@ private fun DockItem(
     onClick: () -> Unit
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) {
-            if (MaterialTheme.colors.isLight) MmColors.accent else Color.White
-        } else MmColors.textTertiary,
+        targetValue = if (selected) MmColors.brand else MmColors.textTertiary,
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
         label = "dockTint"
     )
@@ -280,7 +335,7 @@ private fun DockItem(
             .fillMaxHeight()
             .testTag("dock.${tab.name.lowercase()}")
             .padding(horizontal = 2.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(mmSquircle(24.dp))
             .pressableClick(haptic = true, onClick = onClick)
             .semantics {
                 contentDescription = if (selected) "${tab.label}, selected" else tab.label

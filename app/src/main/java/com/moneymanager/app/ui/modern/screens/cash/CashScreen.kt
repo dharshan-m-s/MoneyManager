@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.cash
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -382,7 +383,7 @@ private fun CashMetric(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(21.dp)
+    val shape = mmSquircle(21.dp)
     Row(
         modifier.fillMaxWidth().clip(shape)
             .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.18f), MmColors.surfaceElevated, MmColors.surface)))
@@ -390,7 +391,7 @@ private fun CashMetric(
             .padding(horizontal = 12.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(11.dp)).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(mmSquircle(11.dp)).background(tint.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         }
         Spacer(Modifier.width(9.dp))
@@ -447,7 +448,7 @@ private fun CashForwardRow(
     Row(
         Modifier.fillMaxWidth()
             .padding(bottom = MmSpacing.sm)
-            .clip(RoundedCornerShape(17.dp))
+            .clip(mmSquircle(17.dp))
             .background(MmColors.surfaceContainer)
             .padding(horizontal = 13.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically

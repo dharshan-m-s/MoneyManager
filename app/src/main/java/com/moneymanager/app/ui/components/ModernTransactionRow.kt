@@ -127,7 +127,7 @@ fun MmTransactionRow(
         amountColor = when (displayClass) {
             TransactionDisplayClass.TRANSFER -> MmColors.transfer
             TransactionDisplayClass.NOT_A_SPEND -> MmColors.notSpend
-            TransactionDisplayClass.REFUND -> MmColors.accent
+            TransactionDisplayClass.REFUND -> MmColors.transfer
             TransactionDisplayClass.EXPENSE -> MmColors.expense
             TransactionDisplayClass.INCOME -> MmColors.income
         },
@@ -187,10 +187,20 @@ private fun MmTransactionRowContent(
 ) {
     val grouped = groupPosition != null
     val shape = when (groupPosition) {
-        MmGroupPosition.SINGLE -> RoundedCornerShape(18.dp)
-        MmGroupPosition.TOP -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+        MmGroupPosition.SINGLE -> mmSquircle(18.dp)
+        MmGroupPosition.TOP -> MmSquircleShape(
+            topStart = androidx.compose.foundation.shape.CornerSize(18.dp),
+            topEnd = androidx.compose.foundation.shape.CornerSize(18.dp),
+            bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+            bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp)
+        )
         MmGroupPosition.MIDDLE -> RoundedCornerShape(0.dp)
-        MmGroupPosition.BOTTOM -> RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp)
+        MmGroupPosition.BOTTOM -> MmSquircleShape(
+            topStart = androidx.compose.foundation.shape.CornerSize(0.dp),
+            topEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+            bottomEnd = androidx.compose.foundation.shape.CornerSize(18.dp),
+            bottomStart = androidx.compose.foundation.shape.CornerSize(18.dp)
+        )
         null -> RoundedCornerShape(0.dp)
     }
     Column(
@@ -208,9 +218,9 @@ private fun MmTransactionRowContent(
                         .background(MmColors.surfaceContainer)
                         .border(0.65.dp, MmColors.outline.copy(alpha = 0.32f), shape)
                     else Modifier
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(mmSquircle(22.dp))
                         .background(MmColors.surfaceContainer)
-                        .border(0.6.dp, MmColors.outline.copy(alpha = 0.28f), RoundedCornerShape(22.dp))
+                        .border(0.6.dp, MmColors.outline.copy(alpha = 0.28f), mmSquircle(22.dp))
                 )
                 .pressableClick(onClick = onClick)
                 .padding(
@@ -343,7 +353,7 @@ fun MmStatTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(MmSpacing.radiusRow))
+            .clip(mmSquircle(MmSpacing.radiusRow))
             .background(MmColors.surfaceMuted)
             .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
     ) {

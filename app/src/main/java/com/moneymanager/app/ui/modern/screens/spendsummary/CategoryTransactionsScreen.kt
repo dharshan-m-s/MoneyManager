@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.runtime.Composable
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmBalancePanel
 import com.moneymanager.app.ui.components.MmChip
 import com.moneymanager.app.ui.components.MmEmptyState
@@ -268,7 +268,7 @@ private fun CategoryHistoryGraph(
                         maxLines = 1,
                         softWrap = false
                     )
-                    Text(selectedLabel, style = MmType.caption, color = MmColors.accent)
+                    Text(selectedLabel, style = MmType.caption, color = MmColors.textSecondary)
                 }
             }
             Row(
@@ -281,8 +281,8 @@ private fun CategoryHistoryGraph(
             }
             if (range == SpendSummaryRange.CUSTOM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                    TextButton(onClick = onChooseCustomStart) { Text(customStartLabel, color = MmColors.accent) }
-                    TextButton(onClick = onChooseCustomEnd) { Text(customEndLabel, color = MmColors.accent) }
+                    MmTextButton(text = customStartLabel, onClick = onChooseCustomStart)
+                    MmTextButton(text = customEndLabel, onClick = onChooseCustomEnd)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {

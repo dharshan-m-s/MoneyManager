@@ -23,11 +23,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -224,7 +224,7 @@ fun MmSkeleton(
     Box(
         modifier = modifier
             .height(height)
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(mmSquircle(cornerRadius))
             .background(MmColors.surfaceMuted)
     ) {
         Box(
@@ -242,7 +242,7 @@ fun MmSkeleton(
 }
 
 /**
- * The primary action: a filled indigo capsule with a restrained glow and a specular sheen. The
+ * The primary action: a filled forest capsule with a restrained glow and a specular sheen. The
  * glow is drawn behind the button, so it never occupies its own band or shifts the layout.
  */
 @Composable
@@ -289,10 +289,10 @@ fun MmPrimaryButton(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (loading) {
-                CircularProgressIndicator(
+                MmLoadingIndicator(
                     color = contentColor,
                     strokeWidth = 2.dp,
-                    modifier = Modifier.size(18.dp)
+                    size = 18.dp
                 )
             } else if (icon != null) {
                 Icon(icon, contentDescription = null, tint = contentColor)
@@ -317,7 +317,8 @@ fun MmSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
-    contentColor: Color = MmColors.accent
+    contentColor: Color = MmColors.accent,
+    loading: Boolean = false
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val view = LocalView.current
@@ -340,7 +341,13 @@ fun MmSecondaryButton(
         contentAlignment = Alignment.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
+            if (loading) {
+                MmLoadingIndicator(
+                    color = contentColor,
+                    strokeWidth = 2.dp,
+                    size = 18.dp
+                )
+            } else if (icon != null) {
                 Icon(
                     icon,
                     contentDescription = null,
@@ -353,7 +360,68 @@ fun MmSecondaryButton(
                 color = if (enabled) contentColor else contentColor.copy(alpha = 0.7f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = if (icon != null) 8.dp else 0.dp)
+                modifier = Modifier.padding(start = if (icon != null || loading) 8.dp else 0.dp)
+            )
+        }
+    }
+}
+
+/**
+ * The quiet, text-only action used inside rows and beside a primary button. It keeps the app's
+ * press language (a small elastic dip and a tap tick) instead of the stock Material text button,
+ * and reserves a full 48dp target even when the label is short.
+ */
+@Composable
+fun MmTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentColor: Color = MmColors.accent,
+    icon: ImageVector? = null,
+    loading: Boolean = false
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val view = LocalView.current
+    Box(
+        modifier = modifier
+            .pressScale(interactionSource, enabled = enabled)
+            .heightIn(min = 48.dp)
+            .clip(MmShape.row)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interactionSource,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    onClick()
+                }
+            )
+            .padding(horizontal = MmSpacing.md, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (loading) {
+                MmLoadingIndicator(
+                    color = contentColor,
+                    strokeWidth = 2.dp,
+                    size = 16.dp
+                )
+            } else if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (enabled) contentColor else contentColor.copy(alpha = 0.6f),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MmType.label,
+                color = if (enabled) contentColor else contentColor.copy(alpha = 0.6f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = if (icon != null || loading) 6.dp else 0.dp)
             )
         }
     }

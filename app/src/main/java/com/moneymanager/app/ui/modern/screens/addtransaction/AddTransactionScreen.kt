@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.addtransaction
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -127,9 +128,9 @@ fun AddTransactionScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
         ) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp))
-                    .background(Brush.linearGradient(listOf(MmColors.accent.copy(alpha = 0.22f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.accent.copy(alpha = 0.24f), RoundedCornerShape(30.dp))
+                Modifier.fillMaxWidth().clip(mmSquircle(30.dp))
+                    .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceElevated, MmColors.surface)))
+                    .border(1.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(30.dp))
                     .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.xl)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -172,7 +173,7 @@ fun AddTransactionScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MmIconBadge(
                         icon = if (isCash) Icons.Filled.Payments else Icons.Filled.AccountBalanceWallet,
-                        tint = MmColors.accent,
+                        tint = MmColors.textSecondary,
                         size = 42.dp
                     )
                     Spacer(Modifier.width(MmSpacing.md))
@@ -321,7 +322,7 @@ fun AddTransactionScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .background(MmColors.accent.copy(alpha = .10f), RoundedCornerShape(MmSpacing.radiusRow))
+                        .background(MmColors.selection, mmSquircle(MmSpacing.radiusRow))
                         .pressableClick(onClick = onMoreCategories)
                         .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md),
                     verticalAlignment = Alignment.CenterVertically

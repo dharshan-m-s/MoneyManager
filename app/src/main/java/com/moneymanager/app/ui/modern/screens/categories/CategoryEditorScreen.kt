@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.categories
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,7 +21,6 @@ import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
-import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -59,6 +59,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmSecondaryButton
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.categories.CategoryManagerViewModel
 
@@ -216,11 +217,11 @@ fun CategoryEditorScreen(
                         color = MmColors.textSecondary
                     )
                     Spacer(Modifier.height(MmSpacing.sm))
-                    OutlinedButton(
+                    MmSecondaryButton(
+                        text = "Go back",
                         onClick = onBack,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(MmSpacing.radiusRow)
-                    ) { Text("Go back") }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
                 return@Column
             }
@@ -297,24 +298,20 @@ fun CategoryEditorScreen(
             MmCard {
                 Text("Picture", style = MmType.label, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.sm))
-                OutlinedButton(
+                MmSecondaryButton(
+                    text = if (imageUri == null) "Choose a picture" else "Change picture",
                     onClick = { imageLauncher.launch(arrayOf("image/*")) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow)
-                ) {
-                    Icon(Icons.Filled.Image, contentDescription = null, modifier = Modifier.height(18.dp))
-                    Spacer(Modifier.padding(start = MmSpacing.sm))
-                    Text(if (imageUri == null) "Choose a picture" else "Change picture")
-                }
+                    icon = Icons.Filled.Image
+                )
                 if (imageUri != null) {
                     Spacer(Modifier.height(MmSpacing.sm))
-                    OutlinedButton(
+                    MmSecondaryButton(
+                        text = "Remove picture",
                         onClick = { imageUri = null },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(MmSpacing.radiusRow)
-                    ) {
-                        Text("Remove picture", color = MmColors.expense)
-                    }
+                        contentColor = MmColors.expense
+                    )
                     Spacer(Modifier.height(MmSpacing.sm))
                     Text(
                         "Your picture is used instead of the icon above.",
@@ -355,23 +352,16 @@ fun CategoryEditorScreen(
             )
 
             if (isEdit && loaded != null) {
-                OutlinedButton(
+                MmSecondaryButton(
+                    text = "Delete category",
                     onClick = {
                         viewModel.beginDelete(loaded!!)
                         confirmDelete = true
                     },
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow)
-                ) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = null,
-                        tint = MmColors.expense,
-                        modifier = Modifier.height(18.dp)
-                    )
-                    Spacer(Modifier.padding(start = MmSpacing.sm))
-                    Text("Delete category", color = MmColors.expense, style = MmType.label)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Filled.Delete,
+                    contentColor = MmColors.expense
+                )
             }
         }
     }
@@ -392,4 +382,4 @@ fun CategoryEditorScreen(
 }
 
 private fun categorySwatch(hex: String): Color =
-    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF6D5DFB))
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF5C6E7B))

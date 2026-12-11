@@ -1,23 +1,61 @@
 package com.moneymanager.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.FloatingActionButton
-import androidx.compose.material.FloatingActionButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.ui.theme.MmColors
 
 /** One UI 9 FAB shape: rounded square with generous, confident rounding. */
-private val MmFabShape = RoundedCornerShape(18.dp)
+private val MmFabShape = mmSquircle(18.dp)
+
+/**
+ * The app's primary floating action. A continuous-corner, accent-filled surface with a soft
+ * glow and the same press scale as other touch controls, instead of Material's stock FAB.
+ */
+@Composable
+fun MmFab(
+    onClick: () -> Unit,
+    icon: ImageVector,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MmColors.accentFill,
+    contentColor: Color = MmColors.onAccent,
+    size: Dp = 56.dp
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val corner = size * 0.36f
+    Box(
+        modifier = modifier
+            .pressScale(interactionSource)
+            .size(size)
+            .background(containerColor, MmFabShape)
+            .mmGlassHighlight(cornerRadius = corner)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = contentColor)
+    }
+}
 
 /**
  * A soft light under the FAB. It makes the primary action read as the brightest object on the
@@ -29,10 +67,10 @@ private fun MmFabGlow(content: @Composable () -> Unit) {
         modifier = Modifier
             .size(88.dp)
             .background(
-                androidx.compose.ui.graphics.Brush.radialGradient(
+                Brush.radialGradient(
                     colors = listOf(
                         MmColors.accentGlow.copy(alpha = 0.18f),
-                        androidx.compose.ui.graphics.Color.Transparent
+                        Color.Transparent
                     )
                 )
             ),
@@ -50,20 +88,12 @@ fun CashFab(
     modifier: Modifier = Modifier
 ) {
     MmFabGlow {
-        FloatingActionButton(
+        MmFab(
             onClick = onAddCashTransaction,
-            backgroundColor = MmColors.accentFill,
-            contentColor = MmColors.onAccent,
-            shape = MmFabShape,
-            modifier = modifier.mmGlassHighlight(cornerRadius = 20.dp),
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
-        ) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Add cash transaction",
-                tint = MmColors.onAccent
-            )
-        }
+            icon = Icons.Filled.Add,
+            contentDescription = "Add cash transaction",
+            modifier = modifier
+        )
     }
 }
 
@@ -78,20 +108,12 @@ fun AddBillerFab(
     modifier: Modifier = Modifier
 ) {
     MmFabGlow {
-        FloatingActionButton(
+        MmFab(
             onClick = onAddBiller,
-            backgroundColor = MmColors.accentFill,
-            contentColor = MmColors.onAccent,
-            shape = MmFabShape,
-            modifier = modifier.mmGlassHighlight(cornerRadius = 20.dp),
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
-        ) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Add bill",
-                tint = MmColors.onAccent
-            )
-        }
+            icon = Icons.Filled.Add,
+            contentDescription = "Add bill",
+            modifier = modifier
+        )
     }
 }
 
@@ -104,19 +126,11 @@ fun AccountsFab(
     modifier: Modifier = Modifier
 ) {
     MmFabGlow {
-        FloatingActionButton(
+        MmFab(
             onClick = onAddAccount,
-            backgroundColor = MmColors.accentFill,
-            contentColor = MmColors.onAccent,
-            shape = MmFabShape,
-            modifier = modifier.mmGlassHighlight(cornerRadius = 20.dp),
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 0.dp, pressedElevation = 0.dp)
-        ) {
-            Icon(
-                Icons.Filled.Add,
-                contentDescription = "Add account",
-                tint = MmColors.onAccent
-            )
-        }
+            icon = Icons.Filled.Add,
+            contentDescription = "Add account",
+            modifier = modifier
+        )
     }
 }

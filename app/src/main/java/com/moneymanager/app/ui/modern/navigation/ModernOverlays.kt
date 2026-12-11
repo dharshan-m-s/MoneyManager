@@ -133,11 +133,11 @@ internal fun ModernMorePopover(
 
 @Composable
 private fun tintFor(destination: Destination): Color = when (destination) {
-    Destination.Bills -> Color(0xFFB45309)
-    Destination.Cash -> Color(0xFF047857)
-    Destination.SpendSummary -> Color(0xFF6D28D9)
-    Destination.Categories -> Color(0xFF0E7490)
-    Destination.Reimbursements -> Color(0xFF0F766E)
+    Destination.Bills -> MmColors.warning
+    Destination.Cash -> MmColors.brand
+    Destination.SpendSummary -> MmColors.transfer
+    Destination.Categories -> MmColors.categoryPalette[6]
+    Destination.Reimbursements -> MmColors.categoryPalette[7]
     Destination.Settings -> MmColors.textSecondary
-    else -> MmColors.accent
+    else -> MmColors.brand
 }

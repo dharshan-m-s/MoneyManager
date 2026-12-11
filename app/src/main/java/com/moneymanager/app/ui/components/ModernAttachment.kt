@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -189,7 +188,7 @@ fun MmReceiptAttachSection(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                    .clip(mmSquircle(MmSpacing.radiusRow))
                     .background(MmColors.surfaceMuted)
                     .padding(MmSpacing.md),
                 verticalAlignment = Alignment.CenterVertically
@@ -197,7 +196,7 @@ fun MmReceiptAttachSection(
                 Box(
                     Modifier
                         .size(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(mmSquircle(14.dp))
                         .background(MmColors.surface)
                         .pressableClick { openAttachment(attachment) },
                     contentAlignment = Alignment.Center
@@ -366,7 +365,7 @@ fun MmPendingReceiptAttachSection(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                    .clip(mmSquircle(MmSpacing.radiusRow))
                     .background(MmColors.surfaceMuted)
                     .padding(MmSpacing.md),
                 verticalAlignment = Alignment.CenterVertically
@@ -374,7 +373,7 @@ fun MmPendingReceiptAttachSection(
                 Box(
                     Modifier
                         .size(54.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(mmSquircle(14.dp))
                         .background(MmColors.surface),
                     contentAlignment = Alignment.Center
                 ) {
@@ -536,7 +535,7 @@ private fun ReceiptImageViewer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
                 ) {
-                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp)
+                    MmLoadingIndicator(color = Color.White, strokeWidth = 2.dp, size = 24.dp)
                     Text("Loading image…", style = MmType.caption, color = Color.White.copy(alpha = 0.72f))
                 }
             }
@@ -591,7 +590,7 @@ private fun MmPickerAction(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(MmSpacing.radiusRow))
+            .clip(mmSquircle(MmSpacing.radiusRow))
             .background(if (enabled) MmColors.accent.copy(alpha = 0.12f) else MmColors.surfaceMuted)
             .pressableClick(enabled = enabled, onClick = onClick)
             .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md),

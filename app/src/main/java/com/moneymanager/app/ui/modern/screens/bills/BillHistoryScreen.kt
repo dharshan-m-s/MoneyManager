@@ -31,6 +31,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.entity.BillInstanceEntity
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.bills.BillsViewModel
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
@@ -81,9 +82,7 @@ fun BillHistoryScreen(
             glassChrome = false,
             solidChrome = true,
             actions = {
-                androidx.compose.material.TextButton(onClick = { onEdit(billId) }) {
-                    Text("Edit", color = MmColors.accent, fontWeight = FontWeight.SemiBold)
-                }
+                MmTextButton(text = "Edit", onClick = { onEdit(billId) })
             }
         )
         LazyColumn(
@@ -232,7 +231,7 @@ private fun BillHistoryBarGraph(months: List<BillHistoryMonth>) {
                                         Modifier.fillMaxWidth()
                                             .height((120f * (month.paid.toFloat() / maxValue).coerceIn(0f, 1f)).dp)
                                             .clip(RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp))
-                                            .background(MmColors.accent)
+                                            .background(MmColors.chartSeries)
                                     )
                                 }
                             }
@@ -248,7 +247,7 @@ private fun BillHistoryBarGraph(months: List<BillHistoryMonth>) {
                         Text("Due", style = MmType.caption, color = MmColors.textSecondary)
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(9.dp).height(9.dp).clip(RoundedCornerShape(3.dp)).background(MmColors.accent))
+                        Box(Modifier.width(9.dp).height(9.dp).clip(RoundedCornerShape(3.dp)).background(MmColors.chartSeries))
                         Spacer(Modifier.width(5.dp))
                         Text("Paid", style = MmType.caption, color = MmColors.textSecondary)
                     }
@@ -274,7 +273,7 @@ private fun BillHistoryOccurrence(instance: BillInstanceEntity) {
     }
     val statusColor = when {
         instance.paid -> MmColors.income
-        instance.paidAmountMinorUnits > 0L -> MmColors.accent
+        instance.paidAmountMinorUnits > 0L -> MmColors.warning
         instance.dueDateEpochMillis < System.currentTimeMillis() -> MmColors.expense
         else -> MmColors.warning
     }

@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.transactions
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,11 +35,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
-import androidx.compose.material.RadioButton
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.NorthEast
@@ -73,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
+import com.moneymanager.app.ui.components.MmRadioButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.mmPageBackdrop
 import com.moneymanager.app.ui.components.mmFrostTopBar
@@ -93,6 +92,7 @@ import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmChip
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmEmptyState
+import com.moneymanager.app.ui.components.MmLoadingIndicator
 import com.moneymanager.app.ui.components.MmGroupPosition
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPickerField
@@ -123,6 +123,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 
 private val txnZone: ZoneId = ZoneId.of("Asia/Kolkata")
 
@@ -324,7 +325,7 @@ fun TransactionsScreen(
                         Modifier.fillMaxSize().padding(top = headerInset + summaryHeight),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = MmColors.accent, strokeWidth = 2.dp)
+                        MmLoadingIndicator(color = MmColors.accent, size = 24.dp, strokeWidth = 2.dp)
                     }
                 }
             }
@@ -421,12 +422,10 @@ fun TransactionsScreen(
                                     onClick = { showFilter = true }
                                 )
                             }
-                        TextButton(
-                            onClick = { filters = TxnFilters() },
-                            colors = androidx.compose.material.ButtonDefaults.textButtonColors(
-                                contentColor = MmColors.accent
-                            )
-                        ) { Text("Clear all") }
+                        MmTextButton(
+                            text = "Clear all",
+                            onClick = { filters = TxnFilters() }
+                        )
                     }
                 }
             }
@@ -451,15 +450,14 @@ fun TransactionsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                        .clip(mmSquircle(MmSpacing.radiusRow))
                         .pressableClick { sort = option.name; showSort = false }
                         .padding(vertical = MmSpacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    RadioButton(
+                    MmRadioButton(
                         selected = activeSort == option,
-                        onClick = { sort = option.name; showSort = false },
-                        colors = androidx.compose.material.RadioButtonDefaults.colors(selectedColor = MmColors.accent)
+                        onClick = { sort = option.name; showSort = false }
                     )
                     Text(option.label, style = MmType.body, color = MmColors.textPrimary)
                 }
@@ -826,10 +824,12 @@ private fun TransactionFilterSheet(
 
         Spacer(Modifier.height(MmSpacing.xl))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-            TextButton(
+            MmTextButton(
+                text = "Clear all",
                 onClick = { draft = TxnFilters() },
-                modifier = Modifier.weight(1f)
-            ) { Text("Clear all") }
+                modifier = Modifier.weight(1f),
+                contentColor = MmColors.textSecondary
+            )
             MmPrimaryButton(
                 text = "Apply",
                 onClick = { onApply(draft) },

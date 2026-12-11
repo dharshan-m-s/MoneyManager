@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.settings
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -32,14 +33,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
-import androidx.compose.material.OutlinedButton
 import androidx.compose.material.OutlinedTextField
-import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Surface
-import androidx.compose.material.Slider
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Brightness4
@@ -92,6 +89,7 @@ import com.moneymanager.app.MainActivity
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.security.AppLock
 import com.moneymanager.app.security.LockMethod
+import com.moneymanager.app.ui.components.MmSnackbarHost
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmIconBadge
@@ -110,7 +108,6 @@ import com.moneymanager.app.ui.home.HomePreferences
 import com.moneymanager.app.ui.modern.screens.security.PinSetupDialog
 import com.moneymanager.app.ui.modern.screens.security.SystemLockPrompt
 import com.moneymanager.app.ui.theme.MmColors
-import com.moneymanager.app.ui.theme.MmAccentTheme
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import dagger.hilt.android.EntryPointAccessors
@@ -164,7 +161,7 @@ private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = MmSpacing.lg),
-        shape = RoundedCornerShape(24.dp),
+        shape = mmSquircle(24.dp),
         color = MmColors.surface,
         border = BorderStroke(0.7.dp, MmColors.outline.copy(alpha = 0.42f)),
         elevation = 0.dp
@@ -204,7 +201,7 @@ private fun SettingsRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    MmIconBadge(icon = icon, tint = MmColors.accent, size = 38.dp)
+                    MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 38.dp)
                     Spacer(Modifier.width(MmSpacing.md))
                 }
                 Column(Modifier.weight(1f)) {
@@ -240,7 +237,7 @@ private fun SettingsRow(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (icon != null) {
-                    MmIconBadge(icon = icon, tint = MmColors.accent, size = 42.dp)
+                    MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 42.dp)
                     Spacer(Modifier.width(MmSpacing.md))
                 }
                 Column(Modifier.weight(1f)) {
@@ -290,7 +287,7 @@ private fun SettingsSwitchRow(
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                MmIconBadge(icon = icon, tint = MmColors.accent, size = 36.dp)
+                MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 36.dp)
                 Spacer(Modifier.width(MmSpacing.md))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +312,7 @@ private fun SettingsSwitchRow(
             contentPadding = PaddingValues(horizontal = MmSpacing.md, vertical = MmSpacing.xs)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MmIconBadge(icon = icon, tint = MmColors.accent, size = 40.dp)
+                MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 40.dp)
                 Spacer(Modifier.width(MmSpacing.md))
                 Column(Modifier.weight(1f)) {
                     MmSwitchRow(
@@ -355,7 +352,6 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
     }
     var darkMode by remember { mutableStateOf(homePreferences.isDarkMode()) }
-    val accentTheme by appearancePreferences.accentTheme.collectAsState()
     val glassEnabled by appearancePreferences.glassEnabled.collectAsState()
     val amoledEnabled by appearancePreferences.amoledEnabled.collectAsState()
 
@@ -403,50 +399,6 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
                     grouped = true,
                     showDivider = false
                 )
-            }
-
-            SettingsSectionHeader("Color theme", "Choose an accent for the entire app")
-            SettingsGroup {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    Text("Accent color", style = MmType.body, color = MmColors.textPrimary)
-                    Text(
-                        "Applies to highlights, actions, navigation and themed surfaces",
-                        style = MmType.caption,
-                        color = MmColors.textSecondary
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        MmAccentTheme.entries.forEach { option ->
-                            val selected = accentTheme == option
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(if (selected) MmColors.surfaceContainerHigh else Color.Transparent)
-                                    .pressableClick { appearancePreferences.setAccentTheme(option) }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                            ) {
-                                Box(
-                                    Modifier.size(34.dp).clip(CircleShape)
-                                        .background(option.light)
-                                        .then(
-                                            if (selected) {
-                                                Modifier.border(2.dp, MmColors.textPrimary, CircleShape)
-                                            } else {
-                                                Modifier
-                                            }
-                                        )
-                                )
-                                Spacer(Modifier.height(5.dp))
-                                Text(option.label, style = MmType.caption, color = MmColors.textPrimary)
-                            }
-                        }
-                    }
-                }
             }
 
             SettingsSectionHeader("Liquid Glass", "Personalize blur and optical distortion")
@@ -633,7 +585,7 @@ fun SettingsScreen(
                 SettingsGroup {
                     SettingsRow(
                         title = "Appearance",
-                        subtitle = "Dark mode, AMOLED, accent color and Liquid Glass",
+                        subtitle = "Dark mode, AMOLED and Liquid Glass",
                         icon = Icons.Filled.Brightness4,
                         onClick = onAppearance,
                         grouped = true,
@@ -758,7 +710,7 @@ fun SettingsScreen(
                 SettingsSectionHeader("Backup & restore", "Keep a safe copy without leaving the app")
                 MmCard(modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.xs)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MmIconBadge(icon = Icons.Filled.CloudUpload, tint = MmColors.accent, size = 44.dp)
+                        MmIconBadge(icon = Icons.Filled.CloudUpload, tint = MmColors.textSecondary, size = 44.dp)
                         Spacer(Modifier.width(MmSpacing.md))
                         Column(Modifier.weight(1f)) {
                             Text("Backup & restore", style = MmType.sectionTitle, color = MmColors.textPrimary)
@@ -822,25 +774,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(MmSpacing.sm))
-                    OutlinedButton(
+                    MmSecondaryButton(
+                        text = if (restoreBusy) "Restoring…" else "Restore from a backup file",
                         onClick = { restoreLauncher.launch(arrayOf("*/*")) },
                         enabled = !restoreBusy && !backupBusy,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(MmSpacing.radiusRow)
-                    ) {
-                        if (restoreBusy) {
-                            CircularProgressIndicator(
-                                color = MmColors.accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(MmSpacing.sm))
-                        }
-                        Text(
-                            if (restoreBusy) "Restoring…" else "Restore from a backup file",
-                            style = MmType.label
-                        )
-                    }
+                        loading = restoreBusy,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Text(
                         "Replaces everything with the selected backup file. " +
                             "Receipt images are not included.",
@@ -920,7 +860,7 @@ fun SettingsScreen(
             )
       }
 
-        SnackbarHost(
+        MmSnackbarHost(
             hostState = snackbarState,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
@@ -1346,7 +1286,7 @@ private fun PinVerifyDialog(
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = ImeAction.Done
                 ),
-                shape = RoundedCornerShape(18.dp),
+                shape = mmSquircle(18.dp),
                 colors = com.moneymanager.app.ui.components.mmFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )

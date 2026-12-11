@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.accounts
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -90,6 +91,7 @@ import com.moneymanager.app.ui.accounts.AccountsTab
 import com.moneymanager.app.ui.accounts.AccountsViewModel
 import com.moneymanager.app.ui.accounts.accountsBackTarget
 import com.moneymanager.app.ui.accounts.totalMinorForTab
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.rememberScrollChromeState
 import com.moneymanager.app.ui.components.scrollCollapse
@@ -121,7 +123,6 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmShape
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
-import androidx.compose.material.TextButton
 
 @Composable
 fun AccountsScreen(
@@ -529,7 +530,7 @@ private fun AccountsCircleAction(
         Icon(
             icon,
             contentDescription = contentDescription,
-            tint = if (active) MmColors.accent else MmColors.textPrimary,
+            tint = if (active) MmColors.brand else MmColors.textPrimary,
             modifier = Modifier.size(21.dp)
         )
     }
@@ -557,13 +558,13 @@ private fun AccountsTabs(
                 tab.label,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (active) MmColors.accent.copy(alpha = 0.13f) else Color.Transparent)
+                    .background(if (active) MmColors.selection else Color.Transparent)
                     .pressableClick { onSelect(primaryIndices[index]) }
                     .semantics { this.selected = active }
                     .testTag("accounts.tab.${tab.name.lowercase()}")
                     .padding(horizontal = 13.dp, vertical = 9.dp),
                 style = MmType.label,
-                color = if (active) MmColors.accent else MmColors.textSecondary,
+                color = if (active) MmColors.brand else MmColors.textSecondary,
                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1
             )
@@ -573,13 +574,13 @@ private fun AccountsTabs(
             "All",
             modifier = Modifier
                 .clip(RoundedCornerShape(999.dp))
-                .background(if (allSelected) MmColors.accent.copy(alpha = 0.13f) else Color.Transparent)
+                .background(if (allSelected) MmColors.selection else Color.Transparent)
                 .pressableClick { onSelect(allIndex) }
                 .semantics { this.selected = allSelected }
                 .testTag("accounts.tab.all")
                 .padding(horizontal = 13.dp, vertical = 9.dp),
             style = MmType.label,
-            color = if (allSelected) MmColors.accent else MmColors.textSecondary,
+            color = if (allSelected) MmColors.brand else MmColors.textSecondary,
             fontWeight = if (allSelected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
@@ -616,7 +617,7 @@ private fun AccountRow(
         AccountType.CREDIT_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
         AccountType.CASH -> MmColors.income
         AccountType.LOAN -> MmColors.warning
-        else -> MmColors.accent
+        else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -629,7 +630,7 @@ private fun AccountRow(
         }
         Row(
             modifier = Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(mmSquircle(16.dp))
                 .pressableClick(onClick = if (editMode) onEdit else onClick)
                 .padding(horizontal = MmSpacing.sm, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -711,12 +712,12 @@ private fun ModernAllAccountTypesBrowser(
                 AccountType.CREDIT_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
                 AccountType.CASH -> MmColors.income
                 AccountType.LOAN -> MmColors.warning
-                else -> MmColors.accent
+                else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(mmSquircle(18.dp))
                     .background(MmColors.surfaceContainer)
             ) {
                 Column(Modifier.fillMaxWidth().padding(MmSpacing.md)) {
@@ -738,12 +739,17 @@ private fun ModernAllAccountTypesBrowser(
                             color = MmColors.textSecondary
                         )
                     }
-                    androidx.compose.material.TextButton(
+                    MmTextButton(
+                        text = "View",
                         onClick = { onSelectType(type) },
                         modifier = Modifier.testTag("accounts.type.${type.name.lowercase()}.view")
-                    ) { Text("View") }
+                    )
                   }
-                  androidx.compose.material.TextButton(onClick = { onAddType(type) }, modifier = Modifier.fillMaxWidth()) { Text("Add ${info.singularLabel}") }
+                  MmTextButton(
+                      text = "Add ${info.singularLabel}",
+                      onClick = { onAddType(type) },
+                      modifier = Modifier.fillMaxWidth()
+                  )
                 }
             }
         }

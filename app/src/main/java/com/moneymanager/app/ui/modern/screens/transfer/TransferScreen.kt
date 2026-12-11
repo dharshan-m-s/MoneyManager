@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.transfer
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -112,9 +113,9 @@ fun TransferScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
         ) {
             Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(29.dp))
+                Modifier.fillMaxWidth().clip(mmSquircle(29.dp))
                     .background(Brush.linearGradient(listOf(MmColors.transfer.copy(alpha = 0.18f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.transfer.copy(alpha = 0.26f), RoundedCornerShape(29.dp))
+                    .border(1.dp, MmColors.transfer.copy(alpha = 0.26f), mmSquircle(29.dp))
                     .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.lg)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
@@ -159,7 +160,7 @@ fun TransferScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.SwapVert, contentDescription = "Swap accounts", tint = MmColors.accent)
+                        Icon(Icons.Filled.SwapVert, contentDescription = "Swap accounts", tint = MmColors.transfer)
                     }
                 }
                 MmPickerField(
@@ -188,14 +189,14 @@ fun TransferScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .background(MmColors.surfaceContainerHigh, RoundedCornerShape(MmSpacing.radiusRow))
+                            .background(MmColors.surfaceContainerHigh, mmSquircle(MmSpacing.radiusRow))
                             .padding(MmSpacing.md),
                         verticalAlignment = Alignment.Top
                     ) {
                         Icon(
                             Icons.Filled.CreditCard,
                             contentDescription = null,
-                            tint = MmColors.accent,
+                            tint = MmColors.transfer,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(MmSpacing.sm))

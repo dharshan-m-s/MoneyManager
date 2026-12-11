@@ -138,6 +138,9 @@ class AccountEditViewModel @Inject constructor(
     fun accountType(v: AccountType) {
         val current = _state.value
         if (current.accountType == v) return
+        // Keep BOTH link fields while the editor is open. The save path persists only the link
+        // belonging to the chosen type, so toggling Prepaid -> Wallet -> Prepaid (or Debit ->
+        // Wallet -> Debit) restores the original link instead of silently dropping it.
         val relevantLink = when (v) {
             AccountType.DEBIT_CARD -> current.parentBankId
             AccountType.PREPAID_CARD -> current.fundingBankId
@@ -145,8 +148,6 @@ class AccountEditViewModel @Inject constructor(
         }
         _state.value = current.copy(
             accountType = v,
-            parentBankId = if (v == AccountType.DEBIT_CARD) current.parentBankId else null,
-            fundingBankId = if (v == AccountType.PREPAID_CARD) current.fundingBankId else null,
             bankAccountMode = if (relevantLink == null) BankAccountLinkMode.NONE else BankAccountLinkMode.EXISTING,
             error = null
         )
@@ -277,9 +278,11 @@ class AccountEditViewModel @Inject constructor(
                     return@launch
                 }
             }
-            if (targetType == AccountType.PREPAID_CARD && s.fundingBankId != null &&
-                s.bankOptions.none { it.id == s.fundingBankId }
-            ) {
+            val previousFundingId = AccountTypeMetadataCodec.decode(a.metadataJson)
+                .fundingBankAccountId.toLongOrNull()
+            val newPrepaidLink = targetType == AccountType.PREPAID_CARD && s.fundingBankId != null &&
+                s.fundingBankId != previousFundingId
+            if (newPrepaidLink && s.bankOptions.none { it.id == s.fundingBankId }) {
                 _state.value = s.copy(error = "Choose an active funding bank account")
                 return@launch
             }
@@ -315,11 +318,14 @@ class AccountEditViewModel @Inject constructor(
             val becomingCreditCard = targetType == AccountType.CREDIT_CARD && a.accountType != AccountType.CREDIT_CARD
             // Only the chosen type's linkage survives. Switching away from a card must not leave
             // a stale parent link that would keep merging this account into another ledger.
+            // Card identity and any funding-bank link survive a temporary move to another type.
+            // Only the chosen type writes the link it owns, so moving Prepaid -> Wallet ->
+            // Prepaid restores the same funding bank instead of forgetting it after one hop.
             val metadataToSave = when (targetType) {
                 AccountType.PREPAID_CARD -> s.metadata.copy(
                     fundingBankAccountId = s.fundingBankId?.toString().orEmpty()
                 )
-                else -> s.metadata.copy(fundingBankAccountId = "")
+                else -> s.metadata
             }
             val updated = a.copy(
                 nickname = s.nickname.ifBlank { s.institutionName.ifBlank { a.institutionName } },

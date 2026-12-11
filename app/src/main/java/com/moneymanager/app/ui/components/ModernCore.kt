@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +64,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,7 +87,7 @@ fun MmCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val cardShape = RoundedCornerShape(24.dp)
+    val cardShape = mmSquircle(24.dp)
     Surface(
         modifier = modifier
             .animateContentSize(animationSpec = MmMotion.standardSpring())
@@ -132,7 +135,7 @@ fun MmSpotlightPanel(
     modifier: Modifier = Modifier,
     tint: Color = MmColors.accent
 ) {
-    val shape = RoundedCornerShape(24.dp)
+    val shape = mmSquircle(24.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -143,7 +146,7 @@ fun MmSpotlightPanel(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(48.dp).clip(RoundedCornerShape(16.dp))
+            Modifier.size(48.dp).clip(mmSquircle(16.dp))
                 .background(tint.copy(alpha = 0.13f)),
             contentAlignment = Alignment.Center
         ) {
@@ -180,7 +183,7 @@ fun MmMetricCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = mmSquircle(22.dp)
     val interactionSource = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
@@ -200,7 +203,7 @@ fun MmMetricCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(30.dp).clip(RoundedCornerShape(11.dp)).background(tint.copy(alpha = 0.12f)),
+                Modifier.size(30.dp).clip(mmSquircle(11.dp)).background(tint.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
@@ -244,7 +247,7 @@ fun MmBalancePanel(
     glass: Boolean = true,
     compactProgress: State<Float>? = null
 ) {
-    val shape = RoundedCornerShape(28.dp)
+    val shape = mmSquircle(28.dp)
     val maxVisual = visualValues.maxOfOrNull { kotlin.math.abs(it) }?.coerceAtLeast(1L) ?: 1L
     // Quantise the collapse read: a continuous State read here recomposed this whole glass
     // panel (springs, artwork, bars) on every scroll pixel inside the captured page.
@@ -410,7 +413,7 @@ fun MmPlainCard(
                         onClick = onClick
                     ) else Modifier
             ),
-        shape = RoundedCornerShape(24.dp),
+        shape = mmSquircle(24.dp),
         color = MmColors.surfaceContainer,
         border = BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.30f)),
         elevation = 0.dp
@@ -477,7 +480,7 @@ fun MmIconBadge(
 ) {
     Surface(
         modifier = modifier.size(size),
-        shape = RoundedCornerShape(15.dp),
+        shape = mmSquircle(15.dp),
         color = backgroundColor,
         border = BorderStroke(0.6.dp, tint.copy(alpha = 0.12f))
     ) {
@@ -527,10 +530,10 @@ fun MmChip(
                 onClick = onClick
             ),
         shape = RoundedCornerShape(999.dp),
-        color = if (selected) MmColors.accent.copy(alpha = 0.12f) else MmColors.surfaceContainer,
-        border = BorderStroke(0.7.dp, if (selected) MmColors.accent.copy(alpha = 0.26f) else MmColors.outline.copy(alpha = 0.34f))
+        color = if (selected) MmColors.selection else MmColors.surfaceContainer,
+        border = BorderStroke(0.7.dp, if (selected) MmColors.brand.copy(alpha = 0.26f) else MmColors.outline.copy(alpha = 0.34f))
     ) {
-        Text(label, style = MmType.label, color = if (selected) MmColors.accent else MmColors.textSecondary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
+        Text(label, style = MmType.label, color = if (selected) MmColors.brand else MmColors.textSecondary, modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp))
     }
 }
 
@@ -565,8 +568,8 @@ fun MmSegmentedControl(
                     .width(slotWidth)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(MmColors.surface)
-                    .border(0.6.dp, MmColors.accent.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
+                    .background(MmColors.selection)
+                    .border(0.6.dp, MmColors.brand.copy(alpha = 0.22f), RoundedCornerShape(999.dp))
             )
             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                 options.forEachIndexed { index, option ->
@@ -582,7 +585,7 @@ fun MmSegmentedControl(
                         Text(
                             option,
                             style = MmType.label,
-                            color = if (selected) MmColors.textPrimary else MmColors.textSecondary,
+                            color = if (selected) MmColors.brand else MmColors.textSecondary,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -607,7 +610,7 @@ fun MmSwitchRow(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     Row(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(MmSpacing.radiusRow))
+        modifier = modifier.fillMaxWidth().clip(mmSquircle(MmSpacing.radiusRow))
             .background(
                 if (pressed && enabled) MmColors.surfaceContainer.copy(alpha = 0.55f)
                 else Color.Transparent
@@ -697,7 +700,7 @@ fun MmLoadingState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
     ) {
-        androidx.compose.material.CircularProgressIndicator(color = MmColors.accent, strokeWidth = 2.dp)
+        MmLoadingIndicator(color = MmColors.accent, strokeWidth = 2.dp, size = 24.dp)
         Text(text, style = MmType.caption, color = MmColors.textSecondary)
     }
 }
@@ -755,6 +758,31 @@ fun MmProgressBar(
     }
 }
 
+/** Compact indeterminate loading mark in the app accent, used where a full screen spinner is too heavy. */
+@Composable
+fun MmLoadingIndicator(
+    modifier: Modifier = Modifier,
+    color: Color = MmColors.accent,
+    size: androidx.compose.ui.unit.Dp = 20.dp,
+    strokeWidth: androidx.compose.ui.unit.Dp = 2.dp
+) {
+    androidx.compose.material.CircularProgressIndicator(
+        modifier = modifier.size(size),
+        color = color,
+        strokeWidth = strokeWidth
+    )
+}
+
+/** Determinate progress line in the app accent. */
+@Composable
+fun MmLinearProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    color: Color = MmColors.accent
+) {
+    MmProgressBar(fraction = progress, modifier = modifier, color = color, height = 6.dp)
+}
+
 @Composable
 fun MmBottomSheet(
     title: String,
@@ -775,6 +803,24 @@ fun MmBottomSheet(
         targetValue = if (appeared) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
         label = "mmSheetScrim"
+    )
+    // Drag-to-dismiss follows the finger, then either springs back into place or lets the sheet
+    // go. This is the same gesture the reference's sheets carry; the header owns it so a
+    // scrolling list inside keeps its own vertical drags.
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val animatedDrag by animateFloatAsState(
+        targetValue = dragY,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 700f),
+        label = "mmSheetDrag"
+    )
+    val dismissThreshold = with(androidx.compose.ui.platform.LocalDensity.current) {
+        110.dp.toPx()
+    }
+    val sheetShape = MmSquircleShape(
+        topStart = androidx.compose.foundation.shape.CornerSize(MmSpacing.radiusSheet),
+        topEnd = androidx.compose.foundation.shape.CornerSize(MmSpacing.radiusSheet),
+        bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
+        bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp)
     )
     Dialog(
         onDismissRequest = onDismiss,
@@ -808,39 +854,66 @@ fun MmBottomSheet(
                         .widthIn(max = 560.dp)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationY = (1f - progress) * 52.dp.toPx()
+                            translationY = (1f - progress) * 52.dp.toPx() + animatedDrag
                             alpha = progress.coerceIn(0f, 1f)
                         }
                         .shadow(
                             28.dp,
-                            RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet),
+                            sheetShape,
                             ambientColor = Color.Black.copy(alpha = 0.28f),
                             spotColor = Color.Black.copy(alpha = 0.28f)
                         )
-                        .clip(RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet))
+                        .clip(sheetShape)
                         .background(MmColors.surface)
                         .border(
                             BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.40f)),
-                            RoundedCornerShape(topStart = MmSpacing.radiusSheet, topEnd = MmSpacing.radiusSheet)
+                            sheetShape
                         )
                         .navigationBarsPadding()
                 ) {
-                    Box(
+                    Column(
                         Modifier
-                            .padding(top = 10.dp)
-                            .width(36.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(MmColors.outline)
-                            .align(Alignment.CenterHorizontally)
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
-                        verticalAlignment = Alignment.CenterVertically
+                            .fillMaxWidth()
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragY > dismissThreshold) onDismiss() else dragY = 0f
+                                    },
+                                    onDragCancel = { dragY = 0f },
+                                    onVerticalDrag = { change, delta ->
+                                        change.consume()
+                                        dragY = (dragY + delta).coerceAtLeast(0f)
+                                    }
+                                )
+                            }
                     ) {
-                        Text(title, style = MmType.sectionTitle, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close", tint = MmColors.textSecondary)
+                        Box(
+                            Modifier
+                                .padding(top = 10.dp)
+                                .width(36.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MmColors.outline)
+                                .align(Alignment.CenterHorizontally)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                title,
+                                style = MmType.sectionTitle,
+                                color = MmColors.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(onClick = onDismiss) {
+                                Icon(
+                                    Icons.Filled.Close,
+                                    contentDescription = "Close",
+                                    tint = MmColors.textSecondary
+                                )
+                            }
                         }
                     }
                     Column(
@@ -869,7 +942,7 @@ fun MmQuickAction(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.clip(RoundedCornerShape(MmSpacing.radiusRow))
+        modifier = modifier.clip(mmSquircle(MmSpacing.radiusRow))
             .pressableClick(haptic = true, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

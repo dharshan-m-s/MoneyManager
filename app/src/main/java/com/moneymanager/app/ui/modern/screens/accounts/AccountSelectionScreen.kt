@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.accounts
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
@@ -147,18 +148,18 @@ fun AccountSelectionScreen(
 
         Column(Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md), verticalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(23.dp))
-                    .background(Brush.linearGradient(listOf(MmColors.accent.copy(alpha = 0.14f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.accent.copy(alpha = 0.20f), RoundedCornerShape(23.dp))
+                Modifier.fillMaxWidth().clip(mmSquircle(23.dp))
+                    .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceElevated, MmColors.surface)))
+                    .border(1.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(23.dp))
                     .padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("CHOOSE AN ACCOUNT", style = MmType.caption.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp), color = MmColors.accent)
+                    Text("CHOOSE AN ACCOUNT", style = MmType.caption.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.9.sp), color = MmColors.textTertiary)
                     Text("${accounts.size} available accounts", style = MmType.sectionTitle, color = MmColors.textPrimary)
                     Text("Select where this transaction belongs", style = MmType.caption, color = MmColors.textSecondary)
                 }
-                Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = MmColors.accent, modifier = Modifier.size(23.dp))
+                Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = MmColors.textSecondary, modifier = Modifier.size(23.dp))
             }
         }
 
@@ -273,7 +274,7 @@ private fun AccountChoiceRow(
             if (account.accountType == AccountType.BANK || isCard) {
                 MmBankLogo(account.institutionName, Modifier.size(42.dp))
             } else {
-                MmIconBadge(icon = accountIcon(account.accountType), tint = MmColors.accent, size = 42.dp)
+                MmIconBadge(icon = accountIcon(account.accountType), tint = MmColors.textSecondary, size = 42.dp)
             }
             Spacer(Modifier.width(MmSpacing.md))
             Column(Modifier.weight(1f)) {

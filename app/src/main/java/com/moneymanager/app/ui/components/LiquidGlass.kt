@@ -33,8 +33,10 @@ import com.moneymanager.app.ui.components.glass.backdrop.effects.colorControls
 import com.moneymanager.app.ui.components.glass.backdrop.effects.lens
 import com.moneymanager.app.ui.components.glass.backdrop.highlight.Highlight
 import com.moneymanager.app.ui.components.glass.backdrop.highlight.HighlightElement
+import com.moneymanager.app.ui.components.glass.backdrop.highlight.HighlightStyle
 import com.moneymanager.app.ui.components.glass.backdrop.internal.ShapeProvider
 import com.moneymanager.app.ui.components.glass.backdrop.shadow.Shadow
+import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 
 /**
@@ -74,7 +76,13 @@ private const val TOP_FADE_RESOLUTION_SCALE = 0.33f
 private const val TOP_FADE_FOOT_START = 0.6f
 private const val TOP_FADE_STEPS = 8
 /** A touch of black over the frost in dark themes, so the bar reads as dark glass on content. */
-private const val TOP_FADE_DARK_TINT_ALPHA = 0.12f
+private const val TOP_FADE_DARK_TINT_ALPHA = 0.20f
+/**
+ * AMOLED pages are pure black, so the only thing the scroll edge can sample is the bright
+ * content scrolling under it. A blur alone would then read as a pale wash; a heavier dark
+ * veil keeps the strip looking like dark glass on a black phone.
+ */
+private const val TOP_FADE_AMOLED_TINT_ALPHA = 0.38f
 private val TOP_FADE_STOPS: Array<Pair<Float, Color>> =
     Array(TOP_FADE_STEPS + 1) { i ->
         val t = i / TOP_FADE_STEPS.toFloat()
@@ -95,18 +103,39 @@ internal fun mmGlassBlurRadiusDp(): Float = BLUR_RADIUS_DP
 internal fun mmGlassRefractionAmountDp(): Float = LENS_AMOUNT * LENS_MAX_DP
 
 /**
- * The surface tint: light glass on a light theme, black glass on a dark one. On a black page a
- * grey veil is what reads as a white wash, so the dark tint stays black and lets the blurred
- * backdrop carry the material.
+ * The surface tint: light glass on a light theme, a dark graphite glass on a dark one, and a
+ * near-black tint on AMOLED. A grey veil is what reads as a white wash on a black page, so the
+ * dark tints stay close to the page and let the blurred backdrop carry the material.
  */
 @Composable
-internal fun glassThemeTint(): Color =
-    if (MaterialTheme.colors.isLight) Color(0xFFFAFAFA) else Color(0xFF000000)
+internal fun glassThemeTint(): Color = when {
+    MaterialTheme.colors.isLight -> Color(0xFFFAFAFA)
+    LocalMmAmoledEnabled.current -> Color(0xFF050705)
+    else -> Color(0xFF121814)
+}
+
+/**
+ * A white sheen is what sells glass in light mode but washes a dark page out. Dark and AMOLED
+ * keep a much quieter edge so the material reads as dark glass rather than a pale film.
+ */
+@Composable
+internal fun glassHighlight(): Highlight = if (MaterialTheme.colors.isLight) {
+    Highlight.Default
+} else {
+    Highlight(
+        style = HighlightStyle.Default(
+            color = Color.White.copy(alpha = if (LocalMmAmoledEnabled.current) 0.22f else 0.28f)
+        )
+    )
+}
 
 /** Dark glass stays thin; a heavier veil turns the sampled page into an opaque grey sheet. */
 @Composable
-internal fun glassSurfaceAlpha(): Float =
-    if (MaterialTheme.colors.isLight) SURFACE_OPACITY else 0.34f
+internal fun glassSurfaceAlpha(): Float = when {
+    MaterialTheme.colors.isLight -> SURFACE_OPACITY
+    LocalMmAmoledEnabled.current -> 0.50f
+    else -> 0.42f
+}
 
 /**
  * Icon and label colour for content sitting on a glass surface.
@@ -151,6 +180,7 @@ fun Modifier.lightweightLiquidGlass(
 ): Modifier {
     val useGlass = LocalMmGlassUserEnabled.current && LocalMmGlassEnabled.current && isGlassSupported()
     val shapeProvider = ShapeProvider { shape }
+    val rimHighlight = glassHighlight()
 
     return clip(shape)
         .background(
@@ -161,7 +191,7 @@ fun Modifier.lightweightLiquidGlass(
             if (useGlass) {
                 HighlightElement(
                     shapeProvider = shapeProvider,
-                    highlight = { Highlight.Default },
+                    highlight = { rimHighlight },
                 )
             } else {
                 Modifier
@@ -182,10 +212,11 @@ fun Modifier.lightweightLiquidGlass(
 fun Modifier.liquidGlassRim(shape: CornerBasedShape): Modifier {
     if (!LocalMmGlassUserEnabled.current || !LocalMmGlassEnabled.current || !isGlassSupported()) return this
     val shapeProvider = remember(shape) { ShapeProvider { shape } }
+    val rimHighlight = glassHighlight()
     return then(
         HighlightElement(
             shapeProvider = shapeProvider,
-            highlight = { Highlight.Default },
+            highlight = { rimHighlight },
         ),
     )
 }
@@ -245,11 +276,18 @@ fun Modifier.liquidGlass(
     val lensHeightPx = with(density) { (LENS_HEIGHT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val lensAmountPx = with(density) { (LENS_AMOUNT * LENS_MAX_DP).dp.toPx() } * resolutionScale
     val surfaceTintColor = surfaceTint ?: glassThemeTint().copy(alpha = glassSurfaceAlpha())
+    val rimHighlight = glassHighlight()
     val topFadeBrush = if (topFade) Brush.verticalGradient(*TOP_FADE_STOPS) else null
     // Dark themes get a whisper of black over the frost; a white veil is what made the bar
-    // look washed out, but a slightly deeper black lets it sit on bright page content.
+    // look washed out, but a slightly deeper black lets it sit on bright page content. AMOLED
+    // needs a stronger veil because the page itself contributes no darkness to the sample.
     val topFadeTint = if (topFade && !MaterialTheme.colors.isLight) {
-        Color.Black.copy(alpha = TOP_FADE_DARK_TINT_ALPHA)
+        val alpha = if (LocalMmAmoledEnabled.current) {
+            TOP_FADE_AMOLED_TINT_ALPHA
+        } else {
+            TOP_FADE_DARK_TINT_ALPHA
+        }
+        Color.Black.copy(alpha = alpha)
     } else {
         Color.Transparent
     }
@@ -273,7 +311,7 @@ fun Modifier.liquidGlass(
                 )
             }
         },
-        highlight = if (rim) ({ Highlight.Default }) else null,
+        highlight = if (rim) ({ rimHighlight }) else null,
         shadow = { Shadow.Default },
         onDrawSurface = {
             if (topFadeBrush != null) {

@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.categories
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -129,20 +130,20 @@ fun CategoryIconPicker(
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(MmSpacing.radiusRow))
+                        .clip(mmSquircle(MmSpacing.radiusRow))
                         .pressableClick { onSelect(option) }
                         .padding(horizontal = 6.dp, vertical = 6.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(mmSquircle(14.dp))
                             .background(accent.copy(alpha = if (selected) 0.20f else 0.07f))
                             .then(
                                 if (selected) Modifier.border(
                                     1.5.dp,
                                     accent,
-                                    RoundedCornerShape(14.dp)
+                                    mmSquircle(14.dp)
                                 ) else Modifier
                             ),
                         contentAlignment = Alignment.Center
@@ -182,7 +183,7 @@ fun CategoryColorPicker(
     ) {
         CategoryEntity.COLOR_PALETTE.forEach { hex ->
             val color = runCatching { Color(android.graphics.Color.parseColor(hex)) }
-                .getOrDefault(MmColors.accent)
+                .getOrDefault(MmColors.categoryPalette.first())
             val selected = hex.equals(selectedHex, ignoreCase = true)
             Box(
                 modifier = Modifier

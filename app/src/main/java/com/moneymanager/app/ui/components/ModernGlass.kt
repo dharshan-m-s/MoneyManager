@@ -38,6 +38,7 @@ import com.moneymanager.app.ui.components.glass.backdrop.effects.blur
 import com.moneymanager.app.ui.components.glass.backdrop.effects.colorControls
 import com.moneymanager.app.ui.components.glass.backdrop.highlight.Highlight
 import com.moneymanager.app.ui.components.glass.backdrop.shadow.Shadow
+import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 
 /**
@@ -181,8 +182,28 @@ fun Modifier.mmLiquidGlass(
     topFade: Boolean = false,
     redrawAfterCapture: Boolean = false,
     drawDuringCapture: Boolean = false,
-): Modifier = liquidGlass(
+): Modifier = mmLiquidGlass(
     shape = RoundedCornerShape(cornerRadius),
+    surfaceTint = surfaceTint,
+    rim = rim,
+    frost = frost,
+    topFade = topFade,
+    redrawAfterCapture = redrawAfterCapture,
+    drawDuringCapture = drawDuringCapture
+)
+
+/** [mmLiquidGlass] for a caller that needs a continuous or asymmetric silhouette. */
+@Composable
+fun Modifier.mmLiquidGlass(
+    shape: CornerBasedShape,
+    surfaceTint: Color? = null,
+    rim: Boolean = true,
+    frost: Boolean = false,
+    topFade: Boolean = false,
+    redrawAfterCapture: Boolean = false,
+    drawDuringCapture: Boolean = false,
+): Modifier = liquidGlass(
+    shape = shape,
     surfaceTint = surfaceTint,
     rim = rim,
     frost = frost,
@@ -213,22 +234,34 @@ fun Modifier.mmFrostTopBar(cornerRadius: Dp = 24.dp): Modifier = liquidGlass(
 
 /**
  * BitChord's iOS menu material (`IosMenu.kt`): 24dp blur at quarter resolution with 1.8x
- * saturation, no lens, no highlight and no built-in shadow. The dark slab is the reference's
- * charcoal (0xFF1C1C1E) at 0.60f so the blurred page still reads through it; a pure-black
- * 0.80f veil turns the panel into an opaque sheet on a dark page.
+ * saturation, no lens, no highlight and no built-in shadow. The dark slab is a graphite
+ * charcoal so the blurred page still reads through it; on AMOLED the slab deepens toward
+ * black, where a lighter grey would read as a pale veil against the pure-black page.
  */
 private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
 private const val MM_MENU_SATURATION = 1.8f
-private const val MM_MENU_DARK_ALPHA = 0.60f
+private const val MM_MENU_DARK_ALPHA = 0.62f
+/** AMOLED menus sit on pure black, so the frost needs a deeper, more opaque slab. */
+private const val MM_MENU_AMOLED_ALPHA = 0.80f
 private val MmMenuFillLight = Color(0xFFF6F6F7)
-private val MmMenuFillDark = Color(0xFF1C1C1E)
+private val MmMenuFillDark = Color(0xFF191F1B)
+private val MmMenuFillAmoled = Color(0xFF111511)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {
     val light = MaterialTheme.colors.isLight
-    val fill = if (light) MmMenuFillLight else MmMenuFillDark
-    val slabAlpha = if (light) 0.72f else MM_MENU_DARK_ALPHA
+    val amoled = !light && LocalMmAmoledEnabled.current
+    val fill = when {
+        light -> MmMenuFillLight
+        amoled -> MmMenuFillAmoled
+        else -> MmMenuFillDark
+    }
+    val slabAlpha = when {
+        light -> 0.72f
+        amoled -> MM_MENU_AMOLED_ALPHA
+        else -> MM_MENU_DARK_ALPHA
+    }
     val backdrop = LocalMmGlassBackdrop.current
     val captureUnavailable = (backdrop as? LayerBackdrop)?.captureUnavailable == true
     val canFrost = LocalMmGlassUserEnabled.current &&

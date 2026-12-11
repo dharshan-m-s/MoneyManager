@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.spendsummary
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.app.DatePickerDialog
 
 import androidx.compose.animation.core.Animatable
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmChip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -353,7 +355,7 @@ private fun SpendOverviewCard(
 ) {
     val difference = total - previousTotal
     val comparisonColor = if (difference > 0L) MmColors.expense else MmColors.income
-    val shape = RoundedCornerShape(28.dp)
+    val shape = mmSquircle(28.dp)
 
     Column(
         Modifier
@@ -429,15 +431,19 @@ private fun SpendEmptyGraphic(modifier: Modifier = Modifier) {
         animationSpec = tween(900),
         label = "emptySpendGraphicReveal"
     )
+    val ringColor = MmColors.outline
+    val arcColor = MmColors.chartSeries
+    val dotColor = MmColors.textTertiary
+    val accentDot = MmColors.brand
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val outer = size.minDimension * 0.39f
             val inner = size.minDimension * 0.27f
-            drawCircle(Color.White.copy(alpha = 0.10f), radius = outer, center = center, style = Stroke(width = 5.dp.toPx()))
-            drawCircle(Color.White.copy(alpha = 0.07f), radius = inner, center = center, style = Stroke(width = 4.dp.toPx()))
+            drawCircle(ringColor.copy(alpha = 0.55f), radius = outer, center = center, style = Stroke(width = 5.dp.toPx()))
+            drawCircle(ringColor.copy(alpha = 0.35f), radius = inner, center = center, style = Stroke(width = 4.dp.toPx()))
             drawArc(
-                brush = Brush.sweepGradient(listOf(Color(0xFFB9B8FF), Color(0xFF6F79F5), Color(0xFFB9B8FF))),
+                color = arcColor,
                 startAngle = -90f,
                 sweepAngle = 285f * reveal,
                 useCenter = false,
@@ -445,10 +451,10 @@ private fun SpendEmptyGraphic(modifier: Modifier = Modifier) {
                 size = Size(outer * 2f, outer * 2f),
                 style = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
             )
-            drawCircle(Color.White.copy(alpha = 0.72f), radius = 3.dp.toPx(), center = Offset(center.x + outer * 0.72f, center.y - outer * 0.72f))
-            drawCircle(Color(0xFFB9B8FF), radius = 2.5.dp.toPx(), center = Offset(center.x - outer * 0.82f, center.y + outer * 0.35f))
+            drawCircle(dotColor.copy(alpha = 0.7f), radius = 3.dp.toPx(), center = Offset(center.x + outer * 0.72f, center.y - outer * 0.72f))
+            drawCircle(accentDot, radius = 2.5.dp.toPx(), center = Offset(center.x - outer * 0.82f, center.y + outer * 0.35f))
         }
-        Text("—", color = Color.White.copy(alpha = 0.82f), style = MmType.sectionTitle)
+        Text("—", color = MmColors.textTertiary, style = MmType.sectionTitle)
     }
 }
 
@@ -530,7 +536,7 @@ private fun MonthBarGraph(
                         maxLines = 1,
                         softWrap = false
                     )
-                    Text(selectedLabel, style = MmType.caption, color = MmColors.accent)
+                    Text(selectedLabel, style = MmType.caption, color = MmColors.textSecondary)
                 }
             }
 
@@ -549,12 +555,8 @@ private fun MonthBarGraph(
 
             if (rangeMode == SpendSummaryRange.CUSTOM) {
                 Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                    androidx.compose.material.TextButton(onClick = onChooseCustomStart) {
-                        Text(customStartLabel, color = MmColors.accent)
-                    }
-                    androidx.compose.material.TextButton(onClick = onChooseCustomEnd) {
-                        Text(customEndLabel, color = MmColors.accent)
-                    }
+                    MmTextButton(text = customStartLabel, onClick = onChooseCustomStart)
+                    MmTextButton(text = customEndLabel, onClick = onChooseCustomEnd)
                 }
             }
 
@@ -639,8 +641,7 @@ internal fun SummaryMonthBar(
     // Resolve composable theme values before entering the non-composable Canvas draw scope.
     val chartOutline = MmColors.outline
     val chartIncome = MmColors.income
-    val chartAccent = MmColors.accent
-    val chartAccentFill = MmColors.accentFill
+    val chartSeries = MmColors.chartSeries
     Column(
         modifier.fillMaxHeight()
             .pressableClick(onClick = onClick)
@@ -650,7 +651,7 @@ internal fun SummaryMonthBar(
         Text(
             if (amount == 0L) "₹0" else if (selected) MoneyFormat.rupeesNoDecimals(Money(amount)) else " ",
             style = MmType.caption.copy(fontSize = 9.sp, fontWeight = if (selected || amount == 0L) FontWeight.SemiBold else FontWeight.Normal),
-            color = if (selected) MmColors.accent else MmColors.textTertiary,
+            color = if (selected) MmColors.textPrimary else MmColors.textTertiary,
             maxLines = 1,
             softWrap = false
         )
@@ -672,8 +673,8 @@ internal fun SummaryMonthBar(
             val colors = when {
                 amount == 0L -> listOf(chartOutline.copy(alpha = 0.22f), chartOutline.copy(alpha = 0.48f))
                 amount < 0L -> listOf(chartIncome.copy(alpha = 0.62f), chartIncome)
-                selected -> listOf(chartAccent, chartAccentFill)
-                else -> listOf(chartAccent.copy(alpha = 0.38f), chartAccent.copy(alpha = 0.88f))
+                selected -> listOf(chartSeries, chartSeries.copy(alpha = 0.72f))
+                else -> listOf(chartSeries.copy(alpha = 0.38f), chartSeries.copy(alpha = 0.88f))
             }
             val safeTop = top.coerceIn(0f, size.height)
             val safeHeight = barHeight.coerceAtMost((size.height - safeTop).coerceAtLeast(0f))
@@ -689,7 +690,7 @@ internal fun SummaryMonthBar(
             parsed?.month?.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
                 ?: month.label.substringBefore(" "),
             style = MmType.caption.copy(fontSize = 10.sp),
-            color = if (selected) MmColors.accent else MmColors.textSecondary,
+            color = if (selected) MmColors.textPrimary else MmColors.textSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
@@ -711,7 +712,7 @@ private fun SpendCategoryCard(
         contentPadding = PaddingValues(horizontal = MmSpacing.md, vertical = MmSpacing.md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.08f)))).padding(2.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(56.dp).clip(mmSquircle(18.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.08f)))).padding(2.dp), contentAlignment = Alignment.Center) {
                 if (row.category != null) {
                     CategoryVisual(category = row.category, size = 52.dp)
                 } else {

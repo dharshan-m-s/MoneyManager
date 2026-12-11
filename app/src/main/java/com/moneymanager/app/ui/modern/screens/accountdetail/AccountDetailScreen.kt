@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.accountdetail
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -27,12 +28,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.FloatingActionButton
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.CallReceived
@@ -73,8 +72,10 @@ import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeCatalog
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmFab
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmPill
@@ -178,17 +179,11 @@ fun AccountDetailScreen(
                     }
                     Spacer(Modifier.height(MmSpacing.sm))
                 }
-                FloatingActionButton(
+                MmFab(
                     onClick = { addExpanded = !addExpanded },
-                    backgroundColor = MmColors.accentFill,
-                    shape = RoundedCornerShape(22.dp)
-                ) {
-                    Icon(
-                        if (addExpanded) Icons.Filled.Close else Icons.Filled.Add,
-                        contentDescription = if (addExpanded) "Close add menu" else "Add transaction",
-                        tint = MmColors.onAccent
-                    )
-                }
+                    icon = if (addExpanded) Icons.Filled.Close else Icons.Filled.Add,
+                    contentDescription = if (addExpanded) "Close add menu" else "Add transaction"
+                )
             }
         }
     ) { padding ->
@@ -501,24 +496,20 @@ private fun CardBalancePage(
     val amountLabel = if (creditCard) "OUTSTANDING BALANCE" else "AVAILABLE BALANCE"
     val limit = account.creditLimitOverrideMinorUnits ?: account.creditLimitMinorUnits
     val available = limit?.let { (it - amount).coerceAtLeast(0L) }
-    val accent = when (account.accountType) {
-        AccountType.CREDIT_CARD -> Color(0xFF5D6CC7)
-        AccountType.DEBIT_CARD -> Color(0xFF238A84)
-        AccountType.PREPAID_CARD -> Color(0xFF9A713B)
-        else -> MmColors.accent
-    }
     val paymentCard = account.accountType == AccountType.CREDIT_CARD ||
         account.accountType == AccountType.DEBIT_CARD ||
         account.accountType == AccountType.PREPAID_CARD
+    // Card summary artwork stays inside the fixed palette: graphite for credit, forest for
+    // debit, warm stone for prepaid. Issuer-specific artwork lives in MmWalletCard.
     val cardColors = when (account.accountType) {
-        AccountType.CREDIT_CARD -> listOf(Color(0xFF272C50), Color(0xFF555FAD), Color(0xFF202944))
-        AccountType.DEBIT_CARD -> listOf(Color(0xFF164D50), Color(0xFF258A84), Color(0xFF173D51))
-        AccountType.PREPAID_CARD -> listOf(Color(0xFF54412D), Color(0xFF9B7545), Color(0xFF443629))
+        AccountType.CREDIT_CARD -> listOf(Color(0xFF2B3430), Color(0xFF3D4A43), Color(0xFF232B27))
+        AccountType.DEBIT_CARD -> listOf(Color(0xFF17402F), Color(0xFF2C6B4B), Color(0xFF123326))
+        AccountType.PREPAID_CARD -> listOf(Color(0xFF463A28), Color(0xFF7A6440), Color(0xFF362D22))
         else -> listOf(MmColors.surfaceContainer, MmColors.surfaceContainerHigh, MmColors.surfaceContainer)
     }
     val primaryOnCard = if (paymentCard) Color.White else MmColors.textPrimary
     val secondaryOnCard = if (paymentCard) Color.White.copy(alpha = 0.76f) else MmColors.textSecondary
-    val shape = RoundedCornerShape(25.dp)
+    val shape = mmSquircle(25.dp)
 
     Box(
         modifier.fillMaxWidth()
@@ -593,7 +584,7 @@ private fun CardBalancePage(
                     else -> "ACCOUNT"
                 },
                 style = MmType.caption.copy(letterSpacing = 0.8.sp),
-                color = accent,
+                color = if (paymentCard) Color.White.copy(alpha = 0.82f) else MmColors.textSecondary,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -753,9 +744,11 @@ private fun GroupedList(
         }
         if (canLoadMore) {
             item {
-                TextButton(onClick = onLoadMore, modifier = Modifier.fillMaxWidth()) {
-                    Text("Load older transactions")
-                }
+                MmTextButton(
+                    text = "Load older transactions",
+                    onClick = onLoadMore,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -844,7 +837,7 @@ private fun CycleStat(
 ) {
     Column(
         modifier
-            .background(MmColors.surfaceMuted, RoundedCornerShape(MmSpacing.radiusRow))
+            .background(MmColors.surfaceMuted, mmSquircle(MmSpacing.radiusRow))
             .padding(MmSpacing.md)
     ) {
         Text(label, style = MmType.caption, color = MmColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)

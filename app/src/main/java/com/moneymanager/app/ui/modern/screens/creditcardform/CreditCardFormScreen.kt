@@ -1,6 +1,7 @@
 package com.moneymanager.app.ui.modern.screens.creditcardform
 
 import androidx.compose.foundation.layout.Arrangement
+import com.moneymanager.app.ui.components.MmSnackbarHost
 import com.moneymanager.app.ui.components.MmTopBarAction
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.modernTopInsets
@@ -24,11 +25,9 @@ import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
-import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -73,6 +72,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.creditcardform.CreditCardFormViewModel
 
@@ -125,7 +125,7 @@ fun CreditCardFormScreen(
                     .onSizeChanged { headerHeightPx = it.height }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarState) },
+        snackbarHost = { MmSnackbarHost(snackbarState) },
         backgroundColor = MmColors.background
     ) { padding ->
         Column(
@@ -159,10 +159,10 @@ fun CreditCardFormScreen(
                 Text(
                     "LIVE",
                     style = MmType.caption.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-                    color = MmColors.accent,
+                    color = MmColors.textSecondary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(MmColors.accent.copy(alpha = 0.10f))
+                        .background(MmColors.surfaceContainer)
                         .padding(horizontal = 11.dp, vertical = 6.dp)
                 )
             }
@@ -179,7 +179,7 @@ fun CreditCardFormScreen(
 
             if (state.archived) {
                 MmCard(backgroundColor = MmColors.surfaceContainer) {
-                    Text("Archived credit card", style = MmType.label, color = MmColors.accent)
+                    Text("Archived credit card", style = MmType.label, color = MmColors.textSecondary)
                     Spacer(Modifier.height(MmSpacing.sm))
                     Text(
                         "This card and its bill are hidden from totals and pickers. Restore it explicitly before changing its status.",
@@ -196,7 +196,7 @@ fun CreditCardFormScreen(
             }
 
             MmCard {
-                Text("01  ·  CARD IDENTITY", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
+                Text("01  ·  CARD IDENTITY", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.textTertiary)
                 Spacer(Modifier.height(MmSpacing.md))
                 MmInstitutionPickerField(
                     value = state.billerName,
@@ -231,7 +231,7 @@ fun CreditCardFormScreen(
 
             // --- Financial information: always vertical stack for consistent layout ---
             MmCard {
-                Text("02  ·  FINANCIAL POSITION", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
+                Text("02  ·  FINANCIAL POSITION", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.textTertiary)
                 Spacer(Modifier.height(MmSpacing.md))
                 MmAmountField(
                     value = state.outstanding,
@@ -276,7 +276,7 @@ fun CreditCardFormScreen(
 
             // --- Billing settings ---
             MmCard {
-                Text("03  ·  BILLING CYCLE", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
+                Text("03  ·  BILLING CYCLE", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.textTertiary)
                 Spacer(Modifier.height(MmSpacing.md))
                 MmDateField(
                     label = "Billing cycle starts",
@@ -320,7 +320,7 @@ fun CreditCardFormScreen(
 
             // --- Options ---
             MmCard {
-                Text("04  ·  PREFERENCES", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.accent)
+                Text("04  ·  PREFERENCES", style = MmType.caption.copy(letterSpacing = 1.0.sp, fontWeight = FontWeight.Bold), color = MmColors.textTertiary)
                 Spacer(Modifier.height(MmSpacing.md))
                 Text("Account type", style = MmType.label, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.sm))
@@ -362,12 +362,12 @@ fun CreditCardFormScreen(
             )
 
             if (editingAccountId != null) {
-                TextButton(
+                MmTextButton(
+                    text = "Delete this credit card",
                     onClick = { showDeleteConfirm = true },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Delete this credit card", color = MmColors.expense, style = MmType.label)
-                }
+                    modifier = Modifier.fillMaxWidth(),
+                    contentColor = MmColors.expense
+                )
                 // The ViewModel computes the dependency warning; hiding it was misleading. A card
                 // with history is archived instead of hard-deleted, and its bill is kept for audit.
                 state.deleteBlockedMessage?.let { warning ->

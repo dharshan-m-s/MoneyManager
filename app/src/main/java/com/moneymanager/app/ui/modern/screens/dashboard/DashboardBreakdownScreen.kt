@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.dashboard
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.Button
 import androidx.compose.material.Divider
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -127,7 +127,7 @@ fun DashboardBreakdownScreen(
                                 MmMetricCard(
                                     label = "Included accounts",
                                     value = state.accountLines.size.toString(),
-                                    tint = MmColors.accent,
+                                    tint = MmColors.chartSeries,
                                     icon = Icons.Filled.AccountBalanceWallet,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -375,7 +375,7 @@ private fun FlowBreakdownHeroCard(
             FlowStat(
                 label = "Transactions",
                 value = transactions.size.toString(),
-                tint = MmColors.accent,
+                tint = MmColors.chartSeries,
                 modifier = Modifier.weight(1f)
             )
             FlowStat(
@@ -403,7 +403,7 @@ private fun FlowStat(
 ) {
     Column(
         modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(mmSquircle(18.dp))
             .background(tint.copy(alpha = 0.075f))
             .padding(horizontal = MmSpacing.sm, vertical = MmSpacing.md)
     ) {
@@ -528,7 +528,7 @@ private fun accountTypeTint(type: AccountType): androidx.compose.ui.graphics.Col
     AccountType.CREDIT_CARD, AccountType.LOAN -> MmColors.expense
     AccountType.INVESTMENT -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
     AccountType.WALLET -> MmColors.categoryPalette[1 % MmColors.categoryPalette.size]
-    else -> MmColors.accent
+    else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
 }
 
 @Composable

@@ -64,7 +64,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-val mmFieldShape = RoundedCornerShape(16.dp)
+val mmFieldShape = mmSquircle(16.dp)
 internal val mmZone: ZoneId = ZoneId.of("Asia/Kolkata")
 
 private val shortDate = DateTimeFormatter.ofPattern("dd MMM yyyy")
@@ -79,7 +79,7 @@ internal fun formatDateTime(epochMillis: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy • HH:mm").format(Instant.ofEpochMilli(epochMillis).atZone(mmZone))
 
 /**
- * Standard text input: a filled, rounded field with a hairline edge that becomes the indigo accent
+ * Standard text input: a filled, rounded field with a hairline edge that becomes the forest brand
  * on focus. Labels stay outside the field (like the reference's filter sheet), so they never float
  * over the value.
  */
@@ -323,7 +323,7 @@ private fun PickerRow(
         Modifier
             .fillMaxWidth()
             .clip(MmShape.row)
-            .background(if (selected) MmColors.accentFill.copy(alpha = 0.14f) else Color.Transparent)
+            .background(if (selected) MmColors.selection else Color.Transparent)
             .pressableClick(onClick = onClick)
             .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md),
         verticalAlignment = Alignment.CenterVertically
@@ -485,9 +485,9 @@ private fun StepButton(
     Box(
         Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(13.dp))
+            .clip(mmSquircle(13.dp))
             .background(if (enabled) MmColors.surface else MmColors.surfaceMuted)
-            .border(1.dp, MmColors.hairline, RoundedCornerShape(13.dp))
+            .border(1.dp, MmColors.hairline, mmSquircle(13.dp))
             .pressableClick(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

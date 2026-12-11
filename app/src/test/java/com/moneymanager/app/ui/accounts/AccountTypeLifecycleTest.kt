@@ -17,6 +17,7 @@ import com.moneymanager.app.domain.accounting.TransactionClassifier
 import com.moneymanager.app.domain.accounting.TransactionSemantics
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.AccountTypeFormSpec
+import com.moneymanager.app.domain.model.AccountTypeMetadata
 import com.moneymanager.app.domain.model.AccountTypeMetadataCodec
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.data.repository.NewTransactionInput
@@ -463,8 +464,8 @@ class AccountTypeLifecycleTest {
         vm.load(walletId)
         pumpUntil("wallet editor loaded") { vm.state.value.accountId == walletId }
 
-        vm.accountType(AccountType.PREPAID_CARD)
-        // A prepaid card needs its last four digits; the type change must prompt for them.
+        vm.accountType(AccountType.DEBIT_CARD)
+        // A debit card needs its last four digits; the type change must prompt for them.
         vm.save()
         pumpUntil("validation completes") { vm.state.value.saved || vm.state.value.error != null }
 
@@ -635,6 +636,85 @@ class AccountTypeLifecycleTest {
 
         assertNotNull(vm.state.value.error)
         assertTrue(db.accountDao().findAll().none { it.accountType == AccountType.DEBIT_CARD })
+    }
+
+    @Test
+    fun prepaidCardCanMigrateToWalletAndBackToPrepaid() = runBlocking {
+        val metadata = AccountTypeMetadataCodec.encode(
+            AccountTypeMetadata(cardLast4 = "1234", expiry = "12/30")
+        )
+        val id = insertAccount(AccountType.PREPAID_CARD, metadata = metadata)
+
+        val first = editViewModel()
+        first.load(id)
+        pumpUntil("prepaid editor loaded") { first.state.value.accountId == id }
+        first.accountType(AccountType.WALLET)
+        first.save()
+        pumpUntil("wallet migration saved") { first.state.value.saved || first.state.value.error != null }
+        assertNull(first.state.value.error)
+        assertEquals(AccountType.WALLET, db.accountDao().findById(id)!!.accountType)
+
+        val second = editViewModel()
+        second.load(id)
+        pumpUntil("wallet editor loaded") { second.state.value.accountId == id }
+        assertEquals(AccountType.WALLET, second.state.value.accountType)
+        second.accountType(AccountType.PREPAID_CARD)
+        second.save()
+        pumpUntil("prepaid migration saved") { second.state.value.saved || second.state.value.error != null }
+        assertNull(second.state.value.error)
+        assertEquals(AccountType.PREPAID_CARD, db.accountDao().findById(id)!!.accountType)
+    }
+
+    @Test
+    fun prepaidRoundTripKeepsFundingBankLink() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK, source = "funding-bank")
+        val metadata = AccountTypeMetadataCodec.encode(
+            AccountTypeMetadata(cardLast4 = "4321", fundingBankAccountId = bankId.toString())
+        )
+        val id = insertAccount(AccountType.PREPAID_CARD, metadata = metadata)
+
+        val first = editViewModel()
+        first.load(id)
+        pumpUntil("prepaid loaded") { first.state.value.accountId == id }
+        first.accountType(AccountType.WALLET)
+        first.save()
+        pumpUntil("wallet saved") { first.state.value.saved || first.state.value.error != null }
+        assertNull(first.state.value.error)
+
+        val second = editViewModel()
+        second.load(id)
+        pumpUntil("wallet loaded") { second.state.value.accountId == id }
+        second.accountType(AccountType.PREPAID_CARD)
+        second.save()
+        pumpUntil("prepaid saved") { second.state.value.saved || second.state.value.error != null }
+        assertNull(second.state.value.error)
+        val restored = db.accountDao().findById(id)!!
+        assertEquals(AccountType.PREPAID_CARD, restored.accountType)
+        assertEquals(
+            bankId.toString(),
+            AccountTypeMetadataCodec.decode(restored.metadataJson).fundingBankAccountId
+        )
+    }
+
+    @Test
+    fun legacyPrepaidWithoutCardDigitsCanStillReturnToPrepaid() = runBlocking {
+        val id = insertAccount(AccountType.PREPAID_CARD, metadata = null)
+        val first = editViewModel()
+        first.load(id)
+        pumpUntil("prepaid loaded") { first.state.value.accountId == id }
+        first.accountType(AccountType.WALLET)
+        first.save()
+        pumpUntil("wallet saved") { first.state.value.saved || first.state.value.error != null }
+        assertNull(first.state.value.error)
+
+        val second = editViewModel()
+        second.load(id)
+        pumpUntil("wallet loaded") { second.state.value.accountId == id }
+        second.accountType(AccountType.PREPAID_CARD)
+        second.save()
+        pumpUntil("prepaid save attempted") { second.state.value.saved || second.state.value.error != null }
+        assertNull(second.state.value.error)
+        assertEquals(AccountType.PREPAID_CARD, db.accountDao().findById(id)!!.accountType)
     }
 
     @Test

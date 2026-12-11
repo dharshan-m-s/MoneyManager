@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.CircularProgressIndicator
-import androidx.compose.material.LinearProgressIndicator
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -40,6 +38,8 @@ import com.moneymanager.app.updater.model.UpdateState
 import com.moneymanager.app.updater.presentation.UpdateViewModel
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmIconBadge
+import com.moneymanager.app.ui.components.MmLoadingIndicator
+import com.moneymanager.app.ui.components.MmLinearProgress
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmSecondaryButton
 import com.moneymanager.app.ui.components.MmSwitchRow
@@ -91,7 +91,7 @@ fun AppUpdatesScreen(onBack: () -> Unit) {
                             Text("Checking for updates", style = MmType.sectionTitle)
                             Text("Looking for the latest release…", color = MmColors.textSecondary, modifier = Modifier.padding(top = 4.dp))
                             Spacer(Modifier.height(14.dp))
-                            CircularProgressIndicator(color = MmColors.accent, modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                            MmLoadingIndicator(color = MmColors.accent, size = 26.dp, strokeWidth = 2.5.dp)
                         }
                         is UpdateState.UpToDate -> {
                             Text("You're up to date", style = MmType.sectionTitle)
@@ -117,7 +117,7 @@ fun AppUpdatesScreen(onBack: () -> Unit) {
                                 is AppUpdateChecker.DownloadState.Downloading -> {
                                     Text("Downloading ${(d.fraction * 100).toInt()}%", color = MmColors.textSecondary)
                                     Spacer(Modifier.height(6.dp))
-                                    LinearProgressIndicator(progress = d.fraction, modifier = Modifier.fillMaxWidth(), color = MmColors.accent)
+                                    MmLinearProgress(progress = d.fraction, modifier = Modifier.fillMaxWidth(), color = MmColors.accent)
                                     Spacer(Modifier.height(10.dp))
                                     MmSecondaryButton(text = "Cancel", onClick = viewModel::cancelDownload)
                                 }

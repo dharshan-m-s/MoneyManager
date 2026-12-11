@@ -76,7 +76,7 @@ fun MmWalletCard(
         "CARD DETAILS NOT ADDED"
     }
     val palette = walletPalette(issuerName)
-    val shape = RoundedCornerShape(27.dp)
+    val shape = mmSquircle(27.dp)
 
     // A single entrance glint, not a perpetual animation. The card stays still after it settles.
     val sheen = remember { Animatable(-0.55f) }
@@ -225,9 +225,9 @@ fun MmWalletCard(
             ) {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(mmSquircle(11.dp))
                         .background(Color.White.copy(alpha = 0.97f))
-                        .border(0.6.dp, Color.White.copy(alpha = 0.8f), RoundedCornerShape(11.dp))
+                        .border(0.6.dp, Color.White.copy(alpha = 0.8f), mmSquircle(11.dp))
                         .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
                     MmBankLogo(issuerName, Modifier.width(96.dp).height(31.dp), lightPlate = true)
@@ -381,7 +381,7 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
         AccountType.LOAN -> listOf(Color(0xFF9A6938), Color(0xFF70472F), Color(0xFF342A35))
         else -> walletPalette(account.institutionName.ifBlank { account.nickname })
     }
-    val shape = RoundedCornerShape(27.dp)
+    val shape = mmSquircle(27.dp)
     val motion = rememberInfiniteTransition(label = "accountArtworkMotion")
     val phase by motion.animateFloat(
         initialValue = 0f,
@@ -590,7 +590,7 @@ fun MmBankAccountCard(
 ) {
     val issuer = account.institutionName.ifBlank { "Bank" }
     val palette = bankAccountPalette(issuer)
-    val shape = RoundedCornerShape(26.dp)
+    val shape = mmSquircle(26.dp)
     val numberText = AccountNumberDisplay.forAccount(account) ?: "ACCOUNT DETAILS PRIVATE"
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -666,7 +666,7 @@ fun MmBankAccountCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(mmSquircle(10.dp))
                         .background(Color.White.copy(alpha = 0.98f))
                         .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {

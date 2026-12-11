@@ -1,8 +1,10 @@
 package com.moneymanager.app.ui.modern.screens.transactionedit
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import com.moneymanager.app.ui.components.MmSnackbarHost
 import com.moneymanager.app.ui.components.MmTopBarAction
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.modernTopInsets
@@ -23,11 +25,9 @@ import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
-import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -74,6 +74,7 @@ import com.moneymanager.app.ui.theme.MmType
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import com.moneymanager.app.ui.transactionedit.TransactionEditViewModel
@@ -125,7 +126,7 @@ fun TransactionEditScreen(
                     .onSizeChanged { headerHeightPx = it.height }
             )
         },
-        snackbarHost = { SnackbarHost(snackbarState) },
+        snackbarHost = { MmSnackbarHost(snackbarState) },
         backgroundColor = MmColors.background
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
@@ -167,9 +168,9 @@ fun TransactionEditScreen(
 
                     // --- Amount + direction ---
                     Box(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                            .background(Brush.linearGradient(listOf(MmColors.accent.copy(alpha = 0.16f), MmColors.surfaceElevated, MmColors.surface)))
-                            .border(1.dp, MmColors.outline.copy(alpha = 0.60f), RoundedCornerShape(28.dp))
+                        Modifier.fillMaxWidth().clip(mmSquircle(28.dp))
+                            .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceElevated, MmColors.surface)))
+                            .border(1.dp, MmColors.outline.copy(alpha = 0.60f), mmSquircle(28.dp))
                             .padding(MmSpacing.lg)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
@@ -320,7 +321,7 @@ fun TransactionEditScreen(
                     )
 
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        TextButton(onClick = onBack) { Text("Cancel") }
+                        MmTextButton(text = "Cancel", onClick = onBack, contentColor = MmColors.textSecondary)
                     }
 
                     Text(

@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.security
 
+import com.moneymanager.app.ui.components.mmSquircle
 import com.moneymanager.app.ui.components.modernTopInsets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.CircularProgressIndicator
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.OutlinedTextField
@@ -51,6 +51,7 @@ import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.mmBrandWash
+import com.moneymanager.app.ui.components.MmLoadingIndicator
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -269,7 +270,7 @@ fun PinUnlockScreen(
     ) {
         // Identity block: comfortable distance from the top, not dead-centre.
         Spacer(Modifier.weight(0.75f))
-        MmIconBadge(icon = Icons.Filled.Lock, tint = MmColors.accent, size = 64.dp)
+        MmIconBadge(icon = Icons.Filled.Lock, tint = MmColors.textSecondary, size = 64.dp)
         Spacer(Modifier.height(MmSpacing.lg))
         Text(
             "Money Manager is locked",
@@ -326,10 +327,10 @@ fun PinUnlockScreen(
         Box(Modifier.height(24.dp), contentAlignment = Alignment.Center) {
             when {
                 verifying -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(
+                    MmLoadingIndicator(
                         color = MmColors.accent,
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(14.dp)
+                        size = 14.dp
                     )
                     Spacer(Modifier.width(MmSpacing.sm))
                     Text("Checking…", style = MmType.caption, color = MmColors.textSecondary)
@@ -442,7 +443,7 @@ private fun RowScope.KeyCap(
         modifier = Modifier
             .weight(1f)
             .aspectRatio(1.5f)
-            .clip(RoundedCornerShape(MmSpacing.radiusRow))
+            .clip(mmSquircle(MmSpacing.radiusRow))
             .background(if (enabled) MmColors.surface else MmColors.surfaceMuted)
             .pressableClick(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center

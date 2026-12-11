@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.accountedit
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -21,9 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 
-import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
-import androidx.compose.material.OutlinedButton
 import androidx.compose.material.Text
 
 import androidx.compose.material.icons.Icons
@@ -76,6 +75,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmSecondaryButton
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.accountedit.AccountEditViewModel
 
@@ -153,13 +153,13 @@ fun AccountEditScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
         ) {
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp))
-                    .background(Brush.linearGradient(listOf(MmColors.accent.copy(alpha = 0.18f), MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.accent.copy(alpha = 0.22f), RoundedCornerShape(26.dp))
+                Modifier.fillMaxWidth().clip(mmSquircle(26.dp))
+                    .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceElevated, MmColors.surface)))
+                    .border(1.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(26.dp))
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("ACCOUNT PROFILE", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.2.sp), color = MmColors.accent, fontWeight = FontWeight.Bold)
+                Text("ACCOUNT PROFILE", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.2.sp), color = MmColors.textTertiary, fontWeight = FontWeight.Bold)
                 Text(state.nickname.ifBlank { state.institutionName.ifBlank { "Your account" } }, style = MmType.sectionTitle, color = MmColors.textPrimary)
                 Text("Personalise how this account appears throughout your ledger", style = MmType.caption, color = MmColors.textSecondary)
             }
@@ -227,7 +227,7 @@ fun AccountEditScreen(
 
             if (state.archived) {
                 MmCard(backgroundColor = MmColors.surfaceContainer) {
-                    Text("Archived account", style = MmType.label, color = MmColors.accent)
+                    Text("Archived account", style = MmType.label, color = MmColors.textSecondary)
                     Spacer(Modifier.height(MmSpacing.sm))
                     Text(
                         "This account is hidden from totals and pickers. Restore it explicitly before editing its status.",
@@ -335,7 +335,7 @@ fun AccountEditScreen(
                             Text(
                                 "You changed this balance. Saving applies the correction to the live balance.",
                                 style = MmType.caption,
-                                color = MmColors.accent
+                                color = MmColors.warning
                             )
                         }
                     } else {
@@ -404,16 +404,13 @@ fun AccountEditScreen(
             MmCard {
                 Text("Danger zone", style = MmType.label, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.sm))
-                OutlinedButton(
+                MmSecondaryButton(
+                    text = "Delete account",
                     onClick = { showDeleteConfirm = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(MmSpacing.radiusRow),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MmColors.expense)
-                ) {
-                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MmColors.expense)
-                    Spacer(Modifier.padding(horizontal = MmSpacing.xs))
-                    Text("Delete account")
-                }
+                    icon = Icons.Filled.Delete,
+                    contentColor = MmColors.expense
+                )
                 state.deleteBlockedMessage?.let {
                     Spacer(Modifier.height(MmSpacing.xs))
                     Text(it, style = MmType.caption, color = MmColors.textSecondary)

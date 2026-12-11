@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.navigation
 
+import com.moneymanager.app.ui.components.mmSquircle
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -81,6 +82,8 @@ import com.moneymanager.app.ui.components.glass.backdrop.backdrops.rememberLayer
 import com.moneymanager.app.ui.components.glass.backdrop.backdrops.rememberSnapshotBackdrop
 import com.moneymanager.app.ui.components.glass.backdrop.backdrops.snapshotBackdropSource
 import com.moneymanager.app.ui.components.LocalDockContentPadding
+import com.moneymanager.app.ui.components.MmBottomFadeScrim
+import com.moneymanager.app.ui.components.MmFloatingBarsTapGuard
 import com.moneymanager.app.ui.components.StatusBarGlyphToneAndSystemBarTint
 import com.moneymanager.app.ui.components.mmBrandWash
 import com.moneymanager.app.ui.components.mmPageBackdrop
@@ -411,7 +414,7 @@ fun ModernRoot() {
                                 .padding(top = (statusInset - 6.dp).coerceAtLeast(0.dp))
                                 .width(56.dp)
                                 .height(14.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(mmSquircle(14.dp))
                                 .background(MmColors.surfaceContainer.copy(alpha = 0.82f))
                                 .pointerInput(currentRoute, navHostHeightPx) {
                                     awaitEachGesture {
@@ -474,6 +477,20 @@ fun ModernRoot() {
             LocalMmGlassBackdrop provides glassBackdrop,
             LocalMmGlassEnabled provides true
         ) {
+        // The page's own colour feathers in under the dock, so rows scrolling beneath the
+        // floating bar recede instead of running straight into it. The strip below the bar
+        // belongs to the chrome too: a near miss lands on nothing rather than opening a row.
+        if (dockVisible) {
+            MmBottomFadeScrim(
+                height = measuredDockHeight + 88.dp,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+            MmFloatingBarsTapGuard(
+                height = measuredDockHeight + 8.dp,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
         // The scrim dismisses on an outside tap. It is drawn before the dock and the menus, so
         // the trigger stays tappable (re-tap closes) and the open card is never blocked by a
         // stale full-screen layer.
@@ -639,7 +656,7 @@ private fun SystemLockRetry(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        MmIconBadge(icon = Icons.Filled.Lock, tint = MmColors.accent, size = 64.dp)
+        MmIconBadge(icon = Icons.Filled.Lock, tint = MmColors.textSecondary, size = 64.dp)
         Spacer(Modifier.height(MmSpacing.lg))
         Text(title, style = MmType.screenTitle, color = MmColors.textPrimary)
         Spacer(Modifier.height(MmSpacing.xs))

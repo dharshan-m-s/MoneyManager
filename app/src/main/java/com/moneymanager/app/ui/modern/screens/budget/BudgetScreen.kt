@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.budget
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -84,7 +85,7 @@ fun BudgetScreen(
     val remaining = budget - spendThisMonth
     val progress = if (budget > 0L) (spendThisMonth.toFloat() / budget.toFloat()) else 0f
     val statusColor = when {
-        budget <= 0L -> MmColors.accent
+        budget <= 0L -> MmColors.brand
         progress < 0.75f -> MmColors.income
         progress < 1f -> MmColors.warning
         else -> MmColors.expense
@@ -205,7 +206,7 @@ fun BudgetScreen(
                     )
                     Spacer(Modifier.height(MmSpacing.sm))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        MmLegendDot(MmColors.accent)
+                        MmLegendDot(MmColors.chartSeries)
                         Spacer(Modifier.padding(start = 6.dp))
                         Text("Monthly spend", style = MmType.caption, color = MmColors.textSecondary)
                         if (budget > 0L) {
@@ -250,7 +251,7 @@ fun BudgetScreen(
 private fun BudgetStat(label: String, amount: Money, tint: Color, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .background(MmColors.surfaceMuted, RoundedCornerShape(MmSpacing.radiusRow))
+            .background(MmColors.surfaceMuted, mmSquircle(MmSpacing.radiusRow))
             .padding(MmSpacing.md)
     ) {
         Text(label, style = MmType.caption, color = MmColors.textSecondary)
@@ -267,8 +268,8 @@ private fun BudgetStat(label: String, amount: Money, tint: Color, modifier: Modi
 @Composable
 private fun SpendTrendChart(trend: List<MonthSpend>, budgetMinorUnits: Long, modifier: Modifier = Modifier) {
     val maxVal = maxOf(trend.maxOf { it.amount }, budgetMinorUnits, 1L)
-    val lineColor = MmColors.accent
-    val budgetColor = MmColors.expense
+    val lineColor = MmColors.chartSeries
+    val budgetColor = MmColors.warning
     val gridColor = MmColors.divider
     val pointCoreColor = MmColors.surface
 

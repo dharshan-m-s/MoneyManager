@@ -101,7 +101,7 @@ fun BankLinkingScreen(
                     MmBankLogo(bankName, Modifier.size(54.dp))
                     Spacer(Modifier.width(MmSpacing.md))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("ACCOUNT IDENTITY", style = MmType.caption.copy(letterSpacing = 0.9.sp), color = MmColors.accent)
+                        Text("ACCOUNT IDENTITY", style = MmType.caption.copy(letterSpacing = 0.9.sp), color = MmColors.textTertiary)
                         Text(bankName, style = MmType.sectionTitle, color = MmColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("Ready to be added to your accounts", style = MmType.caption, color = MmColors.textSecondary)
                     }

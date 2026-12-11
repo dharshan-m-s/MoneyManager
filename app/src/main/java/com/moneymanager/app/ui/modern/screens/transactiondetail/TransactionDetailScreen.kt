@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.transactiondetail
 
+import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -23,11 +24,9 @@ import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
-import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
@@ -61,6 +60,7 @@ import com.moneymanager.app.domain.reporting.TransactionDisplayClass
 import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
 import com.moneymanager.app.ui.modern.screens.categories.CategoryVisual
 import com.moneymanager.app.ui.modern.screens.categories.categoryIcon
+import com.moneymanager.app.ui.components.MmSnackbarHost
 import com.moneymanager.app.ui.components.MmTopBarAction
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.LocalMmGlassBackdrop
@@ -77,6 +77,7 @@ import com.moneymanager.app.ui.components.MmInfoRow
 import com.moneymanager.app.ui.components.MmLoadingState
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmPill
 import com.moneymanager.app.ui.components.MmReceiptAttachSection
 import com.moneymanager.app.ui.components.MoneyFormat
@@ -114,7 +115,7 @@ fun TransactionDetailScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarState) },
+        snackbarHost = { MmSnackbarHost(snackbarState) },
         backgroundColor = MmColors.background
     ) { padding ->
       Box(Modifier.fillMaxSize().padding(padding)) {
@@ -162,7 +163,7 @@ fun TransactionDetailScreen(
                             amountColor = when (displayClass) {
                                 TransactionDisplayClass.TRANSFER -> MmColors.transfer
                                 TransactionDisplayClass.NOT_A_SPEND -> MmColors.notSpend
-                                TransactionDisplayClass.REFUND -> MmColors.accent
+                                TransactionDisplayClass.REFUND -> MmColors.transfer
                                 TransactionDisplayClass.INCOME -> MmColors.income
                                 TransactionDisplayClass.EXPENSE -> MmColors.expense
                             },
@@ -170,7 +171,7 @@ fun TransactionDetailScreen(
                             statusTint = when (displayClass) {
                                 TransactionDisplayClass.TRANSFER -> MmColors.transfer
                                 TransactionDisplayClass.NOT_A_SPEND -> MmColors.textSecondary
-                                TransactionDisplayClass.REFUND -> MmColors.accent
+                                TransactionDisplayClass.REFUND -> MmColors.transfer
                                 TransactionDisplayClass.INCOME -> MmColors.income
                                 TransactionDisplayClass.EXPENSE -> MmColors.expense
                             },
@@ -255,12 +256,12 @@ fun TransactionDetailScreen(
                                 .padding(horizontal = MmSpacing.screen)
                         )
 
-                        TextButton(
+                        MmTextButton(
+                            text = "Delete transaction",
                             onClick = { showDeleteConfirm = true },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Delete transaction", color = MmColors.expense, style = MmType.label)
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                            contentColor = MmColors.expense
+                        )
                     }
                 }
             }
@@ -357,10 +358,10 @@ private fun DetailHero(
             .padding(horizontal = MmSpacing.screen, vertical = MmSpacing.md)
             .background(
                 Brush.verticalGradient(listOf(MmColors.surfaceElevated, MmColors.surfaceContainer)),
-                RoundedCornerShape(32.dp)
+                mmSquircle(32.dp)
             )
-            .clip(RoundedCornerShape(32.dp))
-            .border(1.dp, tint.copy(alpha = 0.30f), RoundedCornerShape(32.dp))
+            .clip(mmSquircle(32.dp))
+            .border(1.dp, tint.copy(alpha = 0.30f), mmSquircle(32.dp))
             .revealOnAppear(index = 0)
             .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally

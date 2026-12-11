@@ -165,6 +165,13 @@ class AccountCreateViewModel @Inject constructor(
                 return
             }
         }
+        // A partially typed optional card number is still not a valid identity.
+        if ((type == AccountType.DEBIT_CARD || type == AccountType.PREPAID_CARD) &&
+            s.metadata.cardLast4.isNotBlank() && s.metadata.cardLast4.length != 4
+        ) {
+            _state.value = s.copy(error = "Enter exactly the last 4 digits of the card")
+            return
+        }
         val amount = runCatching { Money.fromRupees(BigDecimal(s.openingBalance.trim().ifBlank { "0" })).minorUnits }
             .getOrElse {
                 _state.value = s.copy(error = "Invalid opening balance")

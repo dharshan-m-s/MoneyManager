@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.modern.screens.bills
 
+import com.moneymanager.app.ui.components.mmSquircle
 import com.moneymanager.app.ui.theme.MmColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -43,11 +44,8 @@ import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Scaffold
-import androidx.compose.material.SnackbarHost
 import androidx.compose.material.SnackbarHostState
 import androidx.compose.material.Text
-import androidx.compose.material.TextButton
-import androidx.compose.material.RadioButton
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -98,14 +96,19 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.billing.BillPaymentWindow
 import com.moneymanager.app.domain.model.Money
- import com.moneymanager.app.ui.components.MmAmountField
+ import com.moneymanager.app.ui.components.MmSnackbarHost
+import com.moneymanager.app.ui.components.MmAmountField
+import com.moneymanager.app.ui.components.MmRadioButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmDialog
+import com.moneymanager.app.ui.components.MmHeldAction
+import com.moneymanager.app.ui.components.MmHeldContextMenu
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPickerSheet
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmPrimaryButton
+import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmPill
 import com.moneymanager.app.ui.components.pressableClick
@@ -176,7 +179,7 @@ fun BillsScreen(
         // bottom edge. Disable Scaffold's automatic system insets to avoid a second top gap and
         // an empty bottom strip, but still apply the returned content padding contract.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarState) }
+        snackbarHost = { MmSnackbarHost(snackbarState) }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).testTag("screen.bills")) {
           Box(Modifier.fillMaxSize().layerBackdrop(pageGlassBackdrop)) {
@@ -378,7 +381,7 @@ private fun BillPaymentDialog(
         ) {
         Surface(
             modifier = Modifier.fillMaxWidth(0.94f).fillMaxHeight(0.82f),
-            shape = RoundedCornerShape(30.dp),
+            shape = mmSquircle(30.dp),
             border = BorderStroke(0.8.dp, MmColors.outline.copy(alpha = 0.45f)),
             elevation = 20.dp,
             color = MmColors.surface
@@ -400,8 +403,8 @@ private fun BillPaymentDialog(
                     }
 
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp))
-                            .background(Brush.linearGradient(listOf(MmColors.accent.copy(alpha = 0.17f), MmColors.surfaceContainerHigh, MmColors.surfaceContainer)))
+                        Modifier.fillMaxWidth().clip(mmSquircle(22.dp))
+                            .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceContainerHigh, MmColors.surfaceContainer)))
                             .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -412,13 +415,13 @@ private fun BillPaymentDialog(
                             Text("Already paid  ${MoneyFormat.rupeesNoDecimals(Money(paidSoFar))}", style = MmType.caption, color = MmColors.textSecondary)
                         }
                         Box(
-                            Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(MmColors.accent.copy(alpha = 0.12f)),
+                            Modifier.size(48.dp).clip(mmSquircle(16.dp)).background(MmColors.surfaceContainerHigh),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 if (isCreditCard) Icons.Filled.CreditCard else Icons.Filled.Payments,
                                 contentDescription = null,
-                                tint = MmColors.accent,
+                                tint = MmColors.textSecondary,
                                 modifier = Modifier.size(23.dp)
                             )
                         }
@@ -452,7 +455,7 @@ private fun BillPaymentDialog(
                             Text(
                                 selectedSource?.nickname?.ifBlank { selectedSource.institutionName } ?: "Choose an account",
                                 style = MmType.body,
-                                color = if (selectedSource != null) MmColors.textPrimary else MmColors.accent
+                                color = if (selectedSource != null) MmColors.textPrimary else MmColors.textSecondary
                             )
                         }
                         MmAmountField(value = state.recordAmount, onValueChange = onRecordAmount, label = "Amount paid")
@@ -469,7 +472,7 @@ private fun BillPaymentDialog(
                             modifier = Modifier.fillMaxWidth(),
                             minLines = 1,
                             maxLines = 3,
-                            shape = RoundedCornerShape(16.dp)
+                            shape = mmSquircle(16.dp)
                         )
                     }
                 } else {
@@ -499,7 +502,7 @@ private fun BillPaymentDialog(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Box(
-                                    Modifier.size(54.dp).clip(RoundedCornerShape(18.dp)).background(MmColors.surfaceContainer),
+                                    Modifier.size(54.dp).clip(mmSquircle(18.dp)).background(MmColors.surfaceContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(Icons.Filled.Search, contentDescription = null, tint = MmColors.textSecondary)
@@ -517,9 +520,10 @@ private fun BillPaymentDialog(
                                     style = MmType.caption,
                                     color = MmColors.textSecondary
                                 )
-                                TextButton(onClick = onSearchOlder) {
-                                    Text("Search older transactions", color = MmColors.accent, fontWeight = FontWeight.SemiBold)
-                                }
+                                MmTextButton(
+                                    text = "Search older transactions",
+                                    onClick = onSearchOlder
+                                )
                             }
                             else -> LazyColumn(
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -612,7 +616,7 @@ private fun BillPaymentDialog(
             ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(0.94f),
-                shape = RoundedCornerShape(28.dp),
+                shape = mmSquircle(28.dp),
                 elevation = 20.dp,
                 color = MmColors.surface
             ) {
@@ -620,7 +624,7 @@ private fun BillPaymentDialog(
                     Text("PAYMENT DIFFERENCE", style = MmType.caption, color = MmColors.warning, fontWeight = FontWeight.Bold)
                     Text("Is there still an amount pending?", style = MmType.sectionTitle, color = MmColors.textPrimary)
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MmColors.surfaceContainer).padding(MmSpacing.md),
+                        Modifier.fillMaxWidth().clip(mmSquircle(18.dp)).background(MmColors.surfaceContainer).padding(MmSpacing.md),
                         verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)
                     ) {
                         SettlementAmountRow("Original bill", pending.billAmountMinorUnits)
@@ -638,9 +642,12 @@ private fun BillPaymentDialog(
                         onClick = { pendingSettlement = null; pending.settleBill() },
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     )
-                    TextButton(onClick = { pendingSettlement = null }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Cancel", color = MmColors.textSecondary)
-                    }
+                    MmTextButton(
+                        text = "Cancel",
+                        onClick = { pendingSettlement = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentColor = MmColors.textSecondary
+                    )
                 }
             }
             }
@@ -651,7 +658,7 @@ private fun BillPaymentDialog(
 @Composable
 private fun PaymentModeSelector(recordPayment: Boolean, onSelect: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MmColors.surfaceContainer).padding(4.dp),
+        Modifier.fillMaxWidth().clip(mmSquircle(16.dp)).background(MmColors.surfaceContainer).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         PaymentModeTab("Match a payment", selected = !recordPayment, modifier = Modifier.weight(1f)) { onSelect(false) }
@@ -662,7 +669,7 @@ private fun PaymentModeSelector(recordPayment: Boolean, onSelect: (Boolean) -> U
 @Composable
 private fun PaymentModeTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(12.dp))
+        modifier.clip(mmSquircle(12.dp))
             .background(if (selected) MmColors.surface else Color.Transparent)
             .pressableClick(onClick = onClick)
             .padding(horizontal = MmSpacing.sm, vertical = MmSpacing.sm),
@@ -675,8 +682,8 @@ private fun PaymentModeTab(label: String, selected: Boolean, modifier: Modifier 
 @Composable
 private fun PaymentListTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(if (selected) MmColors.accent.copy(alpha = 0.12f) else MmColors.surfaceContainer)
+        modifier.clip(mmSquircle(14.dp))
+            .background(if (selected) MmColors.selection else MmColors.surfaceContainer)
             .pressableClick(onClick = onClick)
             .padding(horizontal = MmSpacing.sm, vertical = MmSpacing.sm),
         contentAlignment = Alignment.Center
@@ -731,7 +738,7 @@ private fun BillPaymentCandidateRow(
         onClick = { onSelectTransaction(tx.id) },
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         backgroundColor = if (selectedTransactionId == tx.id) {
-            MmColors.accent.copy(alpha = 0.08f)
+            MmColors.selection
         } else {
             MmColors.surface
         }
@@ -740,7 +747,7 @@ private fun BillPaymentCandidateRow(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            RadioButton(selected = selectedTransactionId == tx.id, onClick = { onSelectTransaction(tx.id) })
+            MmRadioButton(selected = selectedTransactionId == tx.id, onClick = { onSelectTransaction(tx.id) })
             Column(Modifier.weight(1f).padding(start = 4.dp, end = 8.dp)) {
                 Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text(
@@ -780,6 +787,7 @@ private fun BillCard(
     modifier: Modifier = Modifier
 ) {
     var showDeleteConfirmation by remember(row.bill.id) { mutableStateOf(false) }
+    var showActions by remember(row.bill.id) { mutableStateOf(false) }
     val interactionSource = remember(row.bill.id) { MutableInteractionSource() }
     val now = System.currentTimeMillis()
     val next = row.nextInstance
@@ -812,7 +820,7 @@ private fun BillCard(
         statusColor = MmColors.income
     } else if (partial) {
         statusText = "Partly paid"
-        statusColor = if (overdue) MmColors.expense else MmColors.accent
+        statusColor = if (overdue) MmColors.expense else MmColors.warning
     } else if (next != null) {
         statusText = if (overdue) "${-daysUntilDue} days overdue" else {
             val days = daysUntilDue
@@ -846,13 +854,13 @@ private fun BillCard(
             .combinedClickable(
                 interactionSource = interactionSource,
                 onClick = onClick,
-                onLongClick = { showDeleteConfirmation = true }
+                onLongClick = { showActions = true }
             )
             .then(
                 if (overdue) Modifier.border(
                     width = 1.5.dp,
                     color = MmColors.expense.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(MmSpacing.radiusCard)
+                    shape = mmSquircle(MmSpacing.radiusCard)
                 ) else Modifier
             ),
         contentPadding = PaddingValues(MmSpacing.card)
@@ -941,6 +949,95 @@ private fun BillCard(
             )
         }
     }
+    MmHeldContextMenu(
+        visible = showActions,
+        onDismiss = { showActions = false },
+        preview = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.moneymanager.app.ui.components.FinanceArtwork(
+                    kind = "bill_${row.bill.billerType.name.lowercase()}",
+                    tint = when {
+                        overdue -> MmColors.expense
+                        paid -> MmColors.income
+                        else -> MmColors.warning
+                    },
+                    modifier = Modifier.size(52.dp)
+                )
+                Spacer(Modifier.width(MmSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        row.bill.billerName,
+                        style = MmType.body,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MmColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        displayDate,
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(MmSpacing.sm))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        MoneyFormat.rupeesNoDecimals(Money(amountRemainingMinor)),
+                        style = MmType.amountRow,
+                        color = when {
+                            overdue -> MmColors.expense
+                            paid -> MmColors.income
+                            else -> MmColors.textPrimary
+                        }
+                    )
+                    MmPill(statusText, tint = statusColor, filled = true)
+                }
+            }
+        },
+        actions = buildList {
+            add(
+                MmHeldAction(
+                    label = "Open bill history",
+                    icon = Icons.Filled.ChevronRight
+                ) {
+                    showActions = false
+                    onClick()
+                }
+            )
+            if (next != null && payable) {
+                add(
+                    MmHeldAction(
+                        label = "Mark as paid",
+                        icon = Icons.Filled.CheckCircle,
+                        description = "Record this occurrence as settled"
+                    ) {
+                        showActions = false
+                        onMarkPaid()
+                    }
+                )
+            }
+            add(
+                MmHeldAction(
+                    label = "Edit bill",
+                    icon = Icons.Filled.Edit
+                ) {
+                    showActions = false
+                    onEdit()
+                }
+            )
+            add(
+                MmHeldAction(
+                    label = "Delete bill",
+                    icon = Icons.Filled.Delete,
+                    destructive = true
+                ) {
+                    showActions = false
+                    showDeleteConfirmation = true
+                }
+            )
+        }
+    )
     if (showDeleteConfirmation) {
         MmDialog(
             onDismissRequest = { showDeleteConfirmation = false },
@@ -960,8 +1057,8 @@ private fun BillCard(
 @Composable
 private fun BillAddAction(onAdd: () -> Unit) {
     Row(
-        modifier = Modifier.clip(RoundedCornerShape(16.dp))
-            .background(MmColors.accent.copy(alpha = 0.11f))
+        modifier = Modifier.clip(mmSquircle(16.dp))
+            .background(MmColors.selection)
             .pressableClick(onClick = onAdd)
             .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
