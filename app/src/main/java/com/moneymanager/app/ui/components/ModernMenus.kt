@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -80,22 +81,22 @@ data class MmMenuColors(
 
 private val DarkMenu = MmMenuColors(
     dark = true,
-    fill = Color(0xFF1A211D),
-    rim = Color.White.copy(alpha = 0.09f),
-    label = Color(0xFFF1F5F1),
-    secondaryLabel = Color(0xFFA5B1A8),
-    separator = Color(0xFF303B33),
-    pressed = Color.White.copy(alpha = 0.08f),
+    fill = Color(0xFF1B2022),
+    rim = Color.White.copy(alpha = 0.06f),
+    label = Color(0xFFF1F3F2),
+    secondaryLabel = Color(0xFFA5AEAE),
+    separator = Color(0xFF30383A),
+    pressed = Color.White.copy(alpha = 0.07f),
 )
 
 private val LightMenu = MmMenuColors(
     dark = false,
     fill = Color(0xFFFFFFFF),
-    rim = Color.Black.copy(alpha = 0.08f),
-    label = Color(0xFF17211C),
-    secondaryLabel = Color(0xFF5E6961),
-    separator = Color(0xFFE1E7E1),
-    pressed = Color(0xFFF0F2EF),
+    rim = Color.Black.copy(alpha = 0.07f),
+    label = Color(0xFF202729),
+    secondaryLabel = Color(0xFF6C7475),
+    separator = Color(0xFFE5E8E5),
+    pressed = Color(0xFFF0F1EE),
 )
 
 /**
@@ -104,9 +105,9 @@ private val LightMenu = MmMenuColors(
  * pressed row is softened with it.
  */
 private val AmoledMenu = DarkMenu.copy(
-    fill = Color(0xFF151515),
-    rim = Color.White.copy(alpha = 0.07f),
-    pressed = Color.White.copy(alpha = 0.07f),
+    fill = Color(0xFF0D1011),
+    rim = Color.White.copy(alpha = 0.04f),
+    pressed = Color.White.copy(alpha = 0.06f),
 )
 
 @Composable
@@ -307,8 +308,12 @@ fun MmMenuRow(
 }
 
 /**
- * A compact glyph-over-label tile used by the Add and More launchers. The whole tile
- * is the touch target, with a pressed fill and haptic on release.
+ * A glyph-over-label launcher tile used by the Add and More menus.
+ *
+ * A vertical composition gives long destination names room to breathe: the icon plate sits
+ * above the label, the whole tile is the touch target, and the label is allowed a single line
+ * at a normal supported width. The plate is neutral so the glyph's semantic tint is what
+ * carries meaning, not a coloured card.
  */
 @Composable
 fun MmMenuTile(
@@ -323,15 +328,21 @@ fun MmMenuTile(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val view = LocalView.current
-    Row(
+    val plateColor = when {
+        selected -> MmColors.surfaceContainerHigh
+        colors.dark -> Color.White.copy(alpha = 0.06f)
+        else -> MmColors.surfaceContainer
+    }
+    Column(
         modifier = modifier
+            .heightIn(min = 88.dp)
             .clip(MenuTileShape)
             .background(
                 when {
                     selected -> MmColors.selection
                     pressed -> colors.pressed
-                    colors.dark -> Color.White.copy(alpha = 0.04f)
-                    else -> colors.fill.copy(alpha = 0.72f)
+                    colors.dark -> Color.White.copy(alpha = 0.045f)
+                    else -> MmColors.surfaceContainer.copy(alpha = 0.85f)
                 }
             )
             .clickable(
@@ -346,25 +357,28 @@ fun MmMenuTile(
                 }
                 onClick()
             }
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         Box(
             modifier = Modifier
                 .size(34.dp)
                 .clip(MenuTileGlyphShape)
-                .background(tint.copy(alpha = 0.15f)),
+                .background(plateColor)
+                .border(0.6.dp, tint.copy(alpha = 0.18f), MenuTileGlyphShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.width(9.dp))
         Text(
             label,
-            style = MaterialTheme.typography.body2,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.label,
-            maxLines = 2,
+            fontSize = 12.5.sp,
+            lineHeight = 16.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MmColors.brand else colors.label,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }

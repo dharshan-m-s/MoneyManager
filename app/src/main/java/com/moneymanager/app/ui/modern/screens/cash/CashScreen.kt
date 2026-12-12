@@ -130,9 +130,10 @@ private fun matchesCashSearch(
 }
 
 /**
- * Cash in hand. The balance is shown on the brand header because that is the number the user
- * opened the screen for; below it, cash is grouped by month with income/spend totals per month,
- * and the month-end forward-cash marker is shown as its own row instead of hiding inside a list.
+ * Cash in hand. The balance is shown on the warm-neutral cash surface because that is the
+ * number the user opened the screen for; below it, cash is grouped by month with income/spend
+ * totals per month, and the month-end forward-cash marker is shown as its own row instead of
+ * hiding inside a list.
  */
 @Composable
 fun CashScreen(
@@ -367,6 +368,7 @@ fun CashScreen(
                     caption = "Live ledger balance · updated when you record cash transactions",
                     artworkKind = "cash",
                     glass = true,
+                    tint = MmColors.categoryPalette[4 % MmColors.categoryPalette.size],
                     modifier = Modifier.padding(vertical = MmSpacing.md).testTag("cash.overview")
                 )
             }

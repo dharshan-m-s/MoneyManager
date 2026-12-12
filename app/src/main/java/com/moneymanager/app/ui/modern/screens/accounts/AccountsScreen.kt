@@ -614,10 +614,13 @@ private fun AccountRow(
         subtitle
     ).joinToString(" · ")
     val tint = when (account.accountType) {
-        AccountType.CREDIT_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
-        AccountType.CASH -> MmColors.income
+        AccountType.BANK -> MmColors.brand
+        AccountType.CREDIT_CARD -> MmColors.textSecondary
+        AccountType.DEBIT_CARD -> MmColors.transfer
+        AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
+        AccountType.CASH -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
         AccountType.LOAN -> MmColors.warning
-        else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
+        else -> MmColors.brand
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -709,10 +712,13 @@ private fun ModernAllAccountTypesBrowser(
             val count = list.size
             val total = totalMinorForTab(list, AccountsTab.forType(type), inactive = false)
             val tint = when (type) {
-                AccountType.CREDIT_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
-                AccountType.CASH -> MmColors.income
+                AccountType.BANK -> MmColors.brand
+                AccountType.CREDIT_CARD -> MmColors.textSecondary
+                AccountType.DEBIT_CARD -> MmColors.transfer
+                AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
+                AccountType.CASH, AccountType.WALLET -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
                 AccountType.LOAN -> MmColors.warning
-                else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
+                else -> MmColors.brand
             }
             Box(
                 modifier = Modifier

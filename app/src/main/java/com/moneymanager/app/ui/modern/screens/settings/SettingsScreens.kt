@@ -30,7 +30,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
 import androidx.compose.material.Icon
@@ -120,6 +123,7 @@ import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmSpotlightPanel
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.components.pressScale
 import com.moneymanager.app.ui.appearance.AppearanceEntryPoint
 import com.moneymanager.app.ui.appearance.AppearancePreferences
 import com.moneymanager.app.ui.appearance.MmAppearance
@@ -280,10 +284,18 @@ private fun SettingsSwitchRow(
 ) {
     if (grouped) {
         Column(Modifier.fillMaxWidth()) {
+            val interaction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pressableClick { onCheckedChange(!checked) }
+                    .pressScale(interaction)
+                    .toggleable(
+                        value = checked,
+                        interactionSource = interaction,
+                        indication = null,
+                        role = Role.Switch,
+                        onValueChange = onCheckedChange
+                    )
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -330,7 +342,7 @@ private fun SettingsSwitchRow(
 
 /**
  * The appearance controls, split out of the main Settings list so that page stays a short
- * index and this page can hold the theme, accent and glass choices without crowding.
+ * index and this page can hold the theme and glass choices without crowding.
  */
 @Composable
 fun AppearanceSettingsScreen(onBack: () -> Unit) {
@@ -1156,7 +1168,7 @@ fun OpenSourceScreen(onBack: () -> Unit) {
                 title = "Built in the open",
                 description = "A local-first finance app. Your ledger stays on this device unless you choose to export it.",
                 icon = Icons.Filled.Code,
-                tint = MmColors.income
+                tint = MmColors.brand
             )
             MmCard {
                 Text("Source repository", style = MmType.sectionTitle, color = MmColors.textPrimary)
@@ -1206,7 +1218,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 title = "Your finances, on your device",
                 description = "Version ${BuildConfig.VERSION_NAME} · build ${BuildConfig.VERSION_CODE} · local-first by design.",
                 icon = Icons.Filled.Info,
-                tint = MmColors.income
+                tint = MmColors.brand
             )
             SettingsRow(
                 title = "Project repository",

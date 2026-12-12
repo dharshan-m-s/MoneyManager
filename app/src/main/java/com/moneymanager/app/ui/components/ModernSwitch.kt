@@ -1,11 +1,14 @@
 package com.moneymanager.app.ui.components
 
 import android.os.Build
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,6 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -48,8 +52,8 @@ import com.moneymanager.app.ui.theme.MmColors
  *  - haptics only when the value actually changes, not on the first composition;
  *  - a full disabled treatment.
  *
- * Colours follow Money Manager's fixed semantic palette: the track is brand green when on,
- * neutral grey when off, and the thumb stays white in both appearances.
+ * Colours follow the platform switch language rather than the app brand: the track is iOS
+ * green when on, neutral grey when off, and the thumb stays white in both appearances.
  */
 @Composable
 fun MmIosSwitch(
@@ -61,25 +65,50 @@ fun MmIosSwitch(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val context = LocalContext.current
     val view = LocalView.current
     val ltr = LocalLayoutDirection.current == LayoutDirection.Ltr
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) <= 0f
+        }.getOrDefault(false)
+    }
+    val thumbSpec: AnimationSpec<Float> = if (reducedMotion) {
+        snap()
+    } else {
+        spring(dampingRatio = 0.78f, stiffness = 700f)
+    }
+    val stretchSpec: AnimationSpec<Float> = if (reducedMotion) {
+        snap()
+    } else {
+        spring(dampingRatio = 0.70f, stiffness = 900f)
+    }
+    val trackSpec: AnimationSpec<Color> = if (reducedMotion) {
+        snap()
+    } else {
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 640f)
+    }
 
     val position by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+        animationSpec = thumbSpec,
         label = "mmSwitchThumb"
     )
     val stretch by animateFloatAsState(
         targetValue = if (pressed && enabled) 1.16f else 1f,
-        animationSpec = spring(dampingRatio = 0.70f, stiffness = 900f),
+        animationSpec = stretchSpec,
         label = "mmSwitchStretch"
     )
     val track by animateColorAsState(
         targetValue = when {
-            checked -> MmColors.accent
-            else -> MmColors.surfaceContainerHigh
+            checked -> MmColors.switchEnabled
+            else -> MmColors.switchTrackOff
         },
-        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 640f),
+        animationSpec = trackSpec,
         label = "mmSwitchTrack"
     )
 
@@ -110,7 +139,7 @@ fun MmIosSwitch(
                             interactionSource = interactionSource,
                             indication = null,
                             role = Role.Switch,
-                            onValueChange = { onCheckedChange?.invoke(it) }
+                            onValueChange = { onCheckedChange.invoke(it) }
                         )
                         .then(
                             if (contentDescription != null) {

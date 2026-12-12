@@ -233,20 +233,20 @@ fun Modifier.mmFrostTopBar(cornerRadius: Dp = 24.dp): Modifier = liquidGlass(
 )
 
 /**
- * BitChord's iOS menu material (`IosMenu.kt`): 24dp blur at quarter resolution with 1.8x
- * saturation, no lens, no highlight and no built-in shadow. The dark slab is a graphite
- * charcoal so the blurred page still reads through it; on AMOLED the slab deepens toward
- * black, where a lighter grey would read as a pale veil against the pure-black page.
+ * BitChord's iOS menu material (`IosMenu.kt`): 24dp blur at quarter resolution with restrained
+ * saturation, no lens, no highlight and no built-in shadow. The dark slab is a neutral charcoal
+ * so the blurred page still reads through it; on AMOLED the slab deepens toward black, where a
+ * lighter grey would read as a pale veil against the pure-black page.
  */
 private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
-private const val MM_MENU_SATURATION = 1.8f
-private const val MM_MENU_DARK_ALPHA = 0.62f
+private const val MM_MENU_SATURATION = 1.25f
+private const val MM_MENU_DARK_ALPHA = 0.70f
 /** AMOLED menus sit on pure black, so the frost needs a deeper, more opaque slab. */
-private const val MM_MENU_AMOLED_ALPHA = 0.80f
-private val MmMenuFillLight = Color(0xFFF6F6F7)
-private val MmMenuFillDark = Color(0xFF191F1B)
-private val MmMenuFillAmoled = Color(0xFF111511)
+private const val MM_MENU_AMOLED_ALPHA = 0.88f
+private val MmMenuFillLight = Color(0xFFF7F7F4)
+private val MmMenuFillDark = Color(0xFF1B2022)
+private val MmMenuFillAmoled = Color(0xFF101314)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {

@@ -52,8 +52,8 @@ internal fun ModernAddActionSurface(
     val colors = mmMenuColors()
     MmMenuPanel(modifier = modifier.widthIn(max = 360.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Text(title, style = MmType.sectionTitle, color = colors.label)
@@ -94,10 +94,10 @@ internal fun ModernMorePopover(
     onSelect: (Destination) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 320.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 344.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Text("More", style = MmType.sectionTitle, color = colors.label)

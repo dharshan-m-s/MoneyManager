@@ -493,11 +493,11 @@ private fun SpendDonutChart(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("AREAS", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = Color.White.copy(alpha = 0.68f))
+            Text("AREAS", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = MmColors.textSecondary)
             Text(
                 positiveRows.size.toString(),
                 style = MmType.amountLarge.copy(fontSize = 22.sp, lineHeight = 26.sp),
-                color = Color.White
+                color = MmColors.textPrimary
             )
         }
     }

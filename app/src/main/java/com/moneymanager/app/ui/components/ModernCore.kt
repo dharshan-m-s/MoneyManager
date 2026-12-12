@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -65,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -615,11 +617,15 @@ fun MmSwitchRow(
                 if (pressed && enabled) MmColors.surfaceContainer.copy(alpha = 0.55f)
                 else Color.Transparent
             )
-            .clickable(
+            .pressScale(interactionSource, enabled = enabled)
+            .toggleable(
+                value = checked,
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null
-            ) { onCheckedChange(!checked) }
+                indication = null,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            )
             .padding(MmSpacing.card),
         verticalAlignment = Alignment.CenterVertically
     ) {

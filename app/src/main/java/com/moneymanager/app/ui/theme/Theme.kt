@@ -17,97 +17,115 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneymanager.app.ui.components.MmSquircleShape
 
-// One UI 9 inspired - clean, restrained, modern.
+// Warm porcelain + neutral graphite + muted slate-petrol.
 //
-// The colour system is deliberately small and semantic. Neutral surfaces carry almost the
-// whole interface; the forest-green brand is reserved for primary actions and selected states;
-// income, expense, transfer and warning each keep their own fixed colour. Nothing here is
-// user-selectable, so every screen inherits exactly the same language.
+// The palette is deliberately quiet. Neutral surfaces carry almost the whole interface; the
+// slate-petrol brand is reserved for identity, navigation and primary actions. Income, expense,
+// transfer and warning each keep their own fixed colour, and the switch keeps iOS green. Nothing
+// here is user-selectable, so every screen inherits exactly the same language across Light, Dark
+// and AMOLED.
 
 // ---------------------------------------------------------------------------------------------
-// Fixed light palette
+// Light: warm porcelain canvas, crisp white paper, cool graphite ink.
 // ---------------------------------------------------------------------------------------------
-internal val LightBackground = Color(0xFFF4F6F3)
+internal val LightBackground = Color(0xFFF5F5F2)
 internal val LightSurface = Color(0xFFFFFFFF)
-internal val LightSurfaceContainer = Color(0xFFF0F2EF)
-internal val LightSurfaceContainerHigh = Color(0xFFE7ECE6)
-internal val LightOutline = Color(0xFFD6DED7)
-internal val LightOutlineVariant = Color(0xFFE1E7E1)
-internal val LightTextPrimary = Color(0xFF17211C)
-// #66716A is the requested secondary tone; the supporting tone is a shade deeper so small
-// captions still clear 4.5:1 on the green-grey containers, not only on white.
-internal val LightTextSecondary = Color(0xFF5E6961)
-internal val LightTextTertiary = Color(0xFF66716A)
-internal val LightSelected = Color(0xFFE8F1EB)
-internal val LightDisabled = Color(0xFF929B94)
+internal val LightSurfaceContainer = Color(0xFFF0F1EE)
+internal val LightSurfaceContainerHigh = Color(0xFFE7E9E6)
+internal val LightOutline = Color(0xFFDCE1DC)
+internal val LightOutlineVariant = Color(0xFFE5E8E5)
+internal val LightTextPrimary = Color(0xFF202729)
+internal val LightTextSecondary = Color(0xFF6C7475)
+internal val LightTextTertiary = Color(0xFF92999A)
+internal val LightSelected = Color(0xFFE7EFF0)
+internal val LightDisabled = Color(0xFFA6ACAB)
+internal val LightSwitchTrackOff = Color(0xFFD8DCD9)
 
 // ---------------------------------------------------------------------------------------------
-// Fixed dark palette
+// Dark: smoked graphite canvas with a cool, low-chroma surface ladder.
 // ---------------------------------------------------------------------------------------------
-internal val DarkBackground = Color(0xFF111713)
-internal val DarkSurface = Color(0xFF1A211D)
-internal val DarkSurfaceContainer = Color(0xFF1F2822)
-internal val DarkSurfaceContainerHigh = Color(0xFF222B25)
-internal val DarkOutline = Color(0xFF303B33)
-internal val DarkOutlineVariant = Color(0xFF29332C)
-internal val DarkTextPrimary = Color(0xFFF1F5F1)
-internal val DarkTextSecondary = Color(0xFFA5B1A8)
-internal val DarkTextTertiary = Color(0xFF8E9A91)
-internal val DarkSelected = Color(0xFF20382B)
-internal val DarkDisabled = Color(0xFF778078)
+internal val DarkBackground = Color(0xFF111416)
+internal val DarkSurface = Color(0xFF1A1E20)
+internal val DarkSurfaceContainer = Color(0xFF202629)
+internal val DarkSurfaceContainerHigh = Color(0xFF282F32)
+internal val DarkOutline = Color(0xFF3A4346)
+internal val DarkOutlineVariant = Color(0xFF30383A)
+internal val DarkTextPrimary = Color(0xFFF1F3F2)
+internal val DarkTextSecondary = Color(0xFFA5AEAE)
+internal val DarkTextTertiary = Color(0xFF778181)
+internal val DarkSelected = Color(0xFF25383D)
+internal val DarkDisabled = Color(0xFF6E7778)
+internal val DarkSwitchTrackOff = Color(0xFF3A4245)
 
 // ---------------------------------------------------------------------------------------------
-// AMOLED black: a pure-black canvas with a deliberate three-step surface hierarchy so cards and
-// elevated content never disappear. The borders stay subtle but visible against #000000.
+// AMOLED: genuine pure-black canvas with a three-step near-black surface ladder. Borders stay
+// visible but quiet so cards do not disappear into the black page.
 // ---------------------------------------------------------------------------------------------
 internal val AmoledBackground = Color(0xFF000000)
-internal val AmoledSurface = Color(0xFF101010)
-internal val AmoledSurfaceContainer = Color(0xFF141414)
-internal val AmoledSurfaceContainerHigh = Color(0xFF181818)
-internal val AmoledOutline = Color(0xFF2A2A2A)
-internal val AmoledOutlineVariant = Color(0xFF212121)
-internal val AmoledSelected = Color(0xFF17261D)
+internal val AmoledSurface = Color(0xFF0D1011)
+internal val AmoledSurfaceContainer = Color(0xFF131718)
+internal val AmoledSurfaceContainerHigh = Color(0xFF1A2022)
+internal val AmoledOutline = Color(0xFF2E3638)
+internal val AmoledOutlineVariant = Color(0xFF242B2D)
+internal val AmoledSelected = Color(0xFF182A2F)
+internal val AmoledDisabled = Color(0xFF747E7F)
+internal val AmoledSwitchTrackOff = Color(0xFF2A3234)
 
-/**
- * Pure-black surfaces, applied only while dark mode is on.
- */
+/** Pure-black surfaces, applied only while dark mode is on. */
 val LocalMmAmoledEnabled = staticCompositionLocalOf { false }
 
 // ---------------------------------------------------------------------------------------------
 // Brand + semantic colours (fixed; never user-selectable)
 // ---------------------------------------------------------------------------------------------
-internal val BrandLight = Color(0xFF176B45)
-internal val BrandDark = Color(0xFF65C58A)
-/** Solid primary-action fill. The dark fill is deep enough to keep white labels accessible. */
-internal val BrandFillLight = Color(0xFF176B45)
-internal val BrandFillDark = Color(0xFF2E7D57)
-internal val OnPrimary = Color(0xFFFFFFFF)
+internal val BrandLight = Color(0xFF315C6B)
+internal val BrandDark = Color(0xFF8FBAC3)
+internal val BrandPressedLight = Color(0xFF274B58)
+internal val BrandPressedDark = Color(0xFFA2C8CF)
+internal val BrandSubtleLight = Color(0xFFE7EFF0)
+internal val BrandSubtleDark = Color(0xFF25383D)
+internal val BrandSubtleAmoled = Color(0xFF182A2F)
 
-internal val IncomeLight = Color(0xFF176B45)
-internal val IncomeDark = Color(0xFF65C58A)
-internal val ExpenseLight = Color(0xFFB84040)
-internal val ExpenseDark = Color(0xFFF08A83)
-internal val TransferLight = Color(0xFF326B9A)
-internal val TransferDark = Color(0xFF83B7E0)
-internal val WarningLight = Color(0xFF946313)
-internal val WarningDark = Color(0xFFE6B65C)
+/** Foregrounds that sit on a filled brand/semantic surface. Dark mode uses ink on light slate. */
+internal val OnBrandLight = Color(0xFFFFFFFF)
+internal val OnBrandDark = Color(0xFF0E1416)
 
-/** Neutral single-series chart colour, so a timeline is not painted in the action green. */
-internal val ChartSeriesLight = Color(0xFF4A7693)
+internal val IncomeLight = Color(0xFF21865B)
+internal val IncomeDark = Color(0xFF65D39A)
+internal val ExpenseLight = Color(0xFFB84343)
+internal val ExpenseDark = Color(0xFFF18B83)
+internal val TransferLight = Color(0xFF477DA5)
+internal val TransferDark = Color(0xFF85B9DF)
+internal val WarningLight = Color(0xFF986B23)
+internal val WarningDark = Color(0xFFE7B85F)
+internal val SwitchEnabledLight = Color(0xFF34C759)
+internal val SwitchEnabledDark = Color(0xFF30D158)
+
+/**
+ * The floating Add orb keeps a deeper slate than the text brand in dark mode, because the orb
+ * always carries a white plus. These fills stay dark enough for white to remain legible while
+ * still reading as the same slate-petrol family.
+ */
+internal val AddOrbFillLight = BrandLight
+internal val AddOrbFillDark = Color(0xFF3B5F6B)
+internal val AddOrbFillAmoled = Color(0xFF33535E)
+internal val OnAddOrb = Color(0xFFFFFFFF)
+
+/** Neutral single-series chart colour, so a timeline is not painted in the action slate. */
+internal val ChartSeriesLight = Color(0xFF5B8499)
 internal val ChartSeriesDark = Color(0xFF8FB6CF)
 
 // ---------------------------------------------------------------------------------------------
-// Category palette: coordinated, muted and distinct. Green is one category among twelve, never
-// the chart background. The light list is the stored default; the dark list brightens each hue
-// just enough to stay legible on #111713 without turning into a neon rainbow.
+// Category palette: coordinated, muted and distinct. The brand slate is one hue among twelve,
+// never the chart background. The dark list brightens each hue just enough to stay legible on
+// #111416 without turning into a neon rainbow.
 // ---------------------------------------------------------------------------------------------
 internal val CategoryLight = listOf(
-    Color(0xFFA8554C), Color(0xFF2F7A57), Color(0xFFA87A2C), Color(0xFF3B7099),
+    Color(0xFFA8554C), Color(0xFF2F7D6B), Color(0xFFA87A2C), Color(0xFF3F7295),
     Color(0xFF7C6A56), Color(0xFF8A5A44), Color(0xFF2F827B), Color(0xFF586A96),
     Color(0xFFA05672), Color(0xFF64804A), Color(0xFFA76C2C), Color(0xFF5C6E7B)
 )
 internal val CategoryDark = listOf(
-    Color(0xFFD98A80), Color(0xFF65C58A), Color(0xFFD9B36A), Color(0xFF7FB4DC),
+    Color(0xFFD98A80), Color(0xFF65C7B0), Color(0xFFD9B36A), Color(0xFF82B4DA),
     Color(0xFFB7A791), Color(0xFFC89679), Color(0xFF6FC7BE), Color(0xFF93A7D6),
     Color(0xFFD98FA9), Color(0xFF9DBA7E), Color(0xFFD9A05E), Color(0xFF95A9B7)
 )
@@ -130,6 +148,7 @@ object MmColors {
         amoled -> AmoledBackground
         else -> DarkBackground
     }
+    val canvas: Color @Composable get() = background
     val backdrop: Color @Composable get() = background
     val surface: Color @Composable get() = when {
         light -> LightSurface
@@ -173,29 +192,38 @@ object MmColors {
     }
     val textTertiary: Color @Composable get() = when {
         light -> LightTextTertiary
+        amoled -> AmoledDisabled
         else -> DarkTextTertiary
     }
-    val disabled: Color @Composable get() = if (light) LightDisabled else DarkDisabled
+    val disabled: Color @Composable get() = when {
+        light -> LightDisabled
+        amoled -> AmoledDisabled
+        else -> DarkDisabled
+    }
 
     // ---- Brand + selection ------------------------------------------------------------------
     /** Text/icon/stroke brand colour. Use [brandFill] when painting a filled primary control. */
     val brand: Color @Composable get() = if (light) BrandLight else BrandDark
-    /** Solid primary fill that always carries white foreground. */
-    val brandFill: Color @Composable get() = if (light) BrandFillLight else BrandFillDark
+    val brandPressed: Color @Composable get() = if (light) BrandPressedLight else BrandPressedDark
     /** Subtle selected-control background, never a large saturated capsule. */
-    val selection: Color @Composable get() = when {
-        light -> LightSelected
-        amoled -> AmoledSelected
-        else -> DarkSelected
+    val brandSubtle: Color @Composable get() = when {
+        light -> BrandSubtleLight
+        amoled -> BrandSubtleAmoled
+        else -> BrandSubtleDark
     }
-    val onBrand: Color get() = OnPrimary
+    /** Solid primary fill. Light mode is deep slate with white ink; dark modes are light slate. */
+    val brandFill: Color @Composable get() = brand
+    /** Ink that always contrasts with [brandFill] and the other filled semantic colours. */
+    val onBrand: Color @Composable get() = if (light) OnBrandLight else OnBrandDark
+    /** Background for the selected navigation tab. */
+    val selection: Color @Composable get() = brandSubtle
     val onBrandContainer: Color @Composable get() = brand
 
     // Backwards-compatible semantic aliases used throughout the modern UI.
     val accent: Color @Composable get() = brand
     val accentFill: Color @Composable get() = brandFill
     val accentGlow: Color @Composable get() = brand
-    val onAccent: Color get() = OnPrimary
+    val onAccent: Color @Composable get() = onBrand
 
     // ---- Financial semantics ----------------------------------------------------------------
     val income: Color @Composable get() = if (light) IncomeLight else IncomeDark
@@ -206,23 +234,39 @@ object MmColors {
     val info: Color @Composable get() = transfer
     val positive: Color @Composable get() = income
     val negative: Color @Composable get() = expense
+    val success: Color @Composable get() = income
+    val destructive: Color @Composable get() = expense
+    /** iOS-style enabled switch track; deliberately independent of the brand. */
+    val switchEnabled: Color @Composable get() = if (light) SwitchEnabledLight else SwitchEnabledDark
+    val switchTrackOff: Color @Composable get() = when {
+        light -> LightSwitchTrackOff
+        amoled -> AmoledSwitchTrackOff
+        else -> DarkSwitchTrackOff
+    }
+    /** Restrained slate-petrol orb that always carries a white glyph. */
+    val addOrbFill: Color @Composable get() = when {
+        light -> AddOrbFillLight
+        amoled -> AddOrbFillAmoled
+        else -> AddOrbFillDark
+    }
+    val onAddOrb: Color @Composable get() = OnAddOrb
     /** Explicit "Not a spend" rows keep the ordinary foreground in both appearances. */
     val notSpend: Color @Composable get() = textPrimary
 
     val chartSeries: Color @Composable get() = if (light) ChartSeriesLight else ChartSeriesDark
 
     // ---- Content-safe brand gradients -------------------------------------------------------
-    // Used only by the legacy chrome that still renders a coloured header; modern dashboard
-    // content uses neutral surfaces. Deep forest-to-graphite keeps white labels readable.
-    val brandGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF2C7A55), Color(0xFF176B45), Color(0xFF104C32))
-    } else {
-        listOf(Color(0xFF1E5C3D), Color(0xFF17462F), Color(0xFF0F2A1D))
+    // Used only by legacy chrome and card headers that still render a coloured header; modern
+    // dashboard content uses neutral surfaces. Deep slate keeps white labels readable.
+    val brandGradient: List<Color> @Composable get() = when {
+        light -> listOf(Color(0xFF3B6B7A), Color(0xFF315C6B), Color(0xFF244954))
+        amoled -> listOf(Color(0xFF254652), Color(0xFF1B3640), Color(0xFF12262C))
+        else -> listOf(Color(0xFF2A4C58), Color(0xFF203B45), Color(0xFF162A31))
     }
     val glassChromeGradient: List<Color> @Composable get() = when {
         amoled -> listOf(AmoledSurfaceContainerHigh, AmoledSurface, AmoledSurfaceContainer)
-        light -> listOf(Color(0xFFF6F8F5), Color(0xFFEDF1EC), Color(0xFFE6EBE4))
-        else -> listOf(Color(0xFF242E27), Color(0xFF1C251F), Color(0xFF151C18))
+        light -> listOf(Color(0xFFF8F8F5), Color(0xFFF0F1EE), Color(0xFFE7E9E6))
+        else -> listOf(Color(0xFF282F32), Color(0xFF202629), Color(0xFF181C1E))
     }
     val heroGradient: List<Color> @Composable get() = brandGradient
     val glassHeroGradient: List<Color> @Composable get() = heroGradient
@@ -318,33 +362,34 @@ fun ModernTheme(
     content: @Composable () -> Unit
 ) {
     val amoled = darkTheme && amoledEnabled
+    val onPrimary = if (darkTheme) OnBrandDark else OnBrandLight
     val colors: Colors = if (darkTheme) {
         darkColors(
             primary = BrandDark,
-            primaryVariant = BrandDark,
+            primaryVariant = BrandPressedDark,
             secondary = BrandDark,
             background = if (amoled) AmoledBackground else DarkBackground,
             surface = if (amoled) AmoledSurface else DarkSurface,
             error = ExpenseDark,
-            onPrimary = OnPrimary,
-            onSecondary = OnPrimary,
+            onPrimary = onPrimary,
+            onSecondary = onPrimary,
             onBackground = DarkTextPrimary,
             onSurface = DarkTextPrimary,
-            onError = OnPrimary
+            onError = onPrimary
         )
     } else {
         lightColors(
             primary = BrandLight,
-            primaryVariant = BrandLight,
+            primaryVariant = BrandPressedLight,
             secondary = BrandLight,
             background = LightBackground,
             surface = LightSurface,
             error = ExpenseLight,
-            onPrimary = OnPrimary,
-            onSecondary = OnPrimary,
+            onPrimary = onPrimary,
+            onSecondary = onPrimary,
             onBackground = LightTextPrimary,
             onSurface = LightTextPrimary,
-            onError = OnPrimary
+            onError = onPrimary
         )
     }
     CompositionLocalProvider(LocalMmAmoledEnabled provides amoled) {
@@ -372,37 +417,37 @@ fun ModernTheme(
 }
 
 // Palette colours (kept for the legacy screens and shared category artwork).
-val MmPaletteLightIncome = Color(0xFF176B45)
-val MmPaletteDarkIncome = Color(0xFF65C58A)
-val MmPaletteLightExpense = Color(0xFFB84040)
-val MmPaletteDarkExpense = Color(0xFFF08A83)
+val MmPaletteLightIncome = Color(0xFF21865B)
+val MmPaletteDarkIncome = Color(0xFF65D39A)
+val MmPaletteLightExpense = Color(0xFFB84343)
+val MmPaletteDarkExpense = Color(0xFFF18B83)
 val MmPaletteLightOnAccent = Color(0xFFFFFFFF)
-val MmPaletteDarkOnAccent = Color(0xFFFFFFFF)
-val MmPaletteLightWarning = Color(0xFF946313)
-val MmPaletteDarkWarning = Color(0xFFE6B65C)
-val MmPaletteLightAmberDue = Color(0xFF946313)
-val MmPaletteDarkAmberDue = Color(0xFFE6B65C)
-val MmPaletteLightMaroonOverdue = Color(0xFFB84040)
-val MmPaletteDarkMaroonOverdue = Color(0xFFF08A83)
-val MmPaletteLightCyan = Color(0xFF326B9A)
-val MmPaletteDarkCyan = Color(0xFF83B7E0)
+val MmPaletteDarkOnAccent = Color(0xFF0E1416)
+val MmPaletteLightWarning = Color(0xFF986B23)
+val MmPaletteDarkWarning = Color(0xFFE7B85F)
+val MmPaletteLightAmberDue = Color(0xFF986B23)
+val MmPaletteDarkAmberDue = Color(0xFFE7B85F)
+val MmPaletteLightMaroonOverdue = Color(0xFFB84343)
+val MmPaletteDarkMaroonOverdue = Color(0xFFF18B83)
+val MmPaletteLightCyan = Color(0xFF477DA5)
+val MmPaletteDarkCyan = Color(0xFF85B9DF)
 val MmPaletteLightPurple = Color(0xFF586A96)
 val MmPaletteDarkPurple = Color(0xFF93A7D6)
-val MmPaletteLightTextPrimary = Color(0xFF17211C)
-val MmPaletteDarkTextPrimary = Color(0xFFF1F5F1)
-val MmPaletteLightTextSecondary = Color(0xFF5E6961)
-val MmPaletteDarkTextSecondary = Color(0xFFA5B1A8)
-val MmPaletteLightTextTertiary = Color(0xFF66716A)
-val MmPaletteDarkTextTertiary = Color(0xFF8E9A91)
-val MmPaletteLightSurfaceMuted = Color(0xFFF0F2EF)
-val MmPaletteDarkSurfaceMuted = Color(0xFF1F2822)
-val MmPaletteLightOutline = Color(0xFFD6DED7)
-val MmPaletteDarkOutline = Color(0xFF303B33)
-val MmPaletteLightDivider = Color(0xFFE1E7E1)
-val MmPaletteDarkDivider = Color(0xFF29332C)
-val MmPaletteLightBackground = Color(0xFFF4F6F3)
-val MmPaletteDarkBackground = Color(0xFF111713)
+val MmPaletteLightTextPrimary = Color(0xFF202729)
+val MmPaletteDarkTextPrimary = Color(0xFFF1F3F2)
+val MmPaletteLightTextSecondary = Color(0xFF6C7475)
+val MmPaletteDarkTextSecondary = Color(0xFFA5AEAE)
+val MmPaletteLightTextTertiary = Color(0xFF92999A)
+val MmPaletteDarkTextTertiary = Color(0xFF778181)
+val MmPaletteLightSurfaceMuted = Color(0xFFF0F1EE)
+val MmPaletteDarkSurfaceMuted = Color(0xFF202629)
+val MmPaletteLightOutline = Color(0xFFDCE1DC)
+val MmPaletteDarkOutline = Color(0xFF3A4346)
+val MmPaletteLightDivider = Color(0xFFE5E8E5)
+val MmPaletteDarkDivider = Color(0xFF30383A)
+val MmPaletteLightBackground = Color(0xFFF5F5F2)
+val MmPaletteDarkBackground = Color(0xFF111416)
 val MmPaletteLightSurface = Color(0xFFFFFFFF)
-val MmPaletteDarkSurface = Color(0xFF1A211D)
+val MmPaletteDarkSurface = Color(0xFF1A1E20)
 val MmPaletteLightBrown = Color(0xFF8A5A44)
 val MmPaletteDarkBrown = Color(0xFFC89679)

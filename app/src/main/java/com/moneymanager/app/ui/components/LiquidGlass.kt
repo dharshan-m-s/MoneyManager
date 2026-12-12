@@ -92,10 +92,17 @@ private val TOP_FADE_STOPS: Array<Pair<Float, Color>> =
 
 /**
  * The hairline along a bar's edge, and what stands in for the glass rim wherever the
- * glass itself is not drawn.
+ * glass itself is not drawn. Light glass gets a faint dark edge; dark modes get a whisper
+ * of white so the material reads as smoked glass instead of a pale film.
  */
 internal val GLASS_EDGE_WIDTH = 0.5.dp
-internal val GLASS_EDGE_COLOR = Color.White.copy(alpha = 0.10f)
+
+@Composable
+internal fun glassEdgeColor(): Color = when {
+    MaterialTheme.colors.isLight -> Color.Black.copy(alpha = 0.06f)
+    LocalMmAmoledEnabled.current -> Color.White.copy(alpha = 0.04f)
+    else -> Color.White.copy(alpha = 0.06f)
+}
 
 /** Reference material geometry, exposed for the compatibility test. */
 internal fun mmGlassBackdropScale(): Float = GLASS_RESOLUTION_SCALE
@@ -109,14 +116,14 @@ internal fun mmGlassRefractionAmountDp(): Float = LENS_AMOUNT * LENS_MAX_DP
  */
 @Composable
 internal fun glassThemeTint(): Color = when {
-    MaterialTheme.colors.isLight -> Color(0xFFFAFAFA)
-    LocalMmAmoledEnabled.current -> Color(0xFF050705)
-    else -> Color(0xFF121814)
+    MaterialTheme.colors.isLight -> Color(0xFFF7F7F4)
+    LocalMmAmoledEnabled.current -> Color(0xFF07090A)
+    else -> Color(0xFF151A1C)
 }
 
 /**
  * A white sheen is what sells glass in light mode but washes a dark page out. Dark and AMOLED
- * keep a much quieter edge so the material reads as dark glass rather than a pale film.
+ * keep only a quiet rim highlight so the material reads as smoked glass rather than a pale film.
  */
 @Composable
 internal fun glassHighlight(): Highlight = if (MaterialTheme.colors.isLight) {
@@ -124,7 +131,7 @@ internal fun glassHighlight(): Highlight = if (MaterialTheme.colors.isLight) {
 } else {
     Highlight(
         style = HighlightStyle.Default(
-            color = Color.White.copy(alpha = if (LocalMmAmoledEnabled.current) 0.22f else 0.28f)
+            color = Color.White.copy(alpha = if (LocalMmAmoledEnabled.current) 0.06f else 0.10f)
         )
     )
 }
@@ -133,8 +140,8 @@ internal fun glassHighlight(): Highlight = if (MaterialTheme.colors.isLight) {
 @Composable
 internal fun glassSurfaceAlpha(): Float = when {
     MaterialTheme.colors.isLight -> SURFACE_OPACITY
-    LocalMmAmoledEnabled.current -> 0.50f
-    else -> 0.42f
+    LocalMmAmoledEnabled.current -> 0.56f
+    else -> 0.48f
 }
 
 /**
@@ -197,7 +204,7 @@ fun Modifier.lightweightLiquidGlass(
                 Modifier
             },
         )
-        .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        .border(GLASS_EDGE_WIDTH, glassEdgeColor(), shape)
 }
 
 /**
@@ -259,7 +266,7 @@ fun Modifier.liquidGlass(
     val backdrop = LocalMmGlassBackdrop.current
     if (!isGlassSupported() || backdrop == null || !LocalMmGlassUserEnabled.current || !LocalMmGlassEnabled.current) {
         return background(MmColors.surface, shape)
-            .then(if (rim) Modifier.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape) else Modifier)
+            .then(if (rim) Modifier.border(GLASS_EDGE_WIDTH, glassEdgeColor(), shape) else Modifier)
     }
     val density = LocalDensity.current
     val resolutionScale = when {

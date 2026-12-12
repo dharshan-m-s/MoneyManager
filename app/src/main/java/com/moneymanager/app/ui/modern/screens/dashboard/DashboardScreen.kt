@@ -429,7 +429,7 @@ private fun CircleAction(
 /**
  * The balance hero: a deep graphite card carrying the only number that matters at a glance,
  * with the balance-visibility control and the real breakdown affordance. The surface is
- * deliberately neutral — a faint forest cast and a hairline highlight, never a green wash.
+ * deliberately neutral — a faint slate cast and a hairline highlight, never a green wash.
  * The decorative card art is a pure Canvas illustration (no data).
  */
 @Composable
@@ -583,13 +583,6 @@ private fun BalanceHeroCard(
 }
 
 /**
- * Decorative layered-card illustration in the hero's right half. It is drawn, not an asset: three
- * tilted rounded rectangles with a faint forest edge light, kept at low contrast so the amount
- * always wins. Purely ornamental — it encodes no numbers.
- */
-
-
-/**
  * Two summary cards for the current month. Both are real numbers from FinancialSummary (the same
  * source as the drill-down screens) and both open that breakdown; there are no invented
  * month-over-month percentages.
@@ -686,7 +679,7 @@ private fun BudgetCard(
         val hasBudget = state.budget.minorUnits > 0L
         val progress = state.budgetProgress
         val ringColor = when {
-            !hasBudget -> MmColors.accent
+            !hasBudget -> MmColors.textTertiary
             progress < 0.75f -> MmColors.income
             progress < 1f -> MmColors.warning
             else -> MmColors.expense

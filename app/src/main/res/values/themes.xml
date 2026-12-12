@@ -2,7 +2,7 @@
     <style name="Theme.MoneyManager.Base" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">@color/mm_green</item>
+        <item name="android:colorAccent">@color/mm_brand</item>
         <item name="android:windowBackground">@color/mm_background</item>
         <item name="android:navigationBarColor">@color/mm_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

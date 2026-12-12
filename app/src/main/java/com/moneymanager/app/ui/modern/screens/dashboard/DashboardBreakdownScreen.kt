@@ -524,11 +524,14 @@ private fun BalanceCompositionCard(
 
 @Composable
 private fun accountTypeTint(type: AccountType): androidx.compose.ui.graphics.Color = when (type) {
-    AccountType.CASH -> MmColors.income
-    AccountType.CREDIT_CARD, AccountType.LOAN -> MmColors.expense
+    AccountType.BANK -> MmColors.brand
+    AccountType.CREDIT_CARD -> MmColors.textSecondary
+    AccountType.DEBIT_CARD -> MmColors.transfer
+    AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
+    AccountType.CASH, AccountType.WALLET -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
+    AccountType.LOAN -> MmColors.warning
     AccountType.INVESTMENT -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
-    AccountType.WALLET -> MmColors.categoryPalette[1 % MmColors.categoryPalette.size]
-    else -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
+    else -> MmColors.brand
 }
 
 @Composable
@@ -547,7 +550,7 @@ private fun AccountLineRow(line: AccountLine, liability: Boolean, modifier: Modi
     MmCard(modifier = modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (line.account.accountType == AccountType.CASH) {
-                com.moneymanager.app.ui.components.FinanceArtwork(kind = "cash", tint = MmColors.income, modifier = Modifier.size(48.dp))
+                com.moneymanager.app.ui.components.FinanceArtwork(kind = "cash", tint = MmColors.categoryPalette[4 % MmColors.categoryPalette.size], modifier = Modifier.size(48.dp))
             } else {
                 MmBankLogo(bankName = line.account.institutionName, modifier = Modifier.size(42.dp))
             }

@@ -132,7 +132,7 @@ fun AccountDetailScreen(
     val pageGlassBackdrop = key(LocalMmGlassBackdrop.current) { rememberVisiblePageGlassBackdrop() }
 
     // One add control with an explicit choice, matching the dashboard and cash screens, so the
-    // same gesture means the same thing everywhere and no white-on-light-green icon appears in
+    // same gesture means the same thing everywhere and no white-on-light-brand icon appears in
     // dark mode.
     var addExpanded by remember { mutableStateOf(false) }
 
@@ -499,11 +499,11 @@ private fun CardBalancePage(
     val paymentCard = account.accountType == AccountType.CREDIT_CARD ||
         account.accountType == AccountType.DEBIT_CARD ||
         account.accountType == AccountType.PREPAID_CARD
-    // Card summary artwork stays inside the fixed palette: graphite for credit, forest for
-    // debit, warm stone for prepaid. Issuer-specific artwork lives in MmWalletCard.
+    // Card summary artwork stays inside the fixed palette: graphite for credit, slate-petrol
+    // for debit, muted bronze for prepaid. Issuer-specific artwork lives in MmWalletCard.
     val cardColors = when (account.accountType) {
-        AccountType.CREDIT_CARD -> listOf(Color(0xFF2B3430), Color(0xFF3D4A43), Color(0xFF232B27))
-        AccountType.DEBIT_CARD -> listOf(Color(0xFF17402F), Color(0xFF2C6B4B), Color(0xFF123326))
+        AccountType.CREDIT_CARD -> listOf(Color(0xFF2A3134), Color(0xFF3D474A), Color(0xFF1E2629))
+        AccountType.DEBIT_CARD -> listOf(Color(0xFF244955), Color(0xFF315C6B), Color(0xFF1B3942))
         AccountType.PREPAID_CARD -> listOf(Color(0xFF463A28), Color(0xFF7A6440), Color(0xFF362D22))
         else -> listOf(MmColors.surfaceContainer, MmColors.surfaceContainerHigh, MmColors.surfaceContainer)
     }

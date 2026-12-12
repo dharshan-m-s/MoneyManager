@@ -376,9 +376,9 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
         account.outstandingMinorUnits ?: account.currentBalanceMinorUnits
     } else account.currentBalanceMinorUnits
     val palette = when (account.accountType) {
-        AccountType.WALLET -> listOf(Color(0xFF147E83), Color(0xFF235A77), Color(0xFF142D4C))
-        AccountType.INVESTMENT -> listOf(Color(0xFF4966A6), Color(0xFF384B80), Color(0xFF202B50))
-        AccountType.LOAN -> listOf(Color(0xFF9A6938), Color(0xFF70472F), Color(0xFF342A35))
+        AccountType.WALLET -> listOf(Color(0xFF4A4034), Color(0xFF6B5B48), Color(0xFF2E2822))
+        AccountType.INVESTMENT -> listOf(Color(0xFF33454F), Color(0xFF48626E), Color(0xFF223038))
+        AccountType.LOAN -> listOf(Color(0xFF4B3A22), Color(0xFF7A6440), Color(0xFF362D22))
         else -> walletPalette(account.institutionName.ifBlank { account.nickname })
     }
     val shape = mmSquircle(27.dp)

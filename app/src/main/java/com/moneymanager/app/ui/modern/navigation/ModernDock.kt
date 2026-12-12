@@ -273,7 +273,7 @@ private fun AddOrb(
             .testTag("dock.add")
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(CircleShape)
-            .background(MmColors.brandFill)
+            .background(MmColors.addOrbFill)
             .mmGlassHighlight(cornerRadius = 27.dp)
             .pressableClick(haptic = true, onClick = onClick)
             .semantics {
@@ -284,7 +284,7 @@ private fun AddOrb(
         Icon(
             Icons.Filled.Add,
             contentDescription = null,
-            tint = MmColors.onAccent,
+            tint = MmColors.onAddOrb,
             modifier = Modifier.size(27.dp).graphicsLayer { rotationZ = rotation }
         )
     }

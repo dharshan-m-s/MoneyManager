@@ -713,29 +713,6 @@ private fun TransactionsHeaderAction(
 }
 
 @Composable
-private fun FilterAction(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    onClick: () -> Unit,
-    badge: Boolean = false
-) {
-    Box {
-        androidx.compose.material.IconButton(onClick = onClick) {
-            Icon(icon, contentDescription = contentDescription, tint = Color.White)
-        }
-        if (badge) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 10.dp)
-                    .size(9.dp)
-                    .background(MmColors.warning, androidx.compose.foundation.shape.CircleShape)
-            )
-        }
-    }
-}
-
-@Composable
 private fun TransactionFilterSheet(
     initial: TxnFilters,
     categories: List<MmOption>,

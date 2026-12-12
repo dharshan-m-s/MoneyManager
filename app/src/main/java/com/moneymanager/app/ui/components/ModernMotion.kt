@@ -242,8 +242,8 @@ fun MmSkeleton(
 }
 
 /**
- * The primary action: a filled forest capsule with a restrained glow and a specular sheen. The
- * glow is drawn behind the button, so it never occupies its own band or shifts the layout.
+ * The primary action: a solid slate-petrol capsule with a restrained rim highlight. The
+ * highlight is drawn on the surface, so it never occupies its own band or shifts the layout.
  */
 @Composable
 fun MmPrimaryButton(

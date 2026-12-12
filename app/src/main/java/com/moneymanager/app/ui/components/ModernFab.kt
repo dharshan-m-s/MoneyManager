@@ -80,7 +80,7 @@ private fun MmFabGlow(content: @Composable () -> Unit) {
 
 /**
  * FAB for the Cash screen. Opens the Add Transaction screen with the cash entry point.
- * The icon sits on the fixed brand green, so a white tint is correct in both themes.
+ * The icon sits on the fixed brand slate, so [MmColors.onAccent] keeps it legible in both themes.
  */
 @Composable
 fun CashFab(
