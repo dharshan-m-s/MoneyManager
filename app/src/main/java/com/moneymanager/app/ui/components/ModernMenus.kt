@@ -176,6 +176,26 @@ fun MmMenuPanel(
     }
 }
 
+/**
+ * A quiet group caption inside a menu, used when a list has natural families (date, amount,
+ * name) but every row should stay a full-width, easily scanned action.
+ */
+@Composable
+fun MmMenuSectionLabel(
+    text: String,
+    colors: MmMenuColors = mmMenuColors()
+) {
+    Text(
+        text.uppercase(),
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.9.sp,
+        color = colors.secondaryLabel.copy(alpha = 0.82f),
+        modifier = Modifier.padding(start = 26.dp, end = 18.dp, top = 7.dp, bottom = 3.dp)
+    )
+}
+
 /** The break between groups: a hairline inset from the panel's edges, with air either side. */
 @Composable
 fun MmMenuSeparator(colors: MmMenuColors = mmMenuColors()) {
@@ -395,8 +415,12 @@ enum class MmMenuHorizontalAlignment { Start, Center, End }
  * damped scale out of the corner nearest the button, so a menu opened near the top grows down and
  * one near the bottom grows up.
  *
- * The panel is hosted in its own window, so it uses the same solid slab material as the other
- * popover surfaces rather than sampling the page's glass layer across windows.
+ * The panel is hosted in its own window. The app's frost is a [`LayerBackdrop`] recording that
+ * belongs to the main window; a second window cannot sample that render node, so asking for
+ * frost here would produce an empty or stale mirror. The popup therefore uses the solid
+ * charcoal/porcelain slab — the same silhouette, rim and pressed treatment as the frosted
+ * menus, just opaque. The menu still scales from the trigger corner and fades with the scrim,
+ * so it reads as anchored rather than as a second sheet.
  */
 @Composable
 fun MmAnchoredMenu(
@@ -436,7 +460,7 @@ fun MmAnchoredMenu(
     // Keep the popup composed while it plays its way out, then let it go.
     if (!expanded && progress <= 0.01f) return
     val colors = mmMenuColors()
-    val scrimAlpha = if (colors.dark) 0.30f else 0.15f
+    val scrimAlpha = if (colors.dark) 0.26f else 0.13f
 
     Popup(
         popupPositionProvider = provider,

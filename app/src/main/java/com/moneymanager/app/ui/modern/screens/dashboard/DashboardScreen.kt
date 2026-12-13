@@ -1,8 +1,13 @@
 package com.moneymanager.app.ui.modern.screens.dashboard
 
 import com.moneymanager.app.ui.components.mmSquircle
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -78,11 +83,12 @@ import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
-import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmMetricCard
 import com.moneymanager.app.ui.components.MmChip
 import com.moneymanager.app.ui.components.MmDateField
+import com.moneymanager.app.ui.components.MmDatePresetChips
+import com.moneymanager.app.ui.components.MmDateRangePreset
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmLegendDot
@@ -91,6 +97,8 @@ import com.moneymanager.app.ui.components.MmProgressBar
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.MmSectionHeader
 import com.moneymanager.app.ui.components.MmTransactionRow
+import com.moneymanager.app.ui.components.mmDateRangeForPreset
+import com.moneymanager.app.ui.components.mmPresetForRange
 import com.moneymanager.app.ui.components.modernTopInsets
 import com.moneymanager.app.ui.components.LocalDockContentPadding
 import com.moneymanager.app.ui.components.DonutChartMath
@@ -168,6 +176,7 @@ fun DashboardScreen(
     var typeFilter by rememberSaveable { mutableStateOf(RecentTypeFilter.ALL.name) }
     var fromEpoch by rememberSaveable { mutableStateOf<Long?>(null) }
     var toEpoch by rememberSaveable { mutableStateOf<Long?>(null) }
+    var customDateMode by rememberSaveable { mutableStateOf(false) }
 
     val activeType = RecentTypeFilter.valueOf(typeFilter)
     val filteredRecent = remember(state.recentTransactions, query, typeFilter, fromEpoch, toEpoch) {
@@ -289,12 +298,46 @@ fun DashboardScreen(
                         Spacer(Modifier.width(MmSpacing.sm))
                         CircleAction(
                             Icons.Filled.FilterList,
-                            "Filter transactions",
-                            onClick = { filterOpen = true },
+                            if (filterOpen) "Hide transaction filters" else "Filter transactions",
+                            onClick = { filterOpen = !filterOpen },
                             badge = anyFilterActive
                         )
                     }
                 ) {
+                    // The dashboard filter is anchored to the section it affects: a compact
+                    // inline tray, not a second advanced filter sheet. It shares the ledger
+                    // date presets but cannot express category/amount constraints, which
+                    // belong on the full Transactions screen.
+                    AnimatedVisibility(
+                        visible = filterOpen,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        RecentTransactionFilterPanel(
+                            query = query,
+                            onQueryChange = { query = it },
+                            activeType = activeType,
+                            onTypeSelect = { typeFilter = it.name },
+                            fromEpoch = fromEpoch,
+                            toEpoch = toEpoch,
+                            customDateMode = customDateMode,
+                            onCustomDateModeChange = { customDateMode = it },
+                            onDateRange = { from, to ->
+                                fromEpoch = from
+                                toEpoch = to
+                            },
+                            resultCount = filteredRecent.size,
+                            onClear = {
+                                query = ""
+                                typeFilter = RecentTypeFilter.ALL.name
+                                fromEpoch = null
+                                toEpoch = null
+                                customDateMode = false
+                            },
+                            onDone = { filterOpen = false }
+                        )
+                        Spacer(Modifier.height(MmSpacing.sm))
+                    }
                     if (filteredRecent.isEmpty()) {
                         MmEmptyState(
                             icon = Icons.AutoMirrored.Filled.ReceiptLong,
@@ -308,6 +351,7 @@ fun DashboardScreen(
                                 {
                                     query = ""; typeFilter = RecentTypeFilter.ALL.name
                                     fromEpoch = null; toEpoch = null
+                                    customDateMode = false
                                 }
                             } else null
                         )
@@ -335,54 +379,93 @@ fun DashboardScreen(
             }
     }
 
-    if (filterOpen) {
-        MmBottomSheet(title = "Filter transactions", onDismiss = { filterOpen = false }) {
-            MmSearchField(
-                value = query,
-                onValueChange = { query = it },
-                hint = "Merchant, category or notes"
-            )
-            Spacer(Modifier.height(MmSpacing.md))
-            Text("Type", style = MmType.label, color = MmColors.textSecondary)
-            Spacer(Modifier.height(MmSpacing.sm))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                RecentTypeFilter.entries.forEach { option ->
-                    MmChip(
-                        label = option.label,
-                        selected = activeType == option,
-                        onClick = { typeFilter = option.name }
-                    )
+}
+
+/**
+ * Compact filter tray inside the "Latest transactions" section. It uses labels and chips
+ * rather than a card, so it reads as part of the section it filters instead of a floating
+ * panel inside it.
+ */
+@Composable
+private fun RecentTransactionFilterPanel(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    activeType: RecentTypeFilter,
+    onTypeSelect: (RecentTypeFilter) -> Unit,
+    fromEpoch: Long?,
+    toEpoch: Long?,
+    customDateMode: Boolean,
+    onCustomDateModeChange: (Boolean) -> Unit,
+    onDateRange: (Long?, Long?) -> Unit,
+    resultCount: Int,
+    onClear: () -> Unit,
+    onDone: () -> Unit
+) {
+    val inferredPreset = mmPresetForRange(fromEpoch, toEpoch)
+    val preset = if (customDateMode) MmDateRangePreset.CUSTOM else inferredPreset
+    Column(Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs)) {
+        MmSearchField(
+            value = query,
+            onValueChange = onQueryChange,
+            hint = "Merchant, category or notes"
+        )
+        Spacer(Modifier.height(MmSpacing.md))
+        Text("Type", style = MmType.caption, color = MmColors.textTertiary)
+        Spacer(Modifier.height(MmSpacing.xs))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+        ) {
+            RecentTypeFilter.entries.forEach { option ->
+                MmChip(
+                    label = option.label,
+                    selected = activeType == option,
+                    onClick = { onTypeSelect(option) }
+                )
+            }
+        }
+        Spacer(Modifier.height(MmSpacing.md))
+        Text("Date", style = MmType.caption, color = MmColors.textTertiary)
+        Spacer(Modifier.height(MmSpacing.xs))
+        MmDatePresetChips(
+            selected = preset,
+            onSelect = { selected ->
+                if (selected == MmDateRangePreset.CUSTOM) {
+                    onCustomDateModeChange(true)
+                } else {
+                    onCustomDateModeChange(false)
+                    val (from, to) = mmDateRangeForPreset(selected)
+                    onDateRange(from, to)
                 }
             }
-            Spacer(Modifier.height(MmSpacing.lg))
+        )
+        if (preset == MmDateRangePreset.CUSTOM) {
+            Spacer(Modifier.height(MmSpacing.md))
             MmDateField(
                 label = "From",
                 epochMillis = fromEpoch,
-                onChange = { fromEpoch = it }
+                onChange = { onDateRange(it, toEpoch) }
             )
             Spacer(Modifier.height(MmSpacing.md))
             MmDateField(
                 label = "To",
                 epochMillis = toEpoch,
-                onChange = { toEpoch = it }
+                onChange = { onDateRange(fromEpoch, it) }
             )
-            Spacer(Modifier.height(MmSpacing.xl))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-                MmTextButton(
-                    text = "Clear all",
-                    onClick = {
-                        query = ""; typeFilter = RecentTypeFilter.ALL.name
-                        fromEpoch = null; toEpoch = null
-                    },
-                    modifier = Modifier.weight(1f),
-                    contentColor = MmColors.textSecondary
-                )
-                MmPrimaryButton(
-                    text = "Show ${filteredRecent.size}",
-                    onClick = { filterOpen = false },
-                    modifier = Modifier.weight(1f)
-                )
-            }
+        }
+        Spacer(Modifier.height(MmSpacing.lg))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
+            MmTextButton(
+                text = "Clear",
+                onClick = onClear,
+                modifier = Modifier.weight(1f),
+                contentColor = MmColors.textSecondary
+            )
+            MmPrimaryButton(
+                text = if (resultCount == 1) "Show 1" else "Show $resultCount",
+                onClick = onDone,
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

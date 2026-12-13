@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
+import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Surface
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -82,9 +86,16 @@ fun MmDialog(
             decorFitsSystemWindows = false
         )
     ) {
+        val scrim = if (MaterialTheme.colors.isLight) 0.20f else 0.44f
         Box(
             Modifier
                 .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrim * progress))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismissRequest
+                )
                 .imePadding()
                 .padding(horizontal = 26.dp, vertical = MmSpacing.xl),
             contentAlignment = Alignment.Center
@@ -93,6 +104,12 @@ fun MmDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 400.dp)
+                    // Consume taps on the plate so only the scrim dismisses.
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
                     .graphicsLayer {
                         alpha = (progress * 1.8f).coerceIn(0f, 1f)
                         val scale = 0.94f + 0.06f * progress

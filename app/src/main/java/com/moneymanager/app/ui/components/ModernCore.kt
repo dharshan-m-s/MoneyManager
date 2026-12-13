@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -57,6 +58,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +81,7 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmShape
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun MmCard(
@@ -789,27 +792,56 @@ fun MmLinearProgress(
     MmProgressBar(fraction = progress, modifier = modifier, color = color, height = 6.dp)
 }
 
+/**
+ * The app's single bottom-sheet surface.
+ *
+ * Geometry: a floating rounded slab inset from the screen edges, wrapping its content up to
+ * 92% of the available height. A short list therefore stays a short sheet instead of becoming
+ * a full-height panel with empty space.
+ *
+ * Structure: drag header, title/subtitle, scrollable body, and an optional pinned footer. The
+ * footer is measured before the body, so filter actions stay reachable while the middle of a
+ * long form scrolls underneath them.
+ *
+ * Material: the sheet lives in its own window, so the main window's glass layer cannot be
+ * sampled across that boundary. It keeps the solid porcelain/graphite slab and borrows the
+ * same hairline and squircle silhouette as the frosted menu material.
+ */
 @Composable
 fun MmBottomSheet(
     title: String,
     onDismiss: () -> Unit,
+    subtitle: String? = null,
+    footer: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var appeared by remember { mutableStateOf(false) }
+    // Keep the window composed while the slab settles away, then let the caller remove it.
+    var closing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
-    // A short, critically damped rise: the sheet should read as arriving under the thumb,
-    // not as a window switching on. The scrim brightens with the same curve so the two
-    // layers never separate visually.
     val progress by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.86f, stiffness = 380f),
+        targetValue = if (appeared && !closing) 1f else 0f,
+        animationSpec = if (closing) {
+            tween(durationMillis = 180)
+        } else {
+            spring(dampingRatio = 0.88f, stiffness = 420f)
+        },
         label = "mmSheet"
     )
     val scrim by animateFloatAsState(
-        targetValue = if (appeared) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        targetValue = if (appeared && !closing) 1f else 0f,
+        animationSpec = tween(durationMillis = 200),
         label = "mmSheetScrim"
     )
+    val requestClose: () -> Unit = {
+        if (!closing) closing = true
+    }
+    LaunchedEffect(closing) {
+        if (!closing) return@LaunchedEffect
+        snapshotFlow { progress }.first { it <= 0.01f }
+        onDismiss()
+    }
+
     // Drag-to-dismiss follows the finger, then either springs back into place or lets the sheet
     // go. This is the same gesture the reference's sheets carry; the header owns it so a
     // scrolling list inside keeps its own vertical drags.
@@ -822,14 +854,9 @@ fun MmBottomSheet(
     val dismissThreshold = with(androidx.compose.ui.platform.LocalDensity.current) {
         110.dp.toPx()
     }
-    val sheetShape = MmSquircleShape(
-        topStart = androidx.compose.foundation.shape.CornerSize(MmSpacing.radiusSheet),
-        topEnd = androidx.compose.foundation.shape.CornerSize(MmSpacing.radiusSheet),
-        bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp),
-        bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp)
-    )
+    val sheetShape = mmSquircle(28.dp)
     Dialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestClose,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             decorFitsSystemWindows = false
@@ -840,11 +867,11 @@ fun MmBottomSheet(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.32f * scrim))
+                    .background(Color.Black.copy(alpha = 0.34f * scrim))
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
-                        onClick = onDismiss
+                        onClick = requestClose
                     )
             )
             // Move the whole sheet above the IME. imePadding on the inner content alone is not
@@ -855,81 +882,119 @@ fun MmBottomSheet(
                     .imePadding(),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                Column(
+                BoxWithConstraints(
                     Modifier
-                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .graphicsLayer {
-                            translationY = (1f - progress) * 52.dp.toPx() + animatedDrag
-                            alpha = progress.coerceIn(0f, 1f)
-                        }
-                        .shadow(
-                            28.dp,
-                            sheetShape,
-                            ambientColor = Color.Black.copy(alpha = 0.28f),
-                            spotColor = Color.Black.copy(alpha = 0.28f)
-                        )
-                        .clip(sheetShape)
-                        .background(MmColors.surface)
-                        .border(
-                            BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.40f)),
-                            sheetShape
-                        )
-                        .navigationBarsPadding()
+                        .padding(horizontal = 10.dp)
+                        .padding(bottom = 10.dp),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
+                    val maxSheetHeight = maxHeight * 0.92f
                     Column(
                         Modifier
+                            .widthIn(max = 560.dp)
                             .fillMaxWidth()
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures(
-                                    onDragEnd = {
-                                        if (dragY > dismissThreshold) onDismiss() else dragY = 0f
-                                    },
-                                    onDragCancel = { dragY = 0f },
-                                    onVerticalDrag = { change, delta ->
-                                        change.consume()
-                                        dragY = (dragY + delta).coerceAtLeast(0f)
-                                    }
-                                )
+                            .heightIn(max = maxSheetHeight)
+                            .graphicsLayer {
+                                translationY = (1f - progress) * 56.dp.toPx() + animatedDrag
+                                alpha = progress.coerceIn(0f, 1f)
                             }
-                    ) {
-                        Box(
-                            Modifier
-                                .padding(top = 10.dp)
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(MmColors.outline)
-                                .align(Alignment.CenterHorizontally)
-                        )
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                title,
-                                style = MmType.sectionTitle,
-                                color = MmColors.textPrimary,
-                                modifier = Modifier.weight(1f)
+                            .shadow(
+                                28.dp,
+                                sheetShape,
+                                ambientColor = Color.Black.copy(alpha = 0.30f),
+                                spotColor = Color.Black.copy(alpha = 0.30f)
                             )
-                            IconButton(onClick = onDismiss) {
-                                Icon(
-                                    Icons.Filled.Close,
-                                    contentDescription = "Close",
-                                    tint = MmColors.textSecondary
-                                )
+                            .clip(sheetShape)
+                            .background(MmColors.surface)
+                            .border(
+                                BorderStroke(0.65.dp, MmColors.outline.copy(alpha = 0.42f)),
+                                sheetShape
+                            )
+                            .navigationBarsPadding()
+                    ) {
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .pointerInput(Unit) {
+                                    detectVerticalDragGestures(
+                                        onDragEnd = {
+                                            if (dragY > dismissThreshold) requestClose() else dragY = 0f
+                                        },
+                                        onDragCancel = { dragY = 0f },
+                                        onVerticalDrag = { change, delta ->
+                                            change.consume()
+                                            dragY = (dragY + delta).coerceAtLeast(0f)
+                                        }
+                                    )
+                                }
+                        ) {
+                            Box(
+                                Modifier
+                                    .padding(top = 10.dp)
+                                    .width(36.dp)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MmColors.outline)
+                                    .align(Alignment.CenterHorizontally)
+                            )
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .padding(start = MmSpacing.screen, end = MmSpacing.sm, top = MmSpacing.sm),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        title,
+                                        style = MmType.sectionTitle,
+                                        color = MmColors.textPrimary
+                                    )
+                                    subtitle?.takeIf { it.isNotBlank() }?.let {
+                                        Text(
+                                            it,
+                                            style = MmType.caption,
+                                            color = MmColors.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                IconButton(onClick = requestClose) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Close",
+                                        tint = MmColors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .then(if (footer != null) Modifier.weight(1f, fill = false) else Modifier)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = MmSpacing.screen)
+                                .padding(top = MmSpacing.xs)
+                                .padding(bottom = if (footer == null) MmSpacing.xl else MmSpacing.md),
+                            content = content
+                        )
+                        if (footer != null) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(0.7.dp)
+                                    .background(MmColors.divider.copy(alpha = 0.8f))
+                            )
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = MmSpacing.screen)
+                                    .padding(top = MmSpacing.md, bottom = MmSpacing.md)
+                            ) {
+                                footer()
                             }
                         }
                     }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = MmSpacing.screen)
-                            .padding(bottom = MmSpacing.xl),
-                        content = content
-                    )
                 }
             }
         }

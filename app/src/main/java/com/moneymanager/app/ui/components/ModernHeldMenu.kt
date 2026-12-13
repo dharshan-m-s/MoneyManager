@@ -142,19 +142,33 @@ fun MmHeldContextMenu(
                 }
 
                 MmMenuPanel(width = null, frost = false, colors = colors) {
-                    actions.forEachIndexed { index, action ->
+                    // Keep ordinary actions together and push destructive ones to their own
+                    // group below a separator. This is the one place a mis-tap is expensive,
+                    // so colour alone is not the only signal.
+                    val (ordinary, destructive) = actions.partition { !it.destructive }
+                    ordinary.forEach { action ->
                         MmMenuRow(
                             label = action.label,
                             icon = action.icon,
                             description = action.description,
-                            destructive = action.destructive,
                             enabled = action.enabled,
                             colors = colors,
                             onClick = action.onClick
                         )
-                        if (index != actions.lastIndex) {
-                            MmMenuSeparator(colors = colors)
-                        }
+                    }
+                    if (ordinary.isNotEmpty() && destructive.isNotEmpty()) {
+                        MmMenuSeparator(colors = colors)
+                    }
+                    destructive.forEach { action ->
+                        MmMenuRow(
+                            label = action.label,
+                            icon = action.icon,
+                            description = action.description,
+                            destructive = true,
+                            enabled = action.enabled,
+                            colors = colors,
+                            onClick = action.onClick
+                        )
                     }
                 }
             }

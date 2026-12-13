@@ -264,7 +264,9 @@ fun BillFormScreen(
                     onCheckedChange = { viewModel.onField { copy(reminderEnabled = it) } }
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
-                MmCard(contentPadding = PaddingValues(vertical = MmSpacing.xs)) {
+                // A field inside a grouped form is not a card of its own; the outer grouped
+                // surface already establishes the boundary.
+                Column(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.md)) {
                     MmTextField(
                         value = state.reminderDaysBefore,
                         onValueChange = { viewModel.onField { copy(reminderDaysBefore = it) } },

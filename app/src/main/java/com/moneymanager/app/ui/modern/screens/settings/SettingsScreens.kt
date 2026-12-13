@@ -160,11 +160,14 @@ private fun SettingsSectionHeader(title: String, subtitle: String? = null) {
 }
 
 @Composable
-private fun SettingsGroup(content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsGroup(
+    modifier: Modifier = Modifier.padding(horizontal = MmSpacing.lg),
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = MmSpacing.lg),
+            .then(modifier),
         shape = mmSquircle(24.dp),
         color = MmColors.surface,
         border = BorderStroke(0.7.dp, MmColors.outline.copy(alpha = 0.42f)),
@@ -1111,24 +1114,30 @@ fun FeedbackScreen(onBack: () -> Unit) {
                 icon = Icons.Filled.BugReport,
                 tint = MmColors.accent
             )
-            SettingsRow(
-                title = "Report a bug",
-                subtitle = "Opens a new issue on the project's GitHub repository",
-                icon = Icons.Filled.BugReport,
-                onClick = { openUrl(context, "$repoUrl/issues/new") }
-            )
-            SettingsRow(
-                title = "Browse existing issues",
-                subtitle = "Check whether someone already reported it",
-                icon = Icons.Filled.Description,
-                onClick = { openUrl(context, "$repoUrl/issues") }
-            )
-            SettingsRow(
-                title = "Project repository",
-                subtitle = repoUrl,
-                icon = Icons.Filled.Code,
-                onClick = { openUrl(context, repoUrl) }
-            )
+            SettingsGroup(modifier = Modifier) {
+                SettingsRow(
+                    title = "Report a bug",
+                    subtitle = "Opens a new issue on the project's GitHub repository",
+                    icon = Icons.Filled.BugReport,
+                    grouped = true,
+                    onClick = { openUrl(context, "$repoUrl/issues/new") }
+                )
+                SettingsRow(
+                    title = "Browse existing issues",
+                    subtitle = "Check whether someone already reported it",
+                    icon = Icons.Filled.Description,
+                    grouped = true,
+                    onClick = { openUrl(context, "$repoUrl/issues") }
+                )
+                SettingsRow(
+                    title = "Project repository",
+                    subtitle = repoUrl,
+                    icon = Icons.Filled.Code,
+                    grouped = true,
+                    showDivider = false,
+                    onClick = { openUrl(context, repoUrl) }
+                )
+            }
         }
     }
 }
@@ -1220,22 +1229,28 @@ fun AboutScreen(onBack: () -> Unit) {
                 icon = Icons.Filled.Info,
                 tint = MmColors.brand
             )
-            SettingsRow(
-                title = "Project repository",
-                subtitle = "Source code and documentation",
-                icon = Icons.Filled.Code,
-                onClick = { openUrl(context, repoUrl) }
-            )
-            SettingsRow(
-                title = "Privacy",
-                subtitle = "Transactions, accounts and receipts stay in the app's private storage",
-                icon = Icons.Filled.Security
-            )
-            SettingsRow(
-                title = "Licenses",
-                subtitle = "Open-source dependencies used by this app",
-                icon = Icons.Filled.Description
-            )
+            SettingsGroup(modifier = Modifier) {
+                SettingsRow(
+                    title = "Project repository",
+                    subtitle = "Source code and documentation",
+                    icon = Icons.Filled.Code,
+                    grouped = true,
+                    onClick = { openUrl(context, repoUrl) }
+                )
+                SettingsRow(
+                    title = "Privacy",
+                    subtitle = "Transactions, accounts and receipts stay in the app's private storage",
+                    icon = Icons.Filled.Security,
+                    grouped = true
+                )
+                SettingsRow(
+                    title = "Licenses",
+                    subtitle = "Open-source dependencies used by this app",
+                    icon = Icons.Filled.Description,
+                    grouped = true,
+                    showDivider = false
+                )
+            }
         }
     }
 }

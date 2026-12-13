@@ -1,6 +1,5 @@
 package com.moneymanager.app.ui.modern.screens.transactions
 
-import com.moneymanager.app.ui.components.mmSquircle
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.core.animateFloatAsState
@@ -71,7 +70,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.zIndex
-import com.moneymanager.app.ui.components.MmRadioButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.mmPageBackdrop
 import com.moneymanager.app.ui.components.mmFrostTopBar
@@ -87,9 +85,18 @@ import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.reporting.FinancialSummary
 import com.moneymanager.app.domain.reporting.TransactionDisplayClass
 import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
+import com.moneymanager.app.ui.components.MmActiveFilterChip
 import com.moneymanager.app.ui.components.MmAmountField
+import com.moneymanager.app.ui.components.MmAnchoredMenu
 import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmChip
+import com.moneymanager.app.ui.components.MmDatePresetChips
+import com.moneymanager.app.ui.components.MmDateRangePreset
+import com.moneymanager.app.ui.components.MmFilterSection
+import com.moneymanager.app.ui.components.MmMenuRow
+import com.moneymanager.app.ui.components.MmMenuSectionLabel
+import com.moneymanager.app.ui.components.MmMenuSeparator
+import com.moneymanager.app.ui.components.MmRemovableChip
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmLoadingIndicator
@@ -113,6 +120,8 @@ import com.moneymanager.app.ui.components.scrollCompactHeight
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import com.moneymanager.app.ui.components.formatFullDate
+import com.moneymanager.app.ui.components.mmDateRangeForPreset
+import com.moneymanager.app.ui.components.mmPresetForRange
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -121,7 +130,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmTextButton
 
@@ -208,6 +216,59 @@ fun TransactionsScreen(
         FinancialSummary.accountMap(searchableAccounts)
     }
 
+    // Type has its own always-visible chip row, so it is not repeated here. Every other
+    // constraint becomes a token that removes only itself.
+    val hasRefinedFilters = filters.categoryId != null || filters.accountId != null ||
+        filters.fromEpoch != null || filters.toEpoch != null ||
+        filters.minAmount.isNotBlank() || filters.maxAmount.isNotBlank() ||
+        filters.reimbursableOnly || filters.pendingReimbursementOnly
+    val activeFilterChips = buildList {
+        filters.categoryId?.let { id ->
+            categoryNames[id]?.let { name ->
+                add(MmActiveFilterChip("Category: $name") {
+                    filters = filters.copy(categoryId = null)
+                })
+            }
+        }
+        filters.accountId?.let { id ->
+            accountNames[id]?.let { name ->
+                add(MmActiveFilterChip("Account: $name") {
+                    filters = filters.copy(accountId = null)
+                })
+            }
+        }
+        filters.fromEpoch?.let { epoch ->
+            add(MmActiveFilterChip("From ${formatFullDate(epoch)}") {
+                filters = filters.copy(fromEpoch = null)
+            })
+        }
+        filters.toEpoch?.let { epoch ->
+            add(MmActiveFilterChip("To ${formatFullDate(epoch)}") {
+                filters = filters.copy(toEpoch = null)
+            })
+        }
+        if (filters.minAmount.isNotBlank()) {
+            add(MmActiveFilterChip("Min ₹${filters.minAmount}") {
+                filters = filters.copy(minAmount = "")
+            })
+        }
+        if (filters.maxAmount.isNotBlank()) {
+            add(MmActiveFilterChip("Max ₹${filters.maxAmount}") {
+                filters = filters.copy(maxAmount = "")
+            })
+        }
+        if (filters.reimbursableOnly) {
+            add(MmActiveFilterChip("Reimbursable") {
+                filters = filters.copy(reimbursableOnly = false)
+            })
+        }
+        if (filters.pendingReimbursementOnly) {
+            add(MmActiveFilterChip("Pending reimbursement") {
+                filters = filters.copy(pendingReimbursementOnly = false)
+            })
+        }
+    }
+
     // Filtering, sorting, date grouping and reporting over a large ledger can block the first
     // frame if they run in composition. Keep the screen responsive while the latest result is
     // calculated off the UI thread; cancellation drops obsolete search/filter calculations.
@@ -216,14 +277,8 @@ fun TransactionsScreen(
         rows, sort, filters, query, searchableCategoryNames, accountSearchNames, accountById
     ) {
         value = withContext(Dispatchers.Default) {
-            val normalizedQuery = query.trim()
-            val searched = if (normalizedQuery.isBlank()) rows else rows.filter { txn ->
-                val haystack = listOfNotNull(
-                    txn.merchantReceiverSender, txn.rawCategoryName,
-                    txn.categoryId?.let { searchableCategoryNames[it] },
-                    txn.notes, txn.rawPaymentType, accountSearchNames[txn.accountId]
-                ).joinToString(" ")
-                haystack.contains(normalizedQuery, ignoreCase = true) || matchesAmountQuery(txn, normalizedQuery)
+            val searched = rows.filter { txn ->
+                txnMatchesQuery(txn, query, searchableCategoryNames, accountSearchNames)
             }
             val filtered = searched.filter { matchesFilters(it, filters) }
             // observeAllTransactions already orders by timestamp and id descending. Keep that
@@ -347,10 +402,37 @@ fun TransactionsScreen(
                 .overlayWithoutLayoutSpace()
                 .onSizeChanged { headerHeightPx = it.height },
             actions = {
-                TransactionsHeaderAction(
-                    icon = Icons.Filled.NorthEast,
-                    contentDescription = "Sort transactions",
-                    onClick = { showSort = true }
+                MmAnchoredMenu(
+                    expanded = showSort,
+                    onDismiss = { showSort = false },
+                    width = 252.dp,
+                    menuContent = {
+                        listOf(
+                            "Date" to listOf(TxnSort.NEWEST, TxnSort.OLDEST),
+                            "Amount" to listOf(TxnSort.HIGHEST, TxnSort.LOWEST),
+                            "Name" to listOf(TxnSort.NAME_AZ, TxnSort.NAME_ZA)
+                        ).forEachIndexed { index, (label, options) ->
+                            if (index > 0) MmMenuSeparator()
+                            MmMenuSectionLabel(label)
+                            options.forEach { option ->
+                                MmMenuRow(
+                                    label = option.label,
+                                    selected = activeSort == option,
+                                    onClick = {
+                                        sort = option.name
+                                        showSort = false
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    trigger = {
+                        TransactionsHeaderAction(
+                            icon = Icons.Filled.NorthEast,
+                            contentDescription = "Sort transactions",
+                            onClick = { showSort = true }
+                        )
+                    }
                 )
                 TransactionsHeaderAction(
                     icon = Icons.Filled.FilterList,
@@ -401,7 +483,7 @@ fun TransactionsScreen(
                     }
                 }
                 AnimatedVisibility(
-                    visible = filters.isActive && !scrollChrome.collapsed.value,
+                    visible = hasRefinedFilters && !scrollChrome.collapsed.value,
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
@@ -413,15 +495,12 @@ fun TransactionsScreen(
                         horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        filters.activeChips(categoryNames, accountNames)
-                            .filterNot { it.startsWith("Type:") }
-                            .forEach { label ->
-                                MmChip(
-                                    label = label,
-                                    selected = true,
-                                    onClick = { showFilter = true }
-                                )
-                            }
+                        activeFilterChips.forEach { chip ->
+                            MmRemovableChip(
+                                label = chip.label,
+                                onRemove = chip.onRemove
+                            )
+                        }
                         MmTextButton(
                             text = "Clear all",
                             onClick = { filters = TxnFilters() }
@@ -444,28 +523,6 @@ fun TransactionsScreen(
         }
     }
 
-    if (showSort) {
-        MmBottomSheet(title = "Sort transactions", onDismiss = { showSort = false }) {
-            TxnSort.entries.forEach { option ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(mmSquircle(MmSpacing.radiusRow))
-                        .pressableClick { sort = option.name; showSort = false }
-                        .padding(vertical = MmSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    MmRadioButton(
-                        selected = activeSort == option,
-                        onClick = { sort = option.name; showSort = false }
-                    )
-                    Text(option.label, style = MmType.body, color = MmColors.textPrimary)
-                }
-            }
-            Spacer(Modifier.height(MmSpacing.md))
-        }
-    }
-
     if (showFilter) {
         TransactionFilterSheet(
             initial = filters,
@@ -473,7 +530,11 @@ fun TransactionsScreen(
             accounts = accounts.map {
                 MmOption(it.id, it.nickname.ifBlank { it.institutionName }, it.accountType.name.replace('_', ' ').lowercase())
             },
-            resultCount = visibleRows.size,
+            allRows = rows,
+            query = query,
+            categorySearchNames = searchableCategoryNames,
+            accountSearchNames = accountSearchNames,
+            appliedCount = visibleRows.size,
             onDismiss = { showFilter = false },
             onApply = { filters = it; showFilter = false }
         )
@@ -717,110 +778,168 @@ private fun TransactionFilterSheet(
     initial: TxnFilters,
     categories: List<MmOption>,
     accounts: List<MmOption>,
-    resultCount: Int,
+    allRows: List<TransactionEntity>,
+    query: String,
+    categorySearchNames: Map<Long, String>,
+    accountSearchNames: Map<Long, String>,
+    appliedCount: Int,
     onDismiss: () -> Unit,
     onApply: (TxnFilters) -> Unit
 ) {
     var draft by remember(initial) { mutableStateOf(initial) }
+    var datePreset by remember(initial) {
+        mutableStateOf(mmPresetForRange(initial.fromEpoch, initial.toEpoch))
+    }
     var categorySheet by remember { mutableStateOf(false) }
     var accountSheet by remember { mutableStateOf(false) }
 
-    MmBottomSheet(title = "Filter transactions", onDismiss = onDismiss) {
-        Text("Type", style = MmType.label, color = MmColors.textSecondary)
+    // The footer's count is the result of the draft, not the currently applied filters, so
+    // changing a control gives immediate feedback before Apply is pressed.
+    val draftCount by produceState(
+        initialValue = appliedCount,
+        draft, allRows, query, categorySearchNames, accountSearchNames
+    ) {
+        value = withContext(Dispatchers.Default) {
+            allRows.count { txn ->
+                txnMatchesQuery(txn, query, categorySearchNames, accountSearchNames) &&
+                    matchesFilters(txn, draft)
+            }
+        }
+    }
+
+    MmBottomSheet(
+        title = "Filter transactions",
+        subtitle = when (draftCount) {
+            0 -> "No transactions match yet"
+            1 -> "1 transaction matches"
+            else -> "$draftCount transactions match"
+        },
+        onDismiss = onDismiss,
+        footer = {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MmSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                MmTextButton(
+                    text = "Reset",
+                    onClick = {
+                        draft = TxnFilters()
+                        datePreset = MmDateRangePreset.ALL
+                    },
+                    modifier = Modifier.weight(1f),
+                    contentColor = MmColors.textSecondary
+                )
+                MmPrimaryButton(
+                    text = if (draftCount == 1) "Show 1" else "Show $draftCount",
+                    onClick = { onApply(draft) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    ) {
+        MmFilterSection("Type") {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+            ) {
+                TxnTypeFilter.entries.forEach { option ->
+                    MmChip(
+                        label = option.label,
+                        selected = draft.type == option,
+                        onClick = { draft = draft.copy(type = option) }
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(MmSpacing.lg))
+        MmFilterSection("Category & account") {
+            MmPickerField(
+                label = "Category",
+                value = categories.firstOrNull { it.id == draft.categoryId }?.label.orEmpty(),
+                placeholder = "Any category",
+                onClick = { categorySheet = true }
+            )
+            Spacer(Modifier.height(MmSpacing.md))
+            MmPickerField(
+                label = "Account",
+                value = accounts.firstOrNull { it.id == draft.accountId }?.label.orEmpty(),
+                placeholder = "Any account",
+                onClick = { accountSheet = true }
+            )
+        }
+
+        Spacer(Modifier.height(MmSpacing.lg))
+        MmFilterSection("Date range") {
+            MmDatePresetChips(
+                selected = datePreset,
+                onSelect = { preset ->
+                    datePreset = preset
+                    if (preset != MmDateRangePreset.CUSTOM) {
+                        val (from, to) = mmDateRangeForPreset(preset)
+                        draft = draft.copy(fromEpoch = from, toEpoch = to)
+                    }
+                }
+            )
+            if (datePreset == MmDateRangePreset.CUSTOM) {
+                Spacer(Modifier.height(MmSpacing.md))
+                MmDateField(
+                    label = "From",
+                    epochMillis = draft.fromEpoch,
+                    onChange = {
+                        datePreset = MmDateRangePreset.CUSTOM
+                        draft = draft.copy(fromEpoch = it)
+                    }
+                )
+                Spacer(Modifier.height(MmSpacing.md))
+                MmDateField(
+                    label = "To",
+                    epochMillis = draft.toEpoch,
+                    onChange = {
+                        datePreset = MmDateRangePreset.CUSTOM
+                        draft = draft.copy(toEpoch = it)
+                    }
+                )
+            }
+        }
+
+        Spacer(Modifier.height(MmSpacing.lg))
+        MmFilterSection("Amount") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
+                Box(Modifier.weight(1f)) {
+                    MmAmountField(
+                        value = draft.minAmount,
+                        onValueChange = { draft = draft.copy(minAmount = it) },
+                        label = "Min amount"
+                    )
+                }
+                Box(Modifier.weight(1f)) {
+                    MmAmountField(
+                        value = draft.maxAmount,
+                        onValueChange = { draft = draft.copy(maxAmount = it) },
+                        label = "Max amount"
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(MmSpacing.lg))
+        MmFilterSection("Reimbursement") {
+            MmSwitchRow(
+                title = "Reimbursable only",
+                subtitle = "Only transactions marked for reimbursement",
+                checked = draft.reimbursableOnly,
+                onCheckedChange = { draft = draft.copy(reimbursableOnly = it) }
+            )
+            MmSwitchRow(
+                title = "Pending reimbursement only",
+                subtitle = "Marked for reimbursement but not settled yet",
+                checked = draft.pendingReimbursementOnly,
+                onCheckedChange = { draft = draft.copy(pendingReimbursementOnly = it) }
+            )
+        }
         Spacer(Modifier.height(MmSpacing.sm))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
-        ) {
-            TxnTypeFilter.entries.forEach { option ->
-                MmChip(
-                    label = option.label,
-                    selected = draft.type == option,
-                    onClick = { draft = draft.copy(type = option) }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(MmSpacing.lg))
-        MmPickerField(
-            label = "Category",
-            value = categories.firstOrNull { it.id == draft.categoryId }?.label.orEmpty(),
-            placeholder = "Any category",
-            onClick = { categorySheet = true }
-        )
-        Spacer(Modifier.height(MmSpacing.md))
-        MmPickerField(
-            label = "Account",
-            value = accounts.firstOrNull { it.id == draft.accountId }?.label.orEmpty(),
-            placeholder = "Any account",
-            onClick = { accountSheet = true }
-        )
-
-        Spacer(Modifier.height(MmSpacing.lg))
-        MmDateField(
-            label = "From",
-            epochMillis = draft.fromEpoch,
-            onChange = { draft = draft.copy(fromEpoch = it) }
-        )
-        Spacer(Modifier.height(MmSpacing.md))
-        MmDateField(
-            label = "To",
-            epochMillis = draft.toEpoch,
-            onChange = { draft = draft.copy(toEpoch = it) }
-        )
-
-        Spacer(Modifier.height(MmSpacing.lg))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-            Box(Modifier.weight(1f)) {
-                MmAmountField(
-                    value = draft.minAmount,
-                    onValueChange = { draft = draft.copy(minAmount = it) },
-                    label = "Min amount"
-                )
-            }
-            Box(Modifier.weight(1f)) {
-                MmAmountField(
-                    value = draft.maxAmount,
-                    onValueChange = { draft = draft.copy(maxAmount = it) },
-                    label = "Max amount"
-                )
-            }
-        }
-
-        Spacer(Modifier.height(MmSpacing.md))
-        MmSwitchRow(
-            title = "Reimbursable only",
-            checked = draft.reimbursableOnly,
-            onCheckedChange = { draft = draft.copy(reimbursableOnly = it) }
-        )
-        MmSwitchRow(
-            title = "Pending reimbursement only",
-            checked = draft.pendingReimbursementOnly,
-            onCheckedChange = { draft = draft.copy(pendingReimbursementOnly = it) }
-        )
-
-        Spacer(Modifier.height(MmSpacing.xl))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-            MmTextButton(
-                text = "Clear all",
-                onClick = { draft = TxnFilters() },
-                modifier = Modifier.weight(1f),
-                contentColor = MmColors.textSecondary
-            )
-            MmPrimaryButton(
-                text = "Apply",
-                onClick = { onApply(draft) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        if (resultCount == 0) {
-            Text(
-                "No transactions match yet — adjust the filters.",
-                style = MmType.caption,
-                color = MmColors.textSecondary,
-                modifier = Modifier.padding(top = MmSpacing.sm)
-            )
-        }
     }
 
     if (categorySheet) {
@@ -854,21 +973,21 @@ private fun TransactionFilterSheet(
     }
 }
 
-private fun TxnFilters.activeChips(
+private fun txnMatchesQuery(
+    txn: TransactionEntity,
+    query: String,
     categoryNames: Map<Long, String>,
     accountNames: Map<Long, String>
-): List<String> {
-    val chips = mutableListOf<String>()
-    if (type != TxnTypeFilter.ALL) chips += type.label
-    categoryId?.let { categoryNames[it]?.let { name -> chips += name } }
-    accountId?.let { accountNames[it]?.let { name -> chips += name } }
-    fromEpoch?.let { chips += "From ${formatFullDate(it)}" }
-    toEpoch?.let { chips += "To ${formatFullDate(it)}" }
-    if (minAmount.isNotBlank()) chips += "≥ ₹$minAmount"
-    if (maxAmount.isNotBlank()) chips += "≤ ₹$maxAmount"
-    if (reimbursableOnly) chips += "Reimbursable"
-    if (pendingReimbursementOnly) chips += "Pending reimbursement"
-    return chips
+): Boolean {
+    val normalizedQuery = query.trim()
+    if (normalizedQuery.isBlank()) return true
+    val haystack = listOfNotNull(
+        txn.merchantReceiverSender, txn.rawCategoryName,
+        txn.categoryId?.let { categoryNames[it] },
+        txn.notes, txn.rawPaymentType, accountNames[txn.accountId]
+    ).joinToString(" ")
+    return haystack.contains(normalizedQuery, ignoreCase = true) ||
+        matchesAmountQuery(txn, normalizedQuery)
 }
 
 private fun matchesFilters(txn: TransactionEntity, f: TxnFilters): Boolean {

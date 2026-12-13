@@ -279,7 +279,13 @@ fun MmPickerSheet(
             it.label.contains(q, ignoreCase = true) || (it.subtitle?.contains(q, ignoreCase = true) == true)
         }
     }
-    MmBottomSheet(title = title, onDismiss = onDismiss) {
+    // A short list stays a short sheet: the sheet itself wraps content, and search only
+    // appears once scanning would otherwise be slower than typing.
+    MmBottomSheet(
+        title = title,
+        subtitle = if (options.size > 7) "${filtered.size} of ${options.size} options" else null,
+        onDismiss = onDismiss
+    ) {
         if (options.size > 7) {
             MmSearchField(value = query, onValueChange = { query = it }, hint = searchHint)
             Spacer(Modifier.height(MmSpacing.sm))

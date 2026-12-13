@@ -1,7 +1,9 @@
 package com.moneymanager.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,10 +118,7 @@ fun MmInstitutionPickerSheet(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(MmSpacing.sm))
-            MmCard(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = { customModeState.value = false }
-            ) {
+            PickerActionRow(onClick = { customModeState.value = false }) {
                 Text(
                     "Back to directory",
                     style = MmType.body,
@@ -129,8 +130,8 @@ fun MmInstitutionPickerSheet(
                 if (value.isBlank() && !currentIsListed) {
                     item {
                         PickerSectionLabel("Current selection")
-                        MmCard(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                        PickerActionRow(
+                            selected = true,
                             onClick = { onSelect(selectedName); onDismiss() }
                         ) {
                             PickerRowContent(
@@ -174,31 +175,28 @@ fun MmInstitutionPickerSheet(
                 if (allowCustom) {
                     item {
                         PickerSectionLabel("Other")
-                        MmCard(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                        PickerActionRow(
                             onClick = {
                                 customNameState.value = value.trim()
                                 customModeState.value = true
                             }
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
-                                Spacer(Modifier.width(MmSpacing.md))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "Others",
-                                        style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MmColors.textPrimary
-                                    )
-                                    Text(
-                                        if (value.isBlank()) "Use a bank or provider not listed above"
-                                        else "Add \"${value.trim()}\" as written",
-                                        style = MmType.caption,
-                                        color = MmColors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
+                            Spacer(Modifier.width(MmSpacing.md))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Others",
+                                    style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MmColors.textPrimary
+                                )
+                                Text(
+                                    if (value.isBlank()) "Use a bank or provider not listed above"
+                                    else "Add \"${value.trim()}\" as written",
+                                    style = MmType.caption,
+                                    color = MmColors.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -215,8 +213,8 @@ private fun InstitutionRow(
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
-    MmCard(
-        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+    PickerActionRow(
+        selected = institution.matches(selectedName),
         onClick = { onSelect(institution.name); onDismiss() }
     ) {
         PickerRowContent(
@@ -226,6 +224,29 @@ private fun InstitutionRow(
             selected = institution.matches(selectedName)
         )
     }
+}
+
+/**
+ * A picker option is a row, not a card. Nesting cards inside a sheet produced a stack of
+ * floating plates that competed with the sheet itself; this keeps the sheet as the single
+ * surface and lets selection colour and the check mark carry state.
+ */
+@Composable
+private fun PickerActionRow(
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    content: @Composable RowScope.() -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(mmSquircle(16.dp))
+            .background(if (selected) MmColors.selection else Color.Transparent)
+            .pressableClick(haptic = true, onClick = onClick)
+            .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
 }
 
 @Composable
@@ -327,7 +348,11 @@ fun MmBankAccountPickerSheet(
     institutionFilter: String? = null,
     hideAmounts: Boolean = false
 ) {
-    MmBottomSheet(title = title, onDismiss = onDismiss) {
+    MmBottomSheet(
+        title = title,
+        subtitle = if (accounts.size > 7) "${accounts.size} accounts" else null,
+        onDismiss = onDismiss
+    ) {
         var query = rememberSaveable { mutableStateOf("") }
         val value = query.value
         val eligible = remember(value, accounts, institutionFilter, selectedAccountId) {
@@ -344,54 +369,46 @@ fun MmBankAccountPickerSheet(
             }
         }
 
-        MmSearchField(
-            value = value,
-            onValueChange = { query.value = it },
-            hint = "Search by bank, name or last 4",
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(MmSpacing.sm))
+        if (accounts.size > 7) {
+            MmSearchField(
+                value = value,
+                onValueChange = { query.value = it },
+                hint = "Search by bank, name or last 4",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(MmSpacing.sm))
+        }
 
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
             item {
-                MmCard(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
-                    onClick = { onSelect(null); onDismiss() }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.LinkOff, contentDescription = null, tint = MmColors.textSecondary)
-                        Spacer(Modifier.width(MmSpacing.md))
-                        Text(
-                            standaloneLabel,
-                            style = MmType.body,
-                            color = MmColors.textPrimary
-                        )
-                    }
+                PickerActionRow(onClick = { onSelect(null); onDismiss() }) {
+                    Icon(Icons.Filled.LinkOff, contentDescription = null, tint = MmColors.textSecondary)
+                    Spacer(Modifier.width(MmSpacing.md))
+                    Text(
+                        standaloneLabel,
+                        style = MmType.body,
+                        color = MmColors.textPrimary
+                    )
                 }
             }
 
             if (allowCreateNew) {
                 item {
-                    MmCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
-                        onClick = { onCreateNew(); onDismiss() }
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
-                            Spacer(Modifier.width(MmSpacing.md))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    if (institutionFilter.isNullOrBlank()) "Create a new bank account"
-                                    else "Create a new $institutionFilter account",
-                                    style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MmColors.textPrimary
-                                )
-                                Text(
-                                    "Added to this app only; no real bank connection is made",
-                                    style = MmType.caption,
-                                    color = MmColors.textSecondary
-                                )
-                            }
+                    PickerActionRow(onClick = { onCreateNew(); onDismiss() }) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = MmColors.accent)
+                        Spacer(Modifier.width(MmSpacing.md))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                if (institutionFilter.isNullOrBlank()) "Create a new bank account"
+                                else "Create a new $institutionFilter account",
+                                style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
+                                color = MmColors.textPrimary
+                            )
+                            Text(
+                                "Added to this app only; no real bank connection is made",
+                                style = MmType.caption,
+                                color = MmColors.textSecondary
+                            )
                         }
                     }
                 }
@@ -410,8 +427,8 @@ fun MmBankAccountPickerSheet(
             } else {
                 item { PickerSectionLabel("Existing bank accounts") }
                 items(eligible, key = { it.id }) { account ->
-                    MmCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                    PickerActionRow(
+                        selected = account.id == selectedAccountId,
                         onClick = { onSelect(account.id); onDismiss() }
                     ) {
                         PickerRowContent(
@@ -443,7 +460,11 @@ fun MmAccountPickerSheet(
     searchHint: String = "Search accounts",
     hideAmounts: Boolean = false
 ) {
-    MmBottomSheet(title = title, onDismiss = onDismiss) {
+    MmBottomSheet(
+        title = title,
+        subtitle = if (accounts.size > 7) "${accounts.size} accounts" else null,
+        onDismiss = onDismiss
+    ) {
         val queryState = rememberSaveable { mutableStateOf("") }
         val query = queryState.value
         val filtered = remember(query, accounts, hideAmounts) {
@@ -459,13 +480,15 @@ fun MmAccountPickerSheet(
                 }.any { it.contains(q, ignoreCase = true) }
             }
         }
-        MmSearchField(
-            value = query,
-            onValueChange = { queryState.value = it },
-            hint = searchHint,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(MmSpacing.sm))
+        if (accounts.size > 7) {
+            MmSearchField(
+                value = query,
+                onValueChange = { queryState.value = it },
+                hint = searchHint,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(MmSpacing.sm))
+        }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
             if (filtered.isEmpty()) {
                 item {
@@ -478,8 +501,8 @@ fun MmAccountPickerSheet(
                 }
             } else {
                 items(filtered, key = { it.id }) { account ->
-                    MmCard(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MmSpacing.xs),
+                    PickerActionRow(
+                        selected = account.id == selectedAccountId,
                         onClick = { onSelect(account.id); onDismiss() }
                     ) {
                         PickerRowContent(
