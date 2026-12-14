@@ -432,6 +432,26 @@ fun MmPlainCard(
     }
 }
 
+/**
+ * A hairline that stops short of the leading edge, so grouped rows read as one surface with
+ * internal divisions rather than as a stack of separate cards. This is the divider the grouped
+ * transaction forms and report breakdowns share.
+ */
+@Composable
+fun MmInsetDivider(
+    modifier: Modifier = Modifier,
+    startIndent: androidx.compose.ui.unit.Dp = MmSpacing.card,
+    endIndent: androidx.compose.ui.unit.Dp = MmSpacing.card
+) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .padding(start = startIndent, end = endIndent)
+            .height(0.7.dp)
+            .background(MmColors.divider.copy(alpha = 0.85f))
+    )
+}
+
 @Composable
 fun MmSectionHeader(
     title: String,
@@ -610,7 +630,8 @@ fun MmSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     badge: (@Composable () -> Unit)? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(MmSpacing.card)
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -629,7 +650,7 @@ fun MmSwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
-            .padding(MmSpacing.card),
+            .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {

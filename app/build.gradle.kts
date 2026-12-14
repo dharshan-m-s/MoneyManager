@@ -50,8 +50,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            // Distinct install ID so this preview APK can sit alongside release/debug builds.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
         }
     }
 

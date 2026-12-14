@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -386,6 +388,7 @@ fun DashboardScreen(
  * rather than a card, so it reads as part of the section it filters instead of a floating
  * panel inside it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RecentTransactionFilterPanel(
     query: String,
@@ -412,9 +415,10 @@ private fun RecentTransactionFilterPanel(
         Spacer(Modifier.height(MmSpacing.md))
         Text("Type", style = MmType.caption, color = MmColors.textTertiary)
         Spacer(Modifier.height(MmSpacing.xs))
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MmSpacing.xs)
         ) {
             RecentTypeFilter.entries.forEach { option ->
                 MmChip(
@@ -677,35 +681,44 @@ private fun MonthSummaryCards(
     onOpenSpent: () -> Unit,
     onOpenIncome: () -> Unit
 ) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md),
-        horizontalArrangement = Arrangement.spacedBy(MmSpacing.md)
+    // One neutral surface for the month's two directions instead of two tinted gradient
+    // cards. The figures still open their own breakdown; the dashboard just stops reading as a
+    // wall of competing tiles.
+    MmCard(
+        modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md),
+        contentPadding = PaddingValues(0.dp)
     ) {
-        MonthSummaryCard(
-            label = "Spent this month",
-            amount = state.monthSpend,
-            tint = MmColors.expense,
-            icon = Icons.AutoMirrored.Filled.CallMade,
-            hideAmounts = hideAmounts,
-            onClick = onOpenSpent,
-            modifier = Modifier.weight(1f)
-        )
-        MonthSummaryCard(
-            label = "Income this month",
-            amount = state.monthIncome,
-            tint = MmColors.income,
-            icon = Icons.AutoMirrored.Filled.CallReceived,
-            hideAmounts = hideAmounts,
-            onClick = onOpenIncome,
-            modifier = Modifier.weight(1f)
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MonthSummaryCell(
+                label = "Spent",
+                amount = state.monthSpend,
+                tint = MmColors.expense,
+                icon = Icons.AutoMirrored.Filled.CallMade,
+                hideAmounts = hideAmounts,
+                onClick = onOpenSpent,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier
+                    .width(0.7.dp)
+                    .height(84.dp)
+                    .background(MmColors.divider.copy(alpha = 0.8f))
+            )
+            MonthSummaryCell(
+                label = "Income",
+                amount = state.monthIncome,
+                tint = MmColors.income,
+                icon = Icons.AutoMirrored.Filled.CallReceived,
+                hideAmounts = hideAmounts,
+                onClick = onOpenIncome,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
 @Composable
-private fun MonthSummaryCard(
+private fun MonthSummaryCell(
     label: String,
     amount: Money,
     tint: Color,
@@ -714,39 +727,56 @@ private fun MonthSummaryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = mmSquircle(25.dp)
-    Box(
-        modifier.fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MmColors.surfaceContainer,
-                        androidx.compose.ui.graphics.lerp(MmColors.surfaceContainerHigh, tint, 0.09f),
-                        MmColors.surfaceContainerHigh
-                    )
-                )
-            )
-            .border(1.dp, tint.copy(alpha = 0.26f), shape)
+    Column(
+        modifier
             .pressableClick(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 16.dp)
+            .padding(horizontal = 15.dp, vertical = 15.dp)
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            drawCircle(brush = Brush.radialGradient(listOf(tint.copy(alpha = 0.16f), Color.Transparent)), radius = size.minDimension * 0.78f, center = Offset(size.width * 0.96f, size.height * 0.02f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(30.dp)
+                    .clip(mmSquircle(10.dp))
+                    .background(tint.copy(alpha = 0.13f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            }
+            Spacer(Modifier.width(7.dp))
+            Text(
+                label,
+                style = MmType.caption,
+                color = MmColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MmColors.textTertiary,
+                modifier = Modifier.size(15.dp)
+            )
         }
-        Column(verticalArrangement = Arrangement.spacedBy(11.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(34.dp).clip(mmSquircle(12.dp)).background(tint.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(label, style = MmType.caption, color = MmColors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = tint.copy(alpha = 0.82f), modifier = Modifier.size(16.dp))
-            }
-            Text(if (hideAmounts) "••••" else MoneyFormat.rupeesNoDecimals(amount), style = MmType.amountTile.copy(fontSize = 21.sp), color = MmColors.textPrimary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-            Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(tint.copy(alpha = 0.13f))) {
-                Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(Brush.horizontalGradient(listOf(tint, tint.copy(alpha = 0.12f)))))
-            }
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (hideAmounts) "••••" else MoneyFormat.rupeesNoDecimals(amount),
+            style = MmType.amountTile.copy(fontSize = 21.sp),
+            color = MmColors.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(5.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Box(Modifier.size(5.dp).clip(CircleShape).background(tint))
+            Text(
+                if (label == "Spent") "This month · spending" else "This month · received",
+                style = MmType.caption,
+                color = MmColors.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

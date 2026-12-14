@@ -17,6 +17,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -102,8 +104,7 @@ import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmLoadingIndicator
 import com.moneymanager.app.ui.components.MmGroupPosition
 import com.moneymanager.app.ui.components.MmOption
-import com.moneymanager.app.ui.components.MmPickerField
-import com.moneymanager.app.ui.components.MmPickerSheet
+import com.moneymanager.app.ui.components.MmInlinePickerField
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
@@ -466,12 +467,14 @@ fun TransactionsScreen(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    Row(
+                    // Chips wrap instead of scrolling sideways: on a narrow phone the last
+                    // filter used to sit off-screen with no affordance that more existed.
+                    FlowRow(
                         Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = MmSpacing.screen, vertical = MmSpacing.xs),
-                        horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+                        horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(MmSpacing.xs)
                     ) {
                         TxnTypeFilter.entries.forEach { option ->
                             MmChip(
@@ -590,98 +593,75 @@ private fun InViewSummary(income: Long, expense: Long, modifier: Modifier = Modi
         animationSpec = tween(650),
         label = "transactionIncomeShare"
     )
-    val expenseFraction = 1f - incomeFraction
     val incomeTint = MmColors.income
     val expenseTint = MmColors.expense
     val trackTint = MmColors.outline.copy(alpha = 0.26f)
+    // One quiet strip, not a second dashboard. The ledger below is the point of this screen;
+    // the summary only needs to answer "what do these rows add up to?" while scrolling.
     Column(
         modifier.fillMaxWidth().testTag("transactions.summary")
-            .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)
+            .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.xs)
             // The page source excludes this whole surface while recording, so its live blur
             // follows ledger content without reflecting old routes or its own labels.
-            .mmLiquidGlass(cornerRadius = 26.dp)
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .mmLiquidGlass(cornerRadius = 22.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("NET FLOW", style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 1.1.sp), color = MmColors.textTertiary, fontWeight = FontWeight.Bold)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    "NET FLOW · ${if (income == 0L && expense == 0L) "NO MOVEMENT" else "VISIBLE"}",
+                    style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                    color = MmColors.textTertiary,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
                 Text(
                     (if (net < 0L) "−" else "+") + MoneyFormat.rupeesNoDecimals(Money(kotlin.math.abs(net))),
-                    style = MmType.amountLarge.copy(fontSize = 29.sp),
+                    style = MmType.amountLarge.copy(fontSize = 23.sp),
                     color = netTint,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text("Across the visible transactions", style = MmType.caption, color = MmColors.textSecondary)
             }
-            Box(Modifier.size(82.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 9.dp.toPx()
-                    val inset = stroke / 2f
-                    val ringSize = Size(size.width - stroke, size.height - stroke)
-                    val origin = Offset(inset, inset)
-                    drawArc(trackTint, -90f, 360f, false, origin, ringSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                    if (expenseFraction > 0.001f) {
-                        drawArc(expenseTint, -90f + incomeFraction * 360f, expenseFraction * 360f, false, origin, ringSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                    }
-                    if (incomeFraction > 0.001f) {
-                        drawArc(
-                            Brush.sweepGradient(listOf(incomeTint.copy(alpha = 0.72f), incomeTint, incomeTint.copy(alpha = 0.72f))),
-                            -90f, incomeFraction * 360f, false, origin, ringSize,
-                            style = Stroke(stroke, cap = StrokeCap.Round)
-                        )
-                    }
-                }
-                Icon(Icons.Filled.NorthEast, contentDescription = "Net flow", tint = netTint, modifier = Modifier.size(22.dp))
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                InlineTotal("Income", income, incomeTint)
+                InlineTotal("Spent", -expense, expenseTint)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SummaryColumn("Income", income, Modifier.weight(1f), tint = MmColors.income, labelColor = MmColors.textSecondary)
-            SummaryColumn("Spent", expense, Modifier.weight(1f), tint = MmColors.expense, labelColor = MmColors.textSecondary, showSign = true)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("FLOW COMPOSITION", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.9.sp), color = MmColors.textTertiary, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Text("${(incomeFraction * 100).toInt()}% income", style = MmType.caption, color = MmColors.income)
+        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
+            val radius = CornerRadius(size.height / 2f)
+            drawRoundRect(trackTint, cornerRadius = radius)
+            if (incomeFraction > 0f) {
+                drawRoundRect(
+                    color = incomeTint,
+                    size = Size(size.width * incomeFraction, size.height),
+                    cornerRadius = radius
+                )
             }
-            Canvas(Modifier.fillMaxWidth().height(7.dp)) {
-                val radius = CornerRadius(size.height / 2f)
-                drawRoundRect(trackTint, cornerRadius = radius)
-                if (incomeFraction > 0f) {
-                    drawRoundRect(
-                        brush = Brush.horizontalGradient(listOf(incomeTint, incomeTint.copy(alpha = 0.72f))),
-                        size = Size(size.width * incomeFraction, size.height),
-                        cornerRadius = radius
-                    )
-                }
+            if (incomeFraction < 1f) {
+                drawRoundRect(
+                    color = expenseTint,
+                    topLeft = Offset(size.width * incomeFraction, 0f),
+                    size = Size(size.width * (1f - incomeFraction), size.height),
+                    cornerRadius = radius
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SummaryColumn(
-    label: String,
-    amount: Long,
-    modifier: Modifier = Modifier,
-    tint: Color? = null,
-    labelColor: Color = MmColors.textSecondary,
-    showSign: Boolean = false
-) {
-    Column(modifier) {
-        Text(label, style = MmType.caption, color = labelColor, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        val sign = if (showSign && amount < 0L) "−" else ""
+private fun InlineTotal(label: String, amount: Long, tint: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MmType.caption, color = MmColors.textSecondary, maxLines = 1)
         Text(
-            sign + MoneyFormat.rupeesNoDecimals(Money(kotlin.math.abs(amount))),
-            style = MmType.amountTile,
-            color = tint ?: if (amount < 0) MmColors.expense else MmColors.textPrimary,
+            (if (amount < 0L) "−" else "+") + MoneyFormat.rupeesNoDecimals(Money(kotlin.math.abs(amount))),
+            style = MmType.caption.copy(fontWeight = FontWeight.SemiBold),
+            color = tint,
             maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            softWrap = false
         )
     }
 }
@@ -790,8 +770,6 @@ private fun TransactionFilterSheet(
     var datePreset by remember(initial) {
         mutableStateOf(mmPresetForRange(initial.fromEpoch, initial.toEpoch))
     }
-    var categorySheet by remember { mutableStateOf(false) }
-    var accountSheet by remember { mutableStateOf(false) }
 
     // The footer's count is the result of the draft, not the currently applied filters, so
     // changing a control gives immediate feedback before Apply is pressed.
@@ -855,18 +833,26 @@ private fun TransactionFilterSheet(
 
         Spacer(Modifier.height(MmSpacing.lg))
         MmFilterSection("Category & account") {
-            MmPickerField(
+            MmInlinePickerField(
                 label = "Category",
                 value = categories.firstOrNull { it.id == draft.categoryId }?.label.orEmpty(),
                 placeholder = "Any category",
-                onClick = { categorySheet = true }
+                options = categories,
+                selectedId = draft.categoryId,
+                allowNone = true,
+                noneLabel = "Any category",
+                onSelect = { draft = draft.copy(categoryId = it) }
             )
             Spacer(Modifier.height(MmSpacing.md))
-            MmPickerField(
+            MmInlinePickerField(
                 label = "Account",
                 value = accounts.firstOrNull { it.id == draft.accountId }?.label.orEmpty(),
                 placeholder = "Any account",
-                onClick = { accountSheet = true }
+                options = accounts,
+                selectedId = draft.accountId,
+                allowNone = true,
+                noneLabel = "Any account",
+                onSelect = { draft = draft.copy(accountId = it) }
             )
         }
 
@@ -940,36 +926,6 @@ private fun TransactionFilterSheet(
             )
         }
         Spacer(Modifier.height(MmSpacing.sm))
-    }
-
-    if (categorySheet) {
-        MmPickerSheet(
-            title = "Choose category",
-            options = categories,
-            selectedId = draft.categoryId,
-            onSelect = { option ->
-                draft = draft.copy(categoryId = option.id.takeIf { it > 0 })
-                categorySheet = false
-            },
-            onDismiss = { categorySheet = false },
-            allowNone = true,
-            noneLabel = "Any category"
-        )
-    }
-
-    if (accountSheet) {
-        MmPickerSheet(
-            title = "Choose account",
-            options = accounts,
-            selectedId = draft.accountId,
-            onSelect = { option ->
-                draft = draft.copy(accountId = option.id.takeIf { it > 0 })
-                accountSheet = false
-            },
-            onDismiss = { accountSheet = false },
-            allowNone = true,
-            noneLabel = "Any account"
-        )
     }
 }
 

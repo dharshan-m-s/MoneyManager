@@ -90,9 +90,11 @@ import com.moneymanager.app.AccountingRepairPrefs
 import com.moneymanager.app.BuildConfig
 import com.moneymanager.app.MainActivity
 import com.moneymanager.app.data.repository.BackupManager
+import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.security.AppLock
 import com.moneymanager.app.security.LockMethod
 import com.moneymanager.app.ui.components.MmSnackbarHost
+import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmDialog
 import com.moneymanager.app.ui.components.MmIconBadge
@@ -348,6 +350,185 @@ private fun SettingsSwitchRow(
  * index and this page can hold the theme and glass choices without crowding.
  */
 @Composable
+private fun AppearancePreview(
+    darkMode: Boolean,
+    amoledEnabled: Boolean,
+    glassEnabled: Boolean,
+    onSelect: (dark: Boolean, amoled: Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val preview = when {
+        darkMode && amoledEnabled -> AppearancePreviewPalette(
+            name = "AMOLED black",
+            canvas = Color(0xFF000000),
+            surface = Color(0xFF111216),
+            line = Color(0xFF2A2D33),
+            text = Color(0xFFF4F2EE),
+            sub = Color(0xFF9CA2AA),
+            income = Color(0xFF58C795),
+            expense = Color(0xFFF07C72)
+        )
+        darkMode -> AppearancePreviewPalette(
+            name = "Graphite dark",
+            canvas = Color(0xFF15171B),
+            surface = Color(0xFF1E2126),
+            line = Color(0xFF30343B),
+            text = Color(0xFFF2F0EC),
+            sub = Color(0xFFA3A9B1),
+            income = Color(0xFF58C795),
+            expense = Color(0xFFF07C72)
+        )
+        else -> AppearancePreviewPalette(
+            name = "Warm porcelain",
+            canvas = Color(0xFFF6F2EC),
+            surface = Color(0xFFFFFFFF),
+            line = Color(0xFFE1DBD1),
+            text = Color(0xFF1D2125),
+            sub = Color(0xFF676D75),
+            income = Color(0xFF2F7A54),
+            expense = Color(0xFFB0483E)
+        )
+    }
+    val shape = mmSquircle(24.dp)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = MmSpacing.lg)
+            .clip(shape)
+            .background(preview.canvas)
+            .border(0.8.dp, preview.line, shape)
+            .padding(16.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "PREVIEW",
+                style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                color = preview.sub,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                preview.name + if (glassEnabled) " · Liquid Glass" else " · Opaque",
+                style = MmType.caption,
+                color = preview.sub,
+                maxLines = 1
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(mmSquircle(18.dp))
+                .background(preview.surface)
+                .padding(horizontal = 14.dp, vertical = 13.dp)
+        ) {
+            Text("Available balance", style = MmType.caption, color = preview.sub)
+            Text(
+                MoneyFormat.rupeesNoDecimals(Money(124_500_00L)),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = preview.text,
+                maxLines = 1,
+                softWrap = false
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                PreviewAmountChip("Income", preview.income)
+                PreviewAmountChip("Spent", preview.expense)
+                PreviewAmountChip("Transfer", preview.sub)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+            AppearanceChoice(
+                label = "Light",
+                dot = Color(0xFFF6F2EC),
+                selected = !darkMode,
+                textColor = preview.text,
+                subColor = preview.sub,
+                modifier = Modifier.weight(1f)
+            ) { onSelect(false, false) }
+            AppearanceChoice(
+                label = "Dark",
+                dot = Color(0xFF1E2126),
+                selected = darkMode && !amoledEnabled,
+                textColor = preview.text,
+                subColor = preview.sub,
+                modifier = Modifier.weight(1f)
+            ) { onSelect(true, false) }
+            AppearanceChoice(
+                label = "Black",
+                dot = Color(0xFF000000),
+                selected = darkMode && amoledEnabled,
+                textColor = preview.text,
+                subColor = preview.sub,
+                modifier = Modifier.weight(1f)
+            ) { onSelect(true, true) }
+        }
+    }
+}
+
+private data class AppearancePreviewPalette(
+    val name: String,
+    val canvas: Color,
+    val surface: Color,
+    val line: Color,
+    val text: Color,
+    val sub: Color,
+    val income: Color,
+    val expense: Color
+)
+
+@Composable
+private fun PreviewAmountChip(label: String, tint: Color) {
+    Row(
+        Modifier
+            .clip(mmSquircle(8.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(tint))
+        Text(label, style = MmType.caption.copy(fontSize = 9.sp), color = tint, maxLines = 1)
+    }
+}
+
+@Composable
+private fun AppearanceChoice(
+    label: String,
+    dot: Color,
+    selected: Boolean,
+    textColor: Color,
+    subColor: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val shape = mmSquircle(12.dp)
+    Row(
+        modifier
+            .clip(shape)
+            .border(
+                width = if (selected) 1.2.dp else 0.7.dp,
+                color = if (selected) textColor.copy(alpha = 0.55f) else subColor.copy(alpha = 0.30f),
+                shape = shape
+            )
+            .pressableClick(onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(Modifier.size(13.dp).clip(CircleShape).background(dot).border(0.7.dp, subColor.copy(alpha = 0.45f), CircleShape))
+        Text(
+            label,
+            style = MmType.caption.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+            color = if (selected) textColor else subColor,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 fun AppearanceSettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val entryPoint = remember {
@@ -388,6 +569,17 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
                 .padding(top = headerInset)
                 .padding(bottom = MmSpacing.xxl + LocalDockContentPadding.current)
         ) {
+            AppearancePreview(
+                darkMode = darkMode,
+                amoledEnabled = amoledEnabled,
+                glassEnabled = glassEnabled,
+                onSelect = { dark, amoled ->
+                    darkMode = dark
+                    homePreferences.setDarkMode(dark)
+                    appearancePreferences.setAmoledEnabled(amoled)
+                },
+                modifier = Modifier.padding(top = MmSpacing.md)
+            )
             SettingsSectionHeader("Theme", "Choose how Money Manager feels")
             SettingsGroup {
                 SettingsSwitchRow(

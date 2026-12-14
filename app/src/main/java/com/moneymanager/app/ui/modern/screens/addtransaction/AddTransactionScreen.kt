@@ -1,12 +1,17 @@
 package com.moneymanager.app.ui.modern.screens.addtransaction
 
 import com.moneymanager.app.ui.components.mmSquircle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,60 +21,67 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Store
-import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalDensity
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.AccountType
-import com.moneymanager.app.ui.modern.screens.categories.CategoryVisual
-import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.addtransaction.AddTransactionEntryPoint
+import com.moneymanager.app.ui.addtransaction.AddTransactionViewModel
 import com.moneymanager.app.ui.components.MmAmountHero
+import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmIconBadge
-import com.moneymanager.app.ui.components.MmTopBarAction
-import com.moneymanager.app.ui.components.MoneyManagerTopBar
-import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
+import com.moneymanager.app.ui.components.MmInsetDivider
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPendingReceiptAttachSection
 import com.moneymanager.app.ui.components.MmPickerSheet
+import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
+import com.moneymanager.app.ui.components.MoneyManagerTopBar
+import com.moneymanager.app.ui.components.accountPickerSubtitle
+import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
+import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.modern.screens.categories.CategoryVisual
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
-import com.moneymanager.app.ui.components.pressableClick
-import com.moneymanager.app.ui.components.MmPrimaryButton
-import com.moneymanager.app.ui.components.accountPickerSubtitle
-import com.moneymanager.app.ui.addtransaction.AddTransactionEntryPoint
-import com.moneymanager.app.ui.addtransaction.AddTransactionViewModel
 
 @Composable
 fun AddTransactionScreen(
@@ -86,8 +98,11 @@ fun AddTransactionScreen(
     val state by viewModel.ui.collectAsState()
     val visibleCategories = remember(state.categories) { state.categories.filter { it.active }.take(16) }
     var accountPickerOpen by remember { mutableStateOf(false) }
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(entryPoint, preselectedAccountId) { viewModel.initialize(entryPoint, preselectedAccountId) }
+    LaunchedEffect(entryPoint, preselectedAccountId) {
+        viewModel.initialize(entryPoint, preselectedAccountId)
+    }
     LaunchedEffect(selectedCategoryIdFromPicker) {
         selectedCategoryIdFromPicker?.let {
             viewModel.onCategorySelected(it)
@@ -107,6 +122,7 @@ fun AddTransactionScreen(
     // user never records a refund and then wonders why it shows up as income.
     val isCard = selectedAccount?.accountType == AccountType.CREDIT_CARD
     val isCardRefund = isCard && state.isIncome
+    val selectedCategory = state.categories.firstOrNull { it.id == state.selectedCategoryId }
     val title = when {
         isCardRefund -> "Record a refund"
         isCard -> "Add a card purchase"
@@ -115,137 +131,276 @@ fun AddTransactionScreen(
         entryPoint == AddTransactionEntryPoint.CASH_INCOME -> "Add cash income"
         else -> "Add cash expense"
     }
-    Box(Modifier.fillMaxSize()) {
-       Box(Modifier.fillMaxSize().background(MmColors.background)) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(top = headerInset)
-                .padding(horizontal = MmSpacing.screen)
-                .padding(bottom = MmSpacing.xxl),
-            verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
-        ) {
-            Box(
-                Modifier.fillMaxWidth().clip(mmSquircle(30.dp))
-                    .background(Brush.linearGradient(listOf(MmColors.surfaceContainerHigh, MmColors.surfaceElevated, MmColors.surface)))
-                    .border(1.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(30.dp))
-                    .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.xl)
+    val directionLabel = when {
+        isCardRefund -> "REFUND"
+        isCard -> "CARD SPEND"
+        state.isIncome -> "MONEY IN"
+        else -> "MONEY OUT"
+    }
+    val directionTint = when {
+        isCardRefund || state.isIncome -> MmColors.income
+        else -> MmColors.expense
+    }
+    val directionIcon = if (isCardRefund || state.isIncome) {
+        Icons.AutoMirrored.Filled.TrendingUp
+    } else {
+        Icons.AutoMirrored.Filled.TrendingDown
+    }
+    val merchantLabel = when {
+        isCardRefund -> "Refunded by"
+        isCard -> "Spent on"
+        state.isIncome -> "Received from"
+        else -> "Paid to"
+    }
+    val merchantPlaceholder = when {
+        isCardRefund -> "Who refunded you?"
+        isCard -> "What did you buy?"
+        state.isIncome -> "Who paid you?"
+        else -> "Where did you spend?"
+    }
+    val amountHelper = when {
+        isCardRefund -> "This reduces what the card owes. It is never app income."
+        isCard -> "Added to the card's outstanding balance."
+        state.isIncome -> "Recorded as money received."
+        else -> "Recorded as money spent."
+    }
+    val advancedSummary = buildList {
+        add(if (state.includeInStatistics) "Counted in totals" else "Excluded from totals")
+        if (state.reimbursable) add("Reimbursable")
+        if (state.notes.isNotBlank()) add("Note")
+        if (state.pendingAttachments.isNotEmpty()) {
+            add(if (state.pendingAttachments.size == 1) "1 receipt" else "${state.pendingAttachments.size} receipts")
+        }
+    }.joinToString(" · ")
+
+    Box(Modifier.fillMaxSize().background(MmColors.background)) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = headerInset)
+                    .padding(horizontal = MmSpacing.screen)
+                    .padding(top = MmSpacing.lg, bottom = MmSpacing.xxl),
+                verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Amount hero: a calm paper panel rather than a gradient banner. The direction
+                // is labelled with words and an arrow, so it never relies on colour alone.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(mmSquircle(28.dp))
+                        .background(MmColors.surface)
+                        .border(0.8.dp, MmColors.outline.copy(alpha = 0.45f), mmSquircle(28.dp))
+                        .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.lg)
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("TRANSACTION VALUE", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.15.sp), color = MmColors.textTertiary, fontWeight = FontWeight.Bold)
+                        Text(
+                            "AMOUNT",
+                            style = MmType.caption.copy(
+                                fontSize = 10.sp,
+                                letterSpacing = 1.15.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MmColors.textTertiary
+                        )
                         Spacer(Modifier.weight(1f))
-                        Text(if (state.isIncome) "MONEY IN" else "MONEY OUT", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = if (state.isIncome) MmColors.income else MmColors.expense, fontWeight = FontWeight.Bold)
-                    }
-                    MmAmountHero(value = state.amountText, onValueChange = viewModel::onAmountChange)
-                    Text("Enter the exact amount recorded on your account", style = MmType.caption, color = MmColors.textSecondary)
-                }
-            }
-
-            MmCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MmIconBadge(icon = Icons.Filled.Store, tint = MmColors.accent, size = 42.dp)
-                    Spacer(Modifier.width(MmSpacing.md))
-                    Box(Modifier.weight(1f)) {
-                        MmTextField(
-                            value = state.merchant,
-                            onValueChange = viewModel::onMerchantChange,
-                            label = when {
-                                isCardRefund -> "Refunded by"
-                                isCard -> "Spent on"
-                                state.isIncome -> "Received from"
-                                else -> "Paid to"
-                            },
-                            placeholder = when {
-                                isCardRefund -> "Who refunded you?"
-                                isCard -> "What did you buy?"
-                                state.isIncome -> "Who paid you?"
-                                else -> "Where did you spend?"
-                            }
+                        DirectionTag(
+                            label = directionLabel,
+                            tint = directionTint,
+                            icon = directionIcon
                         )
                     }
-                }
-            }
-
-            MmCard(onClick = { if (!isCash) accountPickerOpen = true }) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MmIconBadge(
-                        icon = if (isCash) Icons.Filled.Payments else Icons.Filled.AccountBalanceWallet,
-                        tint = MmColors.textSecondary,
-                        size = 42.dp
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    MmAmountHero(
+                        value = state.amountText,
+                        onValueChange = viewModel::onAmountChange,
+                        label = null
                     )
-                    Spacer(Modifier.width(MmSpacing.md))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (isCash) "Pay with" else "Using account · tap to change",
-                            style = MmType.caption,
-                            color = MmColors.textSecondary
-                        )
-                        Text(
-                            when {
-                                isCash -> "Cash"
-                                selectedAccount != null ->
-                                    selectedAccount.nickname.ifBlank { selectedAccount.institutionName }
-                                else -> "No account selected"
-                            },
-                            style = MmType.body,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isCash || selectedAccount != null) MmColors.textPrimary else MmColors.expense,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (isCash) {
+                    Spacer(Modifier.height(MmSpacing.xs))
+                    Text(
+                        amountHelper,
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                }
+
+                // Category is the one classification users change most often, so it stays above
+                // the fold as a single horizontally scrolling strip instead of a 4x4 grid.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(mmSquircle(24.dp))
+                        .background(MmColors.surface)
+                        .border(0.8.dp, MmColors.outline.copy(alpha = 0.38f), mmSquircle(24.dp))
+                        .padding(vertical = MmSpacing.lg)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Category", style = MmType.sectionTitle, color = MmColors.textPrimary)
                             Text(
-                                "Cash is money in hand, not a bank account",
+                                selectedCategory?.name ?: "Tap one to classify this transaction",
                                 style = MmType.caption,
-                                color = MmColors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else if (selectedAccount != null) {
-                            Text(
-                                accountPickerSubtitle(selectedAccount),
-                                style = MmType.caption,
-                                color = MmColors.textSecondary,
+                                color = if (selectedCategory != null) MmColors.textSecondary else MmColors.textTertiary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    if (!isCash) {
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = "Change account",
-                            tint = MmColors.textSecondary
-                        )
+                    Spacer(Modifier.height(MmSpacing.md))
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = MmSpacing.card),
+                        horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+                    ) {
+                        items(visibleCategories, key = { it.id }) { category ->
+                            val selected = category.id == state.selectedCategoryId
+                            Column(
+                                Modifier
+                                    .width(74.dp)
+                                    .clip(mmSquircle(16.dp))
+                                    .background(if (selected) MmColors.selection else Color.Transparent)
+                                    .border(
+                                        1.dp,
+                                        if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
+                                        mmSquircle(16.dp)
+                                    )
+                                    .pressableClick {
+                                        if (category.name == "A/c to A/c") onNavigateToTransfer()
+                                        else viewModel.onCategorySelected(category.id)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = MmSpacing.sm),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                CategoryVisual(category = category, size = 38.dp)
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    category.name,
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = TextAlign.Center,
+                                    color = if (selected) MmColors.brand else MmColors.textSecondary,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                        item(key = "browse-all") {
+                            Column(
+                                Modifier
+                                    .width(78.dp)
+                                    .clip(mmSquircle(16.dp))
+                                    .pressableClick(onClick = onMoreCategories)
+                                    .padding(horizontal = 4.dp, vertical = MmSpacing.sm),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(mmSquircle(14.dp))
+                                        .background(MmColors.surfaceContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Apps,
+                                        contentDescription = null,
+                                        tint = MmColors.accent,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                                Spacer(Modifier.height(5.dp))
+                                Text(
+                                    "Browse all",
+                                    fontSize = 11.sp,
+                                    lineHeight = 14.sp,
+                                    maxLines = 1,
+                                    color = MmColors.accent,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 }
-            }
 
-            if (isCard) {
+                // The fields that are always needed, grouped on one surface with inset rules.
+                // This replaces four separate cards that each repeated their own padding.
                 MmCard {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    MmTextField(
+                        value = state.merchant,
+                        onValueChange = viewModel::onMerchantChange,
+                        label = merchantLabel,
+                        placeholder = merchantPlaceholder
+                    )
+                    Spacer(Modifier.height(MmSpacing.md))
+                    MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    AccountRow(
+                        isCash = isCash,
+                        selectedAccountLabel = when {
+                            isCash -> "Cash"
+                            selectedAccount != null ->
+                                selectedAccount.nickname.ifBlank { selectedAccount.institutionName }
+                            else -> "No account selected"
+                        },
+                        subtitle = when {
+                            isCash -> "Money in hand, not a bank account"
+                            selectedAccount != null -> accountPickerSubtitle(selectedAccount)
+                            else -> "Choose an account before saving"
+                        },
+                        missing = !isCash && selectedAccount == null,
+                        onClick = if (isCash) null else ({ accountPickerOpen = true })
+                    )
+                    MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                    Spacer(Modifier.height(MmSpacing.md))
+                    MmDateField(
+                        label = "Date & time",
+                        epochMillis = state.occurredAtEpochMillis,
+                        onChange = viewModel::onOccurredAtChange,
+                        includeTime = true
+                    )
+                    Spacer(Modifier.height(MmSpacing.sm))
+                    Text(
+                        "Backdated entries still update the right balance and monthly period.",
+                        style = MmType.caption,
+                        color = MmColors.textTertiary
+                    )
+                }
+
+                if (isCard) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(mmSquircle(20.dp))
+                            .background(if (isCardRefund) {
+                                MmColors.income.copy(alpha = 0.07f)
+                            } else {
+                                MmColors.surfaceContainer
+                            })
+                            .padding(MmSpacing.lg),
+                        verticalAlignment = Alignment.Top
+                    ) {
                         MmIconBadge(
                             icon = Icons.Filled.CreditCard,
                             tint = if (isCardRefund) MmColors.income else MmColors.expense,
-                            size = 42.dp
+                            size = 38.dp
                         )
                         Spacer(Modifier.width(MmSpacing.md))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (isCardRefund) "This clears what the card owes" else "This adds to what the card owes",
-                                style = MmType.sectionTitle,
+                                if (isCardRefund) "This clears what the card owes"
+                                else "This adds to what the card owes",
+                                style = MmType.label,
                                 color = MmColors.textPrimary
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 if (isCardRefund) {
-                                    "A refund reduces the card's outstanding balance. It is not app income, " +
-                                        "so it never inflates your income totals."
+                                    "A refund reduces the card's outstanding balance, so it never " +
+                                        "inflates your income totals."
                                 } else {
-                                    "The purchase is added to the card's outstanding balance and is settled " +
+                                    "The purchase joins the card's outstanding balance and is settled " +
                                         "when you pay the card."
                                 },
                                 style = MmType.caption,
@@ -254,173 +409,146 @@ fun AddTransactionScreen(
                         }
                     }
                 }
-            }
 
-            MmCard {
-                MmDateField(
-                    label = "Transaction date & time",
-                    epochMillis = state.occurredAtEpochMillis,
-                    onChange = viewModel::onOccurredAtChange,
-                    includeTime = true
-                )
-                Spacer(Modifier.height(MmSpacing.sm))
-                Text(
-                    "This is when the money actually moved. Backdated entries still update the " +
-                        "right balance and the correct monthly period.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
-            }
-
-            MmCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Category", style = MmType.sectionTitle, color = MmColors.textPrimary)
-                        Text(
-                            "Tap one to classify this transaction",
-                            style = MmType.caption,
-                            color = MmColors.textSecondary
+                // Secondary controls stay one tap away but do not compete with the essentials.
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(mmSquircle(24.dp))
+                        .background(MmColors.surface)
+                        .border(0.8.dp, MmColors.outline.copy(alpha = 0.38f), mmSquircle(24.dp))
+                ) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .pressableClick { advancedOpen = !advancedOpen }
+                            .padding(MmSpacing.card),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MmIconBadge(
+                            icon = Icons.Filled.Tune,
+                            tint = MmColors.textSecondary,
+                            size = 38.dp
+                        )
+                        Spacer(Modifier.width(MmSpacing.md))
+                        Column(Modifier.weight(1f)) {
+                            Text("More options", style = MmType.label, color = MmColors.textPrimary)
+                            Text(
+                                if (advancedOpen) "Notes, totals and receipt" else advancedSummary,
+                                style = MmType.caption,
+                                color = MmColors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            if (advancedOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = if (advancedOpen) "Collapse more options" else "Expand more options",
+                            tint = MmColors.textSecondary
                         )
                     }
-                    if (state.selectedCategoryId != null) {
-                        Text("Selected", color = MmColors.accent, style = MmType.caption, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Spacer(Modifier.height(MmSpacing.md))
-                val rows = visibleCategories.chunked(4)
-                Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.md)) {
-                    rows.forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            row.forEach { category ->
-                                val selected = category.id == state.selectedCategoryId
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .pressableClick {
-                                            if (category.name == "A/c to A/c") onNavigateToTransfer()
-                                            else viewModel.onCategorySelected(category.id)
-                                        },
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    CategoryVisual(category = category, size = if (selected) 52.dp else 50.dp)
-                                    Text(
-                                        category.name,
-                                        fontSize = 10.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = if (selected) MmColors.accent else MmColors.textSecondary,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        modifier = Modifier.padding(top = 4.dp)
-                                    )
-                                }
-                            }
-                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    AnimatedVisibility(
+                        visible = advancedOpen,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(start = MmSpacing.card, end = MmSpacing.card, bottom = MmSpacing.sm)) {
+                            MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            MmSwitchRow(
+                                title = when {
+                                    isCardRefund -> "Include in card totals"
+                                    state.isIncome -> "Count in income"
+                                    else -> "Count in spending"
+                                },
+                                subtitle = if (isCardRefund) {
+                                    "Turn off to hide this refund from the card's period totals"
+                                } else {
+                                    "Turn off to keep this out of totals and reports"
+                                },
+                                checked = state.includeInStatistics,
+                                onCheckedChange = viewModel::onIncludeInStatisticsToggle,
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = MmSpacing.md)
+                            )
+                            MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            MmSwitchRow(
+                                title = "Reimbursable",
+                                subtitle = "Track this until someone pays you back",
+                                checked = state.reimbursable,
+                                onCheckedChange = viewModel::onReimbursableToggle,
+                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = MmSpacing.md)
+                            )
+                            MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmTextField(
+                                value = state.notes,
+                                onValueChange = viewModel::onNotesChange,
+                                label = "Notes",
+                                placeholder = "Optional",
+                                singleLine = false,
+                                minLines = 2
+                            )
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmPendingReceiptAttachSection(
+                                pending = state.pendingAttachments,
+                                repository = viewModel.attachmentRepository,
+                                onStaged = viewModel::onAttachmentStaged,
+                                onRemoved = viewModel::onAttachmentRemoved,
+                                enabled = !state.saving
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.height(MmSpacing.md))
-                Row(
+            }
+
+            // One save action, pinned above the keyboard. The top bar no longer duplicates it.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(MmColors.background)
+                    .padding(horizontal = MmSpacing.screen)
+                    .padding(top = MmSpacing.sm, bottom = MmSpacing.md)
+            ) {
+                Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(MmColors.selection, mmSquircle(MmSpacing.radiusRow))
-                        .pressableClick(onClick = onMoreCategories)
-                        .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("More categories", color = MmColors.accent, style = MmType.label)
-                        Text(
-                            "Browse everything or create a custom category",
-                            style = MmType.caption,
-                            color = MmColors.textSecondary
-                        )
-                    }
-                    Icon(Icons.Filled.ChevronRight, contentDescription = "More categories", tint = MmColors.accent)
+                        .height(0.7.dp)
+                        .background(MmColors.divider.copy(alpha = 0.75f))
+                )
+                Spacer(Modifier.height(MmSpacing.md))
+                state.error?.let {
+                    Text(
+                        it,
+                        color = MmColors.expense,
+                        style = MmType.caption,
+                        modifier = Modifier.padding(bottom = MmSpacing.sm)
+                    )
                 }
-            }
-
-            MmCard {
-                MmSwitchRow(
-                    title = when {
-                        isCardRefund -> "Include in card totals"
-                        state.isIncome -> "Count in income"
-                        else -> "Count in spending"
+                MmPrimaryButton(
+                    text = when {
+                        state.saving -> "Saving…"
+                        isCardRefund -> "Record refund"
+                        state.isIncome -> "Save income"
+                        else -> "Save transaction"
                     },
-                    subtitle = if (isCardRefund) {
-                        "Turn off to hide this refund from the card's period totals"
-                    } else {
-                        "Turn off to keep this out of totals and reports"
-                    },
-                    checked = state.includeInStatistics,
-                    onCheckedChange = viewModel::onIncludeInStatisticsToggle
-                )
-                MmSwitchRow(
-                    title = "Reimbursable",
-                    subtitle = "Track this until someone pays you back",
-                    checked = state.reimbursable,
-                    onCheckedChange = viewModel::onReimbursableToggle
-                )
-                Spacer(Modifier.height(MmSpacing.sm))
-                MmTextField(
-                    value = state.notes,
-                    onValueChange = viewModel::onNotesChange,
-                    label = "Notes",
-                    placeholder = "Optional",
-                    singleLine = false,
-                    minLines = 2
-                )
-            }
-
-            MmCard {
-                MmPendingReceiptAttachSection(
-                    pending = state.pendingAttachments,
-                    repository = viewModel.attachmentRepository,
-                    onStaged = viewModel::onAttachmentStaged,
-                    onRemoved = viewModel::onAttachmentRemoved,
-                    enabled = !state.saving
-                )
-            }
-
-            state.error?.let {
-                Text(it, color = MmColors.expense, style = MmType.caption)
-            }
-
-            MmPrimaryButton(
-                text = "Save transaction",
-                onClick = { viewModel.save(entryPoint) },
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            )
-
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = MmColors.textSecondary, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(MmSpacing.sm))
-                Text(
-                    "Tip: use a transfer to move money between your own accounts.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
+                    onClick = { viewModel.save(entryPoint) },
+                    enabled = !state.saving,
+                    loading = state.saving,
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
                 )
             }
         }
-      }
-          MoneyManagerTopBar(
-              title = title,
-              subtitle = if (isCash) "Cash" else selectedAccount?.nickname?.ifBlank { selectedAccount.institutionName }
-                  ?: "Choose an account before saving",
-              onBack = onBack,
-              glassChrome = false,
-              actions = {
-                  MmTopBarAction(
-                      icon = Icons.Filled.Check,
-                      contentDescription = "Save transaction",
-                      onClick = { viewModel.save(entryPoint) }
-                  )
-              },
-              modifier = Modifier.fillMaxWidth().overlayWithoutLayoutSpace()
-                  .onSizeChanged { headerHeightPx = it.height }
-          )
+
+        MoneyManagerTopBar(
+            title = title,
+            subtitle = if (isCash) "Cash" else selectedAccount?.nickname?.ifBlank { selectedAccount.institutionName }
+                ?: "Choose an account before saving",
+            onBack = onBack,
+            glassChrome = false,
+            modifier = Modifier.fillMaxWidth().overlayWithoutLayoutSpace()
+                .onSizeChanged { headerHeightPx = it.height }
+        )
     }
 
     if (accountPickerOpen && !isCash) {
@@ -440,5 +568,93 @@ fun AddTransactionScreen(
             },
             onDismiss = { accountPickerOpen = false }
         )
+    }
+}
+
+@Composable
+private fun DirectionTag(
+    label: String,
+    tint: Color,
+    icon: androidx.compose.ui.graphics.vector.ImageVector
+) {
+    Row(
+        Modifier
+            .clip(mmSquircle(10.dp))
+            .background(tint.copy(alpha = 0.10f))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
+        Text(
+            label,
+            fontSize = 9.sp,
+            lineHeight = 12.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.8.sp,
+            color = tint
+        )
+    }
+}
+
+/**
+ * The account row inside the grouped details card. Cash is read-only and explicitly says so;
+ * a bank or card row is a full-width target with a trailing affordance.
+ */
+@Composable
+private fun AccountRow(
+    isCash: Boolean,
+    selectedAccountLabel: String,
+    subtitle: String,
+    missing: Boolean,
+    onClick: (() -> Unit)?
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(mmSquircle(14.dp))
+            .then(
+                if (onClick != null) {
+                    Modifier.pressableClick(onClick = onClick)
+                } else Modifier
+            )
+            .padding(vertical = MmSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        MmIconBadge(
+            icon = if (isCash) Icons.Filled.Payments else Icons.Filled.AccountBalanceWallet,
+            tint = if (missing) MmColors.expense else MmColors.textSecondary,
+            size = 38.dp
+        )
+        Spacer(Modifier.width(MmSpacing.md))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (isCash) "Pay with" else "Account",
+                style = MmType.caption,
+                color = MmColors.textSecondary
+            )
+            Text(
+                selectedAccountLabel,
+                style = MmType.body,
+                fontWeight = FontWeight.SemiBold,
+                color = if (missing) MmColors.expense else MmColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                style = MmType.caption,
+                color = MmColors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onClick != null) {
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = "Change account",
+                tint = MmColors.textSecondary
+            )
+        }
     }
 }

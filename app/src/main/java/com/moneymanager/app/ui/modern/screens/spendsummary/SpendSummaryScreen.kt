@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,6 +66,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmInsetDivider
 import com.moneymanager.app.ui.components.FinanceArtwork
 import com.moneymanager.app.ui.modern.screens.categories.CategoryVisual
 import com.moneymanager.app.ui.components.MmEmptyState
@@ -325,13 +327,11 @@ fun SpendSummaryScreen(
                     }
                 }
 
-                items(rows, key = { "${it.categoryId ?: -1L}:${it.name}" }) { row ->
-                    SpendCategoryCard(
-                        row = row,
-                        fraction = if (row.total > 0L && positiveCategoryTotal > 0L) {
-                            row.total.toFloat() / positiveCategoryTotal.toFloat()
-                        } else 0f,
-                        onClick = {
+                item {
+                    SpendCategoryGroup(
+                        rows = rows,
+                        positiveTotal = positiveCategoryTotal,
+                        onRowClick = { row ->
                             when {
                                 row.categoryId != null -> onCategoryClick(row.categoryId)
                                 !row.rawCategoryName.isNullOrBlank() -> onRawCategoryClick(row.rawCategoryName)
@@ -419,7 +419,9 @@ private fun SpendOverviewCard(
                 color = MmColors.textPrimary
             )
             Spacer(Modifier.weight(1f))
-            Text("Tap a category to inspect", style = MmType.caption, color = MmColors.textTertiary)
+            if (rows.isNotEmpty()) {
+                Text("Tap a category to inspect", style = MmType.caption, color = MmColors.textTertiary)
+            }
         }
     }
 }
@@ -700,43 +702,82 @@ internal fun SummaryMonthBar(
 }
 
 @Composable
-private fun SpendCategoryCard(
+private fun SpendCategoryGroup(
+    rows: List<SpendCategoryRow>,
+    positiveTotal: Long,
+    onRowClick: (SpendCategoryRow) -> Unit
+) {
+    val shape = mmSquircle(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MmColors.surface)
+            .border(0.8.dp, MmColors.outline.copy(alpha = 0.38f), shape)
+    ) {
+        rows.forEachIndexed { index, row ->
+            if (index > 0) {
+                MmInsetDivider(startIndent = 54.dp, endIndent = MmSpacing.card)
+            }
+            SpendCategoryRowCompact(
+                row = row,
+                fraction = if (row.total > 0L && positiveTotal > 0L) {
+                    row.total.toFloat() / positiveTotal.toFloat()
+                } else 0f,
+                onClick = { onRowClick(row) }
+            )
+        }
+    }
+}
+
+/**
+ * One line of the grouped breakdown. The icon, name, amount, share and progress bar share a
+ * single quiet row: the report reads as a ledger, not as a stack of identical cards.
+ */
+@Composable
+private fun SpendCategoryRowCompact(
     row: SpendCategoryRow,
     fraction: Float,
     onClick: () -> Unit
 ) {
     val color = parseColor(row.colorHex)
     val isCredit = row.total < 0L
-    MmCard(
-        onClick = onClick,
-        contentPadding = PaddingValues(horizontal = MmSpacing.md, vertical = MmSpacing.md)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .pressableClick(onClick = onClick)
+            .padding(horizontal = MmSpacing.card, vertical = MmSpacing.md),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(mmSquircle(18.dp)).background(Brush.linearGradient(listOf(color.copy(alpha = 0.28f), color.copy(alpha = 0.08f)))).padding(2.dp), contentAlignment = Alignment.Center) {
-                if (row.category != null) {
-                    CategoryVisual(category = row.category, size = 52.dp)
-                } else {
-                    FinanceArtwork(kind = "category_uncategorized", tint = color, modifier = Modifier.size(52.dp))
-                }
+        if (row.category != null) {
+            CategoryVisual(category = row.category, size = 38.dp)
+        } else {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(mmSquircle(13.dp))
+                    .background(color.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                FinanceArtwork(
+                    kind = "category_uncategorized",
+                    tint = color,
+                    modifier = Modifier.size(24.dp)
+                )
             }
-            Spacer(Modifier.width(MmSpacing.md))
-            Column(Modifier.weight(1f)) {
+        }
+        Spacer(Modifier.width(MmSpacing.md))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     row.name,
-                    style = MmType.body.copy(fontWeight = FontWeight.SemiBold),
+                    style = MmType.body.copy(fontWeight = FontWeight.Medium),
                     color = MmColors.textPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
-                Spacer(Modifier.height(8.dp))
-                if (!isCredit) {
-                    MmProgressBar(fraction = fraction, color = color, height = 6.dp)
-                } else {
-                    Text("Net credit this month", style = MmType.caption, color = MmColors.income)
-                }
-            }
-            Spacer(Modifier.width(MmSpacing.md))
-            Column(horizontalAlignment = Alignment.End) {
+                Spacer(Modifier.width(MmSpacing.sm))
                 Text(
                     MoneyFormat.rupeesNoDecimals(Money(row.total)),
                     style = MmType.amountRow,
@@ -745,11 +786,26 @@ private fun SpendCategoryCard(
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    if (isCredit) "Credit" else String.format(Locale.US, "%.0f%%", fraction * 100f),
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
+            }
+            Spacer(Modifier.height(6.dp))
+            if (isCredit) {
+                Text("Net credit this month", style = MmType.caption, color = MmColors.income)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MmProgressBar(
+                        fraction = fraction,
+                        color = color,
+                        height = 5.dp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(MmSpacing.sm))
+                    Text(
+                        String.format(Locale.US, "%.0f%%", fraction * 100f),
+                        style = MmType.caption,
+                        color = MmColors.textTertiary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }

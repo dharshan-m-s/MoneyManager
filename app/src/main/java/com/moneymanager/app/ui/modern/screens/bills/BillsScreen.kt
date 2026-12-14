@@ -822,9 +822,11 @@ private fun BillCard(
         statusText = "Partly paid"
         statusColor = if (overdue) MmColors.expense else MmColors.warning
     } else if (next != null) {
-        statusText = if (overdue) "${-daysUntilDue} days overdue" else {
-            val days = daysUntilDue
-            if (days == 1L) "1 day to pay" else "$days days to pay"
+        statusText = when {
+            overdue -> if (daysUntilDue == -1L) "Overdue by 1 day" else "Overdue by ${-daysUntilDue} days"
+            daysUntilDue == 0L -> "Due today"
+            daysUntilDue == 1L -> "Due tomorrow"
+            else -> "Due in $daysUntilDue days"
         }
         statusColor = if (overdue) MmColors.expense else MmColors.warning
     } else {
@@ -926,15 +928,21 @@ private fun BillCard(
                 Text(
                     MoneyFormat.rupeesNoDecimals(Money(amountRemainingMinor)),
                     style = MmType.amountRow,
-                color = when {
-                    overdue -> MmColors.expense
-                    paid -> MmColors.income
-                    else -> MmColors.textPrimary
-                }
-            )
-                MmPill(statusText, tint = statusColor, filled = true)
+                    color = when {
+                        overdue -> MmColors.expense
+                        paid -> MmColors.income
+                        else -> MmColors.textPrimary
+                    }
+                )
                 Text(displayDate, style = MmType.caption, color = MmColors.textSecondary, maxLines = 1)
             }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                MmPill(statusText, tint = statusColor, filled = true)
+                if (paid) {
+                    Text("Settled", style = MmType.caption, color = MmColors.textTertiary, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.width(MmSpacing.sm))
             Icon(Icons.Filled.ChevronRight, contentDescription = "Open bill", tint = MmColors.textTertiary)
         }
 

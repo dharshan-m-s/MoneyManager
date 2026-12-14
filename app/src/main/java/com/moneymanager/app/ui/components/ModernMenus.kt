@@ -2,49 +2,74 @@ package com.moneymanager.app.ui.components
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,6 +85,8 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
+import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 
 /**
@@ -407,20 +434,234 @@ fun MmMenuTile(
 enum class MmMenuHorizontalAlignment { Start, Center, End }
 
 /**
+ * A live menu produced by [MmAnchoredMenu]. The entry is owned by [MmAnchoredMenuHostState]
+ * and rendered in the app's main window, which is what lets the panel sample the real page
+ * backdrop through [mmMenuFrost]. A separate popup window cannot read that render layer.
+ */
+@Stable
+class MmAnchoredMenuEntry internal constructor(
+    val id: Int,
+    initialAnchor: Rect,
+    val width: Dp,
+    val alignment: MmMenuHorizontalAlignment,
+    private val onDismissRequested: () -> Unit
+) {
+    internal var anchor by mutableStateOf(initialAnchor)
+    internal var content: @Composable ColumnScope.() -> Unit by mutableStateOf({})
+    var visible by mutableStateOf(true)
+        internal set
+    private var notified = false
+
+    /** Plays the exit animation; [notify] is false when the caller already closed the menu. */
+    internal fun close(notify: Boolean) {
+        if (notify && !notified) {
+            notified = true
+            onDismissRequested()
+        }
+        visible = false
+    }
+}
+
+/**
+ * Registry for in-window anchored menus. ModernRoot owns one instance and renders
+ * [MmAnchoredMenuHostLayer] above the page and the floating dock, inside the glass backdrop
+ * provider. Screens do not need to know any of this: [MmAnchoredMenu] finds the host through
+ * [LocalMmAnchoredMenuHost] and falls back to an anchored Popup only when no host exists.
+ */
+@Stable
+class MmAnchoredMenuHostState {
+    internal val entries = mutableStateListOf<MmAnchoredMenuEntry>()
+    private var nextId = 0
+
+    internal fun show(
+        anchor: Rect,
+        width: Dp,
+        alignment: MmMenuHorizontalAlignment,
+        onDismiss: () -> Unit
+    ): MmAnchoredMenuEntry {
+        // Only one menu can be open at a time; closing an older one without notifying its
+        // owner prevents a stale `expanded` flag from fighting the new menu.
+        entries.toList().forEach { it.close(notify = false) }
+        val entry = MmAnchoredMenuEntry(nextId++, anchor, width, alignment, onDismiss)
+        entries.add(entry)
+        return entry
+    }
+
+    internal fun close(id: Int, notify: Boolean) {
+        entries.firstOrNull { it.id == id }?.close(notify)
+    }
+
+    internal fun remove(id: Int) {
+        entries.removeAll { it.id == id }
+    }
+
+    internal fun updateAnchor(id: Int, anchor: Rect) {
+        entries.firstOrNull { it.id == id }?.anchor = anchor
+    }
+
+    /** Dismisses every open menu, e.g. when the user navigates away. */
+    fun dismissAll() {
+        entries.toList().forEach { it.close(notify = true) }
+    }
+}
+
+val LocalMmAnchoredMenuHost = staticCompositionLocalOf<MmAnchoredMenuHostState?> { null }
+
+private val nextMenuId = AtomicInteger(0)
+
+/**
+ * Draws every registered anchored menu above the host's content. Place this once in the
+ * root, inside the same composition that provides the live glass backdrop.
+ */
+@Composable
+fun MmAnchoredMenuHostLayer(
+    state: MmAnchoredMenuHostState,
+    modifier: Modifier = Modifier
+) {
+    val entries = state.entries
+    val active = entries.lastOrNull { it.visible }
+    BackHandler(enabled = active != null) { active?.close(notify = true) }
+    if (entries.isEmpty()) return
+
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing.asPaddingValues()
+    val topInset = insets.calculateTopPadding()
+    val bottomInset = insets.calculateBottomPadding()
+    Box(
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInWindow() }
+    ) {
+        entries.toList().forEach { entry ->
+            key(entry.id) {
+                MmAnchoredMenuOverlay(
+                    entry = entry,
+                    hostOrigin = origin,
+                    topInset = topInset,
+                    bottomInset = bottomInset,
+                    onFinished = { state.remove(entry.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.MmAnchoredMenuOverlay(
+    entry: MmAnchoredMenuEntry,
+    hostOrigin: Offset,
+    topInset: Dp,
+    bottomInset: Dp,
+    onFinished: () -> Unit
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (entry.visible) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 640f),
+        label = "mmMenuGrow"
+    )
+    LaunchedEffect(entry.visible) {
+        if (!entry.visible) {
+            delay(220)
+            onFinished()
+        }
+    }
+    val colors = mmMenuColors()
+    // A small popup does not need to push the whole page back. A whisper of dimming anchors
+    // it without the heavy full-screen scrim that made every sort tap feel like a modal.
+    val scrimAlpha = if (colors.dark) 0.12f else 0.045f
+
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = progress.coerceIn(0f, 1f) }
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    // A plain pointer handler rather than clickable: the dismiss layer must not
+                    // become a TalkBack stop of its own. Back and the menu rows remain the
+                    // accessible ways in and out.
+                    .pointerInput(entry.id) {
+                        detectTapGestures { entry.close(notify = true) }
+                    }
+            )
+            Box(Modifier.semantics { paneTitle = "Menu" }) {
+                MmMenuPanel(width = entry.width, frost = true, colors = colors) {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        entry.content(this)
+                    }
+                }
+            }
+        }
+    ) { measurables, constraints ->
+        val widthPx = constraints.maxWidth
+        val heightPx = constraints.maxHeight
+        val marginPx = 12.dp.roundToPx()
+        val gapPx = 6.dp.roundToPx()
+        val topLimit = (topInset.toPx() + 10.dp.toPx()).roundToInt().coerceAtLeast(marginPx)
+        val bottomLimit = (heightPx - bottomInset.toPx() - 10.dp.toPx())
+            .roundToInt()
+            .coerceAtLeast(marginPx + 1)
+        val scrim = measurables[0].measure(Constraints.fixed(widthPx, heightPx))
+        val panel = measurables[1].measure(
+            Constraints(
+                minWidth = 0,
+                maxWidth = (widthPx - marginPx * 2).coerceAtLeast(0),
+                minHeight = 0,
+                maxHeight = (bottomLimit - topLimit).coerceAtLeast(0)
+            )
+        )
+        // Anchor bounds are captured in window coordinates; the host may be inset from the
+        // window origin, so translate them into this layer's coordinate space.
+        val anchor = entry.anchor.translate(-hostOrigin.x, -hostOrigin.y)
+        val hasAnchor = !(anchor == Rect.Zero || anchor.width <= 0f || anchor.height <= 0f)
+        val rawX = when (entry.alignment) {
+            MmMenuHorizontalAlignment.Start -> anchor.left
+            MmMenuHorizontalAlignment.Center -> anchor.center.x - panel.width / 2f
+            MmMenuHorizontalAlignment.End -> anchor.right - panel.width
+        }
+        val lowest = (widthPx - marginPx - panel.width).coerceAtLeast(marginPx)
+        val x = if (hasAnchor) rawX.roundToInt().coerceIn(marginPx, lowest)
+        else (widthPx - panel.width) / 2
+        val hangsDown = !hasAnchor || anchor.center.y < topLimit + (bottomLimit - topLimit) / 2f
+        val y = when {
+            !hasAnchor -> topLimit
+            hangsDown -> (anchor.bottom.toInt() + gapPx).coerceIn(topLimit, bottomLimit - panel.height)
+            else -> (anchor.top.toInt() - gapPx - panel.height).coerceIn(topLimit, bottomLimit - panel.height)
+        }
+        val originX = when (entry.alignment) {
+            MmMenuHorizontalAlignment.Start -> 0f
+            MmMenuHorizontalAlignment.Center -> 0.5f
+            MmMenuHorizontalAlignment.End -> 1f
+        }
+        layout(widthPx, heightPx) {
+            scrim.place(0, 0)
+            panel.placeWithLayer(x, y) {
+                alpha = progress.coerceIn(0f, 1f)
+                val scale = 0.88f + 0.12f * progress
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(originX, if (hangsDown) 0f else 1f)
+            }
+        }
+    }
+}
+
+/**
  * A menu hung off a trigger, grown out of the corner nearest that trigger.
  *
- * This is the app's replacement for Material's [androidx.compose.material.DropdownMenu]. It keeps
- * the reference's interaction model: a full-window scrim that pushes the page back and dismisses
- * on an outside tap; a panel that lines its trailing edge up with the trigger; and a critically
- * damped scale out of the corner nearest the button, so a menu opened near the top grows down and
- * one near the bottom grows up.
+ * The normal implementation is an in-window overlay owned by ModernRoot: the panel stays in
+ * the main window, so it can sample the live page backdrop for its frost, follows the trigger
+ * while the page scrolls, and dismisses on an outside tap or Back. The overlay is not a new
+ * accessibility window, so the trigger and the page remain in the same focus order.
  *
- * The panel is hosted in its own window. The app's frost is a [`LayerBackdrop`] recording that
- * belongs to the main window; a second window cannot sample that render node, so asking for
- * frost here would produce an empty or stale mirror. The popup therefore uses the solid
- * charcoal/porcelain slab — the same silhouette, rim and pressed treatment as the frosted
- * menus, just opaque. The menu still scales from the trigger corner and fades with the scrim,
- * so it reads as anchored rather than as a second sheet.
+ * A screen composed outside that root (a preview, a test harness, a legacy activity) falls back
+ * to an anchored Popup with the same geometry, growth and dismissal model. That popup uses the
+ * solid menu slab because a second window cannot read the main window's backdrop layer.
  */
 @Composable
 fun MmAnchoredMenu(
@@ -432,9 +673,69 @@ fun MmAnchoredMenu(
     horizontalAlignment: MmMenuHorizontalAlignment = MmMenuHorizontalAlignment.End,
     trigger: @Composable () -> Unit
 ) {
-    Box(modifier) { trigger() }
+    val host = LocalMmAnchoredMenuHost.current
+    var anchor by remember { mutableStateOf(Rect.Zero) }
+    val latestContent = rememberUpdatedState(menuContent)
+    val latestDismiss = rememberUpdatedState(onDismiss)
+    val entry = remember { mutableStateOf<MmAnchoredMenuEntry?>(null) }
+    val id = remember { nextMenuId.getAndIncrement() }
 
-    val density = LocalDensity.current
+    Box(
+        modifier.onGloballyPositioned { coordinates ->
+            val bounds = coordinates.boundsInWindow()
+            if (bounds != anchor) {
+                anchor = bounds
+                entry.value?.anchor = bounds
+            }
+        }
+    ) { trigger() }
+
+    if (host == null) {
+        LegacyPopupAnchoredMenu(
+            expanded = expanded,
+            onDismiss = onDismiss,
+            width = width,
+            horizontalAlignment = horizontalAlignment,
+            menuContent = menuContent
+        )
+        return
+    }
+
+    SideEffect {
+        if (expanded) {
+            val open = entry.value
+            if (open == null) {
+                val created = host.show(anchor, width, horizontalAlignment) {
+                    latestDismiss.value()
+                }
+                created.content = { latestContent.value(this) }
+                entry.value = created
+            }
+        } else {
+            entry.value?.let {
+                host.close(it.id, notify = false)
+                entry.value = null
+            }
+        }
+    }
+    DisposableEffect(host, id) {
+        onDispose { host.remove(id) }
+    }
+}
+
+/**
+ * Fallback used only when no in-window host is available. It keeps the original Popup
+ * geometry and behaviour, but deliberately asks for the solid slab: the frost cannot cross
+ * a window boundary safely.
+ */
+@Composable
+private fun LegacyPopupAnchoredMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    width: Dp,
+    horizontalAlignment: MmMenuHorizontalAlignment,
+    menuContent: @Composable ColumnScope.() -> Unit
+) {
     val anchor = remember { MmMenuAnchor() }
     val provider = remember {
         object : PopupPositionProvider {
@@ -444,8 +745,6 @@ fun MmAnchoredMenu(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize
             ): IntOffset {
-                // The popup itself fills the window; the bounds are captured here so the panel can
-                // be placed against the trigger inside the scrim.
                 anchor.bounds = anchorBounds
                 anchor.window = windowSize
                 return IntOffset.Zero
@@ -457,10 +756,9 @@ fun MmAnchoredMenu(
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 640f),
         label = "mmMenuGrow"
     )
-    // Keep the popup composed while it plays its way out, then let it go.
     if (!expanded && progress <= 0.01f) return
     val colors = mmMenuColors()
-    val scrimAlpha = if (colors.dark) 0.26f else 0.13f
+    val scrimAlpha = if (colors.dark) 0.20f else 0.10f
 
     Popup(
         popupPositionProvider = provider,
@@ -487,14 +785,18 @@ fun MmAnchoredMenu(
                         )
                 )
                 Box(
-                    Modifier.clickable(
+                    Modifier.semantics { paneTitle = "Menu" }.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {}
                     )
                 ) {
                     MmMenuPanel(width = width, frost = false, colors = colors) {
-                        menuContent()
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                        ) { menuContent() }
                     }
                 }
             }
@@ -523,8 +825,6 @@ fun MmAnchoredMenu(
                 (widthPx - marginPx - panel.width).coerceAtLeast(marginPx)
             )
             val lowest = (heightPx - marginPx - panel.height).coerceAtLeast(marginPx)
-            // A trigger in the top half grows the panel down from its top corner; one lower down
-            // settles at the bottom and grows from its bottom corner.
             val hangsDown = bounds.center.y.toFloat() < heightPx / 2f
             val y = when {
                 bounds == androidx.compose.ui.unit.IntRect.Zero -> marginPx

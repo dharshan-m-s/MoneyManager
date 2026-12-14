@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -54,6 +55,7 @@ import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmEmptyState
 import com.moneymanager.app.ui.components.MmIconBadge
+import com.moneymanager.app.ui.components.MmInsetDivider
 import com.moneymanager.app.ui.components.MmLegendDot
 import com.moneymanager.app.ui.components.MmProgressBar
 import com.moneymanager.app.ui.components.MoneyFormat
@@ -113,58 +115,52 @@ fun BudgetScreen(
             verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
         ) {
             MmCard(
-                contentPadding = PaddingValues(horizontal = MmSpacing.xl, vertical = MmSpacing.xl),
+                contentPadding = PaddingValues(MmSpacing.xl),
                 backgroundColor = MmColors.surfaceElevated
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MmIconBadge(icon = Icons.Filled.MonetizationOn, tint = statusColor, size = 48.dp)
-                    Spacer(Modifier.padding(start = MmSpacing.md))
+                    MmIconBadge(icon = Icons.Filled.MonetizationOn, tint = statusColor, size = 46.dp)
+                    Spacer(Modifier.width(MmSpacing.md))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (budget > 0L) "This month" else "No budget set",
-                            style = MmType.label,
-                            color = MmColors.textSecondary
+                            if (budget > 0L) "MONTHLY BUDGET" else "NO BUDGET SET",
+                            style = MmType.caption.copy(
+                                fontSize = 9.sp,
+                                letterSpacing = 1.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MmColors.textTertiary
                         )
                         Text(
-                            if (budget > 0L) MoneyFormat.rupeesNoDecimals(Money(budget)) else "Set a limit below",
-                            style = MmType.amountLarge,
+                            if (budget > 0L) MoneyFormat.rupeesNoDecimals(Money(budget))
+                            else "Set a limit below",
+                            style = if (budget > 0L) MmType.amountLarge else MmType.sectionTitle,
                             color = MmColors.textPrimary
                         )
                     }
+                    if (budget > 0L) {
+                        BudgetStatusPill(progress = progress, tint = statusColor)
+                    }
                 }
+                Spacer(Modifier.height(MmSpacing.lg))
                 if (budget > 0L) {
-                    Spacer(Modifier.height(MmSpacing.md))
-                    Box(contentAlignment = Alignment.Center) {
-                        val animatedProgress by animateFloatAsState(
-                            targetValue = progress.coerceIn(0f, 1f),
-                            animationSpec = tween(durationMillis = 700),
-                            label = "budgetRing"
-                        )
-                        val trackColor = MmColors.divider
-                        Canvas(Modifier.size(64.dp)) {
-                            val stroke = 8f
-                            drawArc(
-                                color = trackColor,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = statusColor,
-                                startAngle = -90f,
-                                sweepAngle = animatedProgress * 360f,
-                                useCenter = false,
-                                style = Stroke(width = stroke, cap = StrokeCap.Round)
-                            )
-                        }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "${(progress * 100).toInt()}%",
-                            style = MmType.label,
-                            fontWeight = FontWeight.Bold,
-                            color = statusColor
+                            "SPENT ${MoneyFormat.rupeesNoDecimals(Money(spendThisMonth))}",
+                            style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
+                            color = MmColors.textTertiary,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "${(progress * 100).toInt()}% of ${MoneyFormat.rupeesNoDecimals(Money(budget))}",
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            maxLines = 1
                         )
                     }
+                    Spacer(Modifier.height(7.dp))
+                    MmProgressBar(fraction = progress.coerceIn(0f, 1f), color = statusColor, height = 8.dp)
                     Spacer(Modifier.height(MmSpacing.sm))
                     Text(
                         when {
@@ -176,15 +172,37 @@ fun BudgetScreen(
                         style = MmType.label,
                         color = statusColor
                     )
+                } else {
+                    Text(
+                        "A monthly limit turns this into a live gauge, and makes \"Safe to spend\" " +
+                            "reflect what is genuinely left.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
                 }
+                Spacer(Modifier.height(MmSpacing.lg))
+                MmInsetDivider(startIndent = 0.dp, endIndent = 0.dp)
                 Spacer(Modifier.height(MmSpacing.md))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                    BudgetStat("Spent", Money(spendThisMonth), MmColors.expense, Modifier.weight(1f))
-                    BudgetStat(
-                        if (remaining >= 0L) "Remaining" else "Over by",
-                        Money(if (remaining >= 0L) remaining else -remaining),
-                        statusColor,
-                        Modifier.weight(1f)
+                // Two figures on one quiet line rather than two nested stat cards inside the
+                // hero, which made a single budget look like a dashboard of its own.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BudgetFigure(
+                        label = "Spent",
+                        amount = Money(spendThisMonth),
+                        tint = MmColors.expense,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .width(0.7.dp)
+                            .height(34.dp)
+                            .background(MmColors.divider)
+                    )
+                    BudgetFigure(
+                        label = if (remaining >= 0L) "Remaining" else "Over by",
+                        amount = Money(if (remaining >= 0L) remaining else -remaining),
+                        tint = statusColor,
+                        modifier = Modifier.weight(1f).padding(start = MmSpacing.lg)
                     )
                 }
             }
@@ -248,19 +266,39 @@ fun BudgetScreen(
 }
 
 @Composable
-private fun BudgetStat(label: String, amount: Money, tint: Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .background(MmColors.surfaceMuted, mmSquircle(MmSpacing.radiusRow))
-            .padding(MmSpacing.md)
-    ) {
-        Text(label, style = MmType.caption, color = MmColors.textSecondary)
+private fun BudgetStatusPill(progress: Float, tint: Color) {
+    val label = when {
+        progress < 0.75f -> "ON TRACK"
+        progress < 1f -> "NEAR LIMIT"
+        progress <= 1.01f -> "AT LIMIT"
+        else -> "OVER BUDGET"
+    }
+    Text(
+        label,
+        style = MmType.caption.copy(
+            fontSize = 9.sp,
+            letterSpacing = 0.7.sp,
+            fontWeight = FontWeight.Bold
+        ),
+        color = tint,
+        maxLines = 1,
+        modifier = Modifier
+            .background(tint.copy(alpha = 0.11f), mmSquircle(10.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun BudgetFigure(label: String, amount: Money, tint: Color, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(label, style = MmType.caption, color = MmColors.textSecondary, maxLines = 1)
         Spacer(Modifier.height(3.dp))
         Text(
             MoneyFormat.rupeesNoDecimals(amount),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            color = tint
+            style = MmType.amountRow,
+            color = tint,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

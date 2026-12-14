@@ -3,6 +3,11 @@ package com.moneymanager.app.ui.components
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.material.TextFieldDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ArrowDropUp
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
@@ -142,15 +148,17 @@ fun MmAmountHero(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    label: String = "Amount"
+    label: String? = "Amount"
 ) {
     Column(modifier.fillMaxWidth()) {
-        Text(
-            label,
-            style = MmType.label,
-            color = MmColors.textSecondary,
-            modifier = Modifier.padding(start = 3.dp, bottom = 4.dp)
-        )
+        if (!label.isNullOrBlank()) {
+            Text(
+                label,
+                style = MmType.label,
+                color = MmColors.textSecondary,
+                modifier = Modifier.padding(start = 3.dp, bottom = 4.dp)
+            )
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("₹", style = MmType.amountHero, color = MmColors.textSecondary)
             BasicTextField(
@@ -347,6 +355,139 @@ private fun PickerRow(
                 tint = MmColors.accent,
                 modifier = Modifier.size(20.dp)
             )
+        }
+    }
+}
+
+/**
+ * A picker that opens inside the current form instead of stacking a second modal sheet on top
+ * of the one the user is already in. Used by the ledger filter sheet, where a separate dialog
+ * would hide the draft filters, add a second scrim and make Back feel ambiguous.
+ *
+ * The trigger is a normal field; the expanded list is capped in height, searchable for long
+ * collections and collapses automatically after a choice.
+ */
+@Composable
+fun MmInlinePickerField(
+    label: String,
+    value: String,
+    options: List<MmOption>,
+    selectedId: Long?,
+    onSelect: (Long?) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "Any",
+    allowNone: Boolean = false,
+    noneLabel: String = "None",
+    searchHint: String = "Search"
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(query, options) {
+        val q = query.trim()
+        if (q.isBlank()) options else options.filter {
+            it.label.contains(q, ignoreCase = true) ||
+                (it.subtitle?.contains(q, ignoreCase = true) == true)
+        }
+    }
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            label,
+            style = MmType.label,
+            color = MmColors.textSecondary,
+            modifier = Modifier.padding(start = 3.dp, bottom = 6.dp)
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(mmFieldShape)
+                .background(MmColors.surfaceContainer)
+                .border(
+                    0.8.dp,
+                    if (expanded) MmColors.accent.copy(alpha = 0.55f)
+                    else MmColors.outline.copy(alpha = 0.34f),
+                    mmFieldShape
+                )
+                .pressableClick {
+                    expanded = !expanded
+                    if (!expanded) query = ""
+                }
+                .padding(horizontal = MmSpacing.md, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                value.ifBlank { placeholder },
+                style = MmType.body,
+                color = if (value.isBlank()) MmColors.textTertiary else MmColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                if (expanded) Icons.Filled.ArrowDropUp else Icons.Filled.ArrowDropDown,
+                contentDescription = if (expanded) "Collapse $label" else "Expand $label",
+                tint = if (expanded) MmColors.accent else MmColors.textSecondary
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth()
+                    .clip(mmFieldShape)
+                    .background(MmColors.surface)
+                    .border(0.7.dp, MmColors.outline.copy(alpha = 0.40f), mmFieldShape)
+                    .padding(vertical = MmSpacing.xs)
+            ) {
+                if (options.size > 7) {
+                    MmSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        hint = searchHint,
+                        modifier = Modifier.padding(horizontal = MmSpacing.sm)
+                    )
+                    Spacer(Modifier.height(MmSpacing.xs))
+                }
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 236.dp)) {
+                    if (allowNone) {
+                        item(key = "none") {
+                            PickerRow(
+                                label = noneLabel,
+                                subtitle = null,
+                                selected = selectedId == null
+                            ) {
+                                onSelect(null)
+                                expanded = false
+                            }
+                        }
+                    }
+                    if (filtered.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                "Nothing matches \"$query\".",
+                                style = MmType.caption,
+                                color = MmColors.textSecondary,
+                                modifier = Modifier.padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
+                            )
+                        }
+                    } else {
+                        items(filtered, key = { it.id }) { option ->
+                            PickerRow(
+                                label = option.label,
+                                subtitle = option.subtitle,
+                                selected = option.id == selectedId
+                            ) {
+                                onSelect(option.id)
+                                expanded = false
+                                query = ""
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

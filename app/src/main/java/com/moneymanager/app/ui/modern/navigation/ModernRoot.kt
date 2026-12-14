@@ -73,6 +73,9 @@ import com.moneymanager.app.security.LockMethod
 import com.moneymanager.app.ui.components.MmIconBadge
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmMotion
+import com.moneymanager.app.ui.components.MmAnchoredMenuHostLayer
+import com.moneymanager.app.ui.components.MmAnchoredMenuHostState
+import com.moneymanager.app.ui.components.LocalMmAnchoredMenuHost
 import com.moneymanager.app.ui.components.LocalMmGlassBackdrop
 import com.moneymanager.app.ui.components.LocalMmGlassAutoCaptureAllowed
 import com.moneymanager.app.ui.components.LocalMmGlassEnabled
@@ -246,8 +249,12 @@ fun ModernRoot() {
         onDispose { entry.lifecycle.removeObserver(observer) }
     }
     var overlay by remember { mutableStateOf(DockOverlay.NONE) }
+    // Anchored menus are drawn in the main window so their frost can sample the page. The
+    // registry lives at the root; screens only see it through a composition local.
+    val menuHost = remember { MmAnchoredMenuHostState() }
     androidx.compose.runtime.LaunchedEffect(currentRoute) {
         overlay = DockOverlay.NONE
+        menuHost.dismissAll()
     }
     val dockVisible = currentRoute in DOCK_ROUTES
     val density = LocalDensity.current
@@ -374,6 +381,7 @@ fun ModernRoot() {
                             LocalMmGlassBackdrop provides pageGlassBackdrop,
                             LocalMmGlassAutoCaptureAllowed provides !pageOwnsLiveGlassBackdrop,
                             LocalMmGlassEnabled provides false,
+                            LocalMmAnchoredMenuHost provides menuHost,
                             LocalDockContentPadding provides if (dockVisible) dockContentReservation else 0.dp
                         ) {
                             // Avoid a full-screen transformed RenderNode at rest; only create
@@ -634,6 +642,10 @@ fun ModernRoot() {
                 }
             )
         }
+
+        // Anchored menus sit above the page, the dock and the launcher overlays, and are
+        // inside this backdrop provider so their frost samples the live page.
+        MmAnchoredMenuHostLayer(menuHost)
         }
     }
 }
