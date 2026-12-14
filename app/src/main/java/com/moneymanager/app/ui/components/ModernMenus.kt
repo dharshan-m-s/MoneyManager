@@ -355,10 +355,10 @@ fun MmMenuRow(
 }
 
 /**
- * A compact launcher tile used by the Add and More menus.
+ * Launcher tile used by the Add and More menus.
  *
- * Horizontal icon+label keeps the tile short and readable on narrow phones while preserving
- * an accessible touch target. The glyph tint carries meaning; the plate stays neutral.
+ * [prominent] gives primary actions (Expense/Income) more visual weight without making the
+ * whole launcher huge. The glyph tint carries meaning; the plate stays neutral.
  */
 @Composable
 fun MmMenuTile(
@@ -368,27 +368,43 @@ fun MmMenuTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    prominent: Boolean = false,
+    subtitle: String? = null,
     colors: MmMenuColors = mmMenuColors()
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val view = LocalView.current
     val plateColor = when {
-        selected -> MmColors.surfaceContainerHigh
+        selected -> MmColors.selection
+        prominent -> tint.copy(alpha = if (colors.dark) 0.18f else 0.10f)
         colors.dark -> Color.White.copy(alpha = 0.06f)
         else -> MmColors.surfaceContainer
     }
+    val minHeight = if (prominent) 72.dp else 60.dp
+    val iconBox = if (prominent) 36.dp else 30.dp
+    val iconSize = if (prominent) 20.dp else 17.dp
     Row(
         modifier = modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = minHeight)
             .clip(MenuTileShape)
             .background(
                 when {
                     selected -> MmColors.selection
                     pressed -> colors.pressed
+                    prominent -> tint.copy(alpha = if (colors.dark) 0.10f else 0.06f)
                     colors.dark -> Color.White.copy(alpha = 0.045f)
-                    else -> MmColors.surfaceContainer.copy(alpha = 0.82f)
+                    else -> MmColors.surfaceContainer.copy(alpha = 0.88f)
                 }
+            )
+            .border(
+                width = if (selected || prominent) 0.8.dp else 0.5.dp,
+                color = when {
+                    selected -> MmColors.brand.copy(alpha = 0.28f)
+                    prominent -> tint.copy(alpha = 0.18f)
+                    else -> colors.rim.copy(alpha = 0.7f)
+                },
+                shape = MenuTileShape
             )
             .clickable(
                 interactionSource = interaction,
@@ -402,30 +418,41 @@ fun MmMenuTile(
                 }
                 onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(iconBox)
                 .clip(MenuTileGlyphShape)
                 .background(plateColor)
-                .border(0.6.dp, tint.copy(alpha = 0.16f), MenuTileGlyphShape),
+                .border(0.6.dp, tint.copy(alpha = if (prominent) 0.20f else 0.14f), MenuTileGlyphShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
         }
-        Text(
-            label,
-            fontSize = 13.sp,
-            lineHeight = 17.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MmColors.brand else colors.label,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                label,
+                fontSize = if (prominent) 14.sp else 13.sp,
+                lineHeight = if (prominent) 18.sp else 17.sp,
+                fontWeight = if (selected || prominent) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MmColors.brand else colors.label,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = colors.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 

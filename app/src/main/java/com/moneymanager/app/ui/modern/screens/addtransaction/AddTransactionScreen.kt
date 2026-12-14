@@ -98,6 +98,17 @@ fun AddTransactionScreen(
     val activeCategories = remember(state.categories) { state.categories.filter { it.active } }
     var accountPickerOpen by remember { mutableStateOf(false) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    // Keep the form compact: show a small preview grid, but never hide the selected category
+    // and always provide "View all" for the full searchable browser (no arbitrary cap there).
+    val previewCategories = remember(activeCategories, state.selectedCategoryId) {
+        val limit = 8
+        val base = activeCategories.take(limit).toMutableList()
+        val selected = activeCategories.firstOrNull { it.id == state.selectedCategoryId }
+        if (selected != null && base.none { it.id == selected.id }) {
+            if (base.isNotEmpty()) base[base.lastIndex] = selected else base.add(selected)
+        }
+        base
+    }
 
     LaunchedEffect(entryPoint, preselectedAccountId) {
         viewModel.initialize(entryPoint, preselectedAccountId)
@@ -224,98 +235,8 @@ fun AddTransactionScreen(
                     )
                 }
 
-                // Category is the one classification users change most often: a compact
-                // 4-column grid (no horizontal scroll, no arbitrary 16-item cap) with a clear
-                // "View all" browser for the full set (including custom categories).
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(mmSquircle(24.dp))
-                        .background(MmColors.surface)
-                        .border(0.8.dp, MmColors.outline.copy(alpha = 0.38f), mmSquircle(24.dp))
-                        .padding(vertical = MmSpacing.lg)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Category", style = MmType.sectionTitle, color = MmColors.textPrimary)
-                            Text(
-                                selectedCategory?.name ?: "Tap one to classify this transaction",
-                                style = MmType.caption,
-                                color = if (selectedCategory != null) MmColors.textSecondary else MmColors.textTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            "View all",
-                            style = MmType.caption.copy(fontWeight = FontWeight.SemiBold),
-                            color = MmColors.brand,
-                            modifier = Modifier
-                                .clip(mmSquircle(10.dp))
-                                .pressableClick(onClick = onMoreCategories)
-                                .padding(horizontal = 8.dp, vertical = 6.dp)
-                        )
-                    }
-                    Spacer(Modifier.height(MmSpacing.md))
-                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
-                        val columns = if (maxWidth < 340.dp) 3 else 4
-                        val rows = (activeCategories.size + columns - 1) / columns
-                        Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                            for (row in 0 until rows) {
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
-                                ) {
-                                    for (col in 0 until columns) {
-                                        val index = row * columns + col
-                                        if (index < activeCategories.size) {
-                                            val category = activeCategories[index]
-                                            val selected = category.id == state.selectedCategoryId
-                                            Column(
-                                                Modifier
-                                                    .weight(1f)
-                                                    .clip(mmSquircle(14.dp))
-                                                    .background(if (selected) MmColors.selection else Color.Transparent)
-                                                    .border(
-                                                        1.dp,
-                                                        if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
-                                                        mmSquircle(14.dp)
-                                                    )
-                                                    .pressableClick {
-                                                        if (category.name == "A/c to A/c") onNavigateToTransfer()
-                                                        else viewModel.onCategorySelected(category.id)
-                                                    }
-                                                    .padding(horizontal = 2.dp, vertical = MmSpacing.sm),
-                                                horizontalAlignment = Alignment.CenterHorizontally
-                                            ) {
-                                                CategoryVisual(category = category, size = 36.dp)
-                                                Spacer(Modifier.height(5.dp))
-                                                Text(
-                                                    category.name,
-                                                    fontSize = 11.sp,
-                                                    lineHeight = 14.sp,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = TextAlign.Center,
-                                                    color = if (selected) MmColors.brand else MmColors.textSecondary,
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                                )
-                                            }
-                                        } else {
-                                            Spacer(Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // The fields that are always needed, grouped on one surface with inset rules.
-                // This replaces four separate cards that each repeated their own padding.
+                // Essentials first (per product direction): who/where, account, date/time —
+                // then category. This keeps the factual details above classification.
                 MmCard {
                     MmTextField(
                         value = state.merchant,
@@ -355,6 +276,106 @@ fun AddTransactionScreen(
                         style = MmType.caption,
                         color = MmColors.textTertiary
                     )
+                }
+
+                // Category is the one classification users change most often: a compact
+                // 4-column grid (no horizontal scroll, no arbitrary 16-item cap) with a clear
+                // "View all" browser for the full set (including custom categories).
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(mmSquircle(24.dp))
+                        .background(MmColors.surface)
+                        .border(0.8.dp, MmColors.outline.copy(alpha = 0.38f), mmSquircle(24.dp))
+                        .padding(vertical = MmSpacing.lg)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Category", style = MmType.sectionTitle, color = MmColors.textPrimary)
+                            Text(
+                                selectedCategory?.name ?: "Tap one to classify this transaction",
+                                style = MmType.caption,
+                                color = if (selectedCategory != null) MmColors.textSecondary else MmColors.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            "View all",
+                            style = MmType.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = MmColors.brand,
+                            modifier = Modifier
+                                .clip(mmSquircle(10.dp))
+                                .pressableClick(onClick = onMoreCategories)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(MmSpacing.md))
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
+                        val columns = if (maxWidth < 340.dp) 3 else 4
+                        val gridItems = previewCategories
+                        val rows = (gridItems.size + columns - 1) / columns
+                        Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                            for (row in 0 until rows) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+                                ) {
+                                    for (col in 0 until columns) {
+                                        val index = row * columns + col
+                                        if (index < gridItems.size) {
+                                            val category = gridItems[index]
+                                            val selected = category.id == state.selectedCategoryId
+                                            Column(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .clip(mmSquircle(14.dp))
+                                                    .background(if (selected) MmColors.selection else Color.Transparent)
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
+                                                        mmSquircle(14.dp)
+                                                    )
+                                                    .pressableClick {
+                                                        if (category.name == "A/c to A/c") onNavigateToTransfer()
+                                                        else viewModel.onCategorySelected(category.id)
+                                                    }
+                                                    .padding(horizontal = 2.dp, vertical = MmSpacing.sm),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                CategoryVisual(category = category, size = 36.dp)
+                                                Spacer(Modifier.height(5.dp))
+                                                Text(
+                                                    category.name,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center,
+                                                    color = if (selected) MmColors.brand else MmColors.textSecondary,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (activeCategories.size > previewCategories.size) {
+                            Spacer(Modifier.height(MmSpacing.xs))
+                            Text(
+                                "Showing ${previewCategories.size} of ${activeCategories.size} categories · View all to search the full list",
+                                style = MmType.caption,
+                                color = MmColors.textTertiary,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (isCard) {

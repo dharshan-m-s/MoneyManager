@@ -45,36 +45,61 @@ internal fun ModernAddActionSurface(
     actions: List<AddAction>,
     modifier: Modifier = Modifier,
     title: String = "Add",
-    subtitle: String = "Choose a transaction type",
+    subtitle: String = "Record money in seconds",
     onSelect: (Int) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 320.dp), width = null, colors = colors) {
+    // Wider, comfortable launcher (not cramped). Primary actions get prominence; Transfer is
+    // a deliberate full-width utility row.
+    MmMenuPanel(modifier = modifier.widthIn(max = 360.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MmType.sectionTitle, color = colors.label)
                 Text(subtitle, style = MmType.caption, color = colors.secondaryLabel)
             }
-            actions.chunked(2).forEachIndexed { rowIndex, row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    row.forEachIndexed { columnIndex, action ->
-                        MmMenuTile(
-                            label = action.label,
-                            icon = action.icon,
-                            tint = action.tint,
-                            onClick = { onSelect(rowIndex * 2 + columnIndex) },
-                            modifier = Modifier.weight(1f),
-                            colors = colors
-                        )
-                    }
-                    if (row.size == 1) Spacer(Modifier.weight(1f))
+            // Primary: Expense / Income (prominent)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                actions.take(2).forEachIndexed { index, action ->
+                    MmMenuTile(
+                        label = action.label,
+                        icon = action.icon,
+                        tint = action.tint,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier.weight(1f),
+                        prominent = true,
+                        subtitle = if (index == 0) "Money out" else "Money in",
+                        colors = colors
+                    )
                 }
+            }
+            // Secondary: cash variants
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                actions.drop(2).take(2).forEachIndexed { i, action ->
+                    val index = i + 2
+                    MmMenuTile(
+                        label = action.label,
+                        icon = action.icon,
+                        tint = action.tint,
+                        onClick = { onSelect(index) },
+                        modifier = Modifier.weight(1f),
+                        colors = colors
+                    )
+                }
+            }
+            // Utility: transfer is a distinct action, full width for clarity.
+            actions.getOrNull(4)?.let { transfer ->
+                MmMenuTile(
+                    label = transfer.label,
+                    icon = transfer.icon,
+                    tint = transfer.tint,
+                    onClick = { onSelect(4) },
+                    modifier = Modifier.fillMaxWidth(),
+                    subtitle = "Between your accounts",
+                    colors = colors
+                )
             }
         }
     }
@@ -92,12 +117,12 @@ internal fun ModernMorePopover(
     onSelect: (Destination) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 320.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 340.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("More", style = MmType.sectionTitle, color = colors.label)
                 Text(
                     "Tools, planning and settings",
@@ -108,7 +133,7 @@ internal fun ModernMorePopover(
             moreDestinations.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     row.forEach { destination ->
                         MmMenuTile(

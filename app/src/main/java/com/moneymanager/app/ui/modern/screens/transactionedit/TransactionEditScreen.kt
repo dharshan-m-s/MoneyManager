@@ -210,27 +210,10 @@ fun TransactionEditScreen(
                                     ?: if (state.isTransfer) "Applies to both sides of the transfer" else null
                             )
                         }
-                        Spacer(Modifier.height(MmSpacing.md))
-                        MmDateField(
-                            label = "Date",
-                            epochMillis = state.epochMillis,
-                            onChange = { picked -> viewModel.onField { copy(epochMillis = picked) } },
-                            includeTime = true
-                        )
-                        if (state.dateError != null) {
-                            Text(state.dateError!!, fontSize = 11.sp, color = MmColors.expense, modifier = Modifier.padding(top = 3.dp))
-                        } else if (state.isTransfer) {
-                            Text(
-                                "Applies to both sides of the transfer",
-                                style = MmType.caption,
-                                color = MmColors.textSecondary,
-                                modifier = Modifier.padding(top = 3.dp)
-                            )
-                        }
                         }
                     }
 
-                    // --- What was it ---
+                    // --- What was it (essentials before category) ---
                     MmCard {
                         Text("Details", style = MmType.label, color = MmColors.textSecondary)
                         Spacer(Modifier.height(MmSpacing.md))
@@ -241,13 +224,6 @@ fun TransactionEditScreen(
                             placeholder = "Merchant, person or description"
                         )
                         if (!state.isTransfer) {
-                            Spacer(Modifier.height(MmSpacing.md))
-                            MmPickerField(
-                                label = "Category",
-                                value = categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty(),
-                                placeholder = "Choose a category",
-                                onClick = { categorySheet = true }
-                            )
                             Spacer(Modifier.height(MmSpacing.md))
                             MmPickerField(
                                 label = "Account",
@@ -263,6 +239,32 @@ fun TransactionEditScreen(
                             if (state.accountError != null) {
                                 Text(state.accountError!!, fontSize = 11.sp, color = MmColors.expense, modifier = Modifier.padding(top = 3.dp))
                             }
+                        }
+                        Spacer(Modifier.height(MmSpacing.md))
+                        MmDateField(
+                            label = "Date & time",
+                            epochMillis = state.epochMillis,
+                            onChange = { picked -> viewModel.onField { copy(epochMillis = picked) } },
+                            includeTime = true
+                        )
+                        if (state.dateError != null) {
+                            Text(state.dateError!!, fontSize = 11.sp, color = MmColors.expense, modifier = Modifier.padding(top = 3.dp))
+                        } else if (state.isTransfer) {
+                            Text(
+                                "Applies to both sides of the transfer",
+                                style = MmType.caption,
+                                color = MmColors.textSecondary,
+                                modifier = Modifier.padding(top = 3.dp)
+                            )
+                        }
+                        if (!state.isTransfer) {
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmPickerField(
+                                label = "Category",
+                                value = categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty(),
+                                placeholder = "Choose a category",
+                                onClick = { categorySheet = true }
+                            )
                         }
                         Spacer(Modifier.height(MmSpacing.md))
                         MmPickerField(
