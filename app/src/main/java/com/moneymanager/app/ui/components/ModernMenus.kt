@@ -381,9 +381,9 @@ fun MmMenuTile(
         colors.dark -> Color.White.copy(alpha = 0.06f)
         else -> MmColors.surfaceContainer
     }
-    val minHeight = if (prominent) 72.dp else 60.dp
-    val iconBox = if (prominent) 36.dp else 30.dp
-    val iconSize = if (prominent) 20.dp else 17.dp
+    val minHeight = if (prominent) 76.dp else 64.dp
+    val iconBox = if (prominent) 38.dp else 32.dp
+    val iconSize = if (prominent) 20.dp else 18.dp
     Row(
         modifier = modifier
             .heightIn(min = minHeight)
@@ -432,7 +432,7 @@ fun MmMenuTile(
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 label,
                 fontSize = if (prominent) 14.sp else 13.sp,

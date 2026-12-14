@@ -67,6 +67,7 @@ import com.moneymanager.app.ui.components.MmReceiptAttachSection
 import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
+import com.moneymanager.app.ui.modern.screens.categories.CategorySelectionGrid
 import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
@@ -85,6 +86,9 @@ fun TransactionEditScreen(
     transactionId: Long,
     onBack: () -> Unit,
     onSaved: () -> Unit,
+    onMoreCategories: () -> Unit = {},
+    selectedCategoryIdFromPicker: Long? = null,
+    onConsumeCategorySelection: () -> Unit = {},
     viewModel: TransactionEditViewModel = hiltViewModel()
 ) {
     val state by viewModel.ui.collectAsState()
@@ -97,7 +101,6 @@ fun TransactionEditScreen(
     val snackbarState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
-    var categorySheet by remember { mutableStateOf(false) }
     var accountSheet by remember { mutableStateOf(false) }
     var paymentSheet by remember { mutableStateOf(false) }
     var headerHeightPx by remember { mutableIntStateOf(0) }
@@ -106,6 +109,12 @@ fun TransactionEditScreen(
     }
 
     LaunchedEffect(transactionId) { viewModel.load(transactionId) }
+    LaunchedEffect(selectedCategoryIdFromPicker) {
+        selectedCategoryIdFromPicker?.let {
+            viewModel.onField { copy(categoryId = it) }
+            onConsumeCategorySelection()
+        }
+    }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
     Scaffold(
@@ -257,20 +266,21 @@ fun TransactionEditScreen(
                                 modifier = Modifier.padding(top = 3.dp)
                             )
                         }
-                        if (!state.isTransfer) {
-                            Spacer(Modifier.height(MmSpacing.md))
-                            MmPickerField(
-                                label = "Category",
-                                value = categories.firstOrNull { it.id == state.categoryId }?.name.orEmpty(),
-                                placeholder = "Choose a category",
-                                onClick = { categorySheet = true }
-                            )
-                        }
                         Spacer(Modifier.height(MmSpacing.md))
                         MmPickerField(
                             label = "Payment method",
                             value = paymentTypeLabel(state.paymentType),
                             onClick = { paymentSheet = true }
+                        )
+                    }
+
+                    if (!state.isTransfer) {
+                        CategorySelectionGrid(
+                            categories = categories,
+                            selectedCategoryId = state.categoryId,
+                            onSelect = { id -> viewModel.onField { copy(categoryId = id) } },
+                            onViewAll = onMoreCategories,
+                            onClear = { viewModel.onField { copy(categoryId = null) } }
                         )
                     }
 
@@ -337,21 +347,6 @@ fun TransactionEditScreen(
         }
     }
 
-    if (categorySheet) {
-        MmPickerSheet(
-            title = "Choose category",
-            options = categories.map { MmOption(it.id, it.name, it.kind.name.lowercase()) },
-            selectedId = state.categoryId,
-            onSelect = { option ->
-                viewModel.onField { copy(categoryId = option.id.takeIf { it > 0 }) }
-                categorySheet = false
-            },
-            onDismiss = { categorySheet = false },
-            allowNone = true,
-            noneLabel = "Uncategorised",
-            searchHint = "Search categories"
-        )
-    }
 
     if (accountSheet) {
         MmAccountPickerSheet(

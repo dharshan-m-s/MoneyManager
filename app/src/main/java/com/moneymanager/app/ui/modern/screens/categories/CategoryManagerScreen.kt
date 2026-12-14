@@ -140,7 +140,7 @@ fun CategoryManagerScreen(
                 )
             } else if (selectionMode) {
                 // Picker mode: a responsive grid so every category is visible at once (no hidden
-                // horizontal strip, no 16-item cap). Search above still filters the full set.
+                // horizontal strip, no arbitrary cap). Search above still filters the full set.
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 84.dp),
                     modifier = Modifier.nestedScroll(scrollChrome.connection),

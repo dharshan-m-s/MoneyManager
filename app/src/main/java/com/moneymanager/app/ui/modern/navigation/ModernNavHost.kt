@@ -271,10 +271,15 @@ fun ModernNavHost(
             arguments = listOf(navArgument("transactionId") { type = NavType.LongType })
         ) { backStackEntry ->
             val transactionId = backStackEntry.arguments?.getLong("transactionId") ?: return@composable
+            val selectionFlow = backStackEntry.savedStateHandle.getStateFlow<Long?>("categorySelection", null)
+            val selectedCategoryId by selectionFlow.collectAsState()
             TransactionEditScreen(
                 transactionId = transactionId,
                 onBack = { safeBack() },
-                onSaved = { safeBack() }
+                onSaved = { safeBack() },
+                onMoreCategories = { go(Destination.CategoryPicker.route) },
+                selectedCategoryIdFromPicker = selectedCategoryId,
+                onConsumeCategorySelection = { backStackEntry.savedStateHandle["categorySelection"] = null }
             )
         }
 
