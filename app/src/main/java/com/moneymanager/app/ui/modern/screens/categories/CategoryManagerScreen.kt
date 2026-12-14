@@ -26,15 +26,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.Icon
 import androidx.compose.material.IconButton
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -43,51 +47,50 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.local.entity.CategoryEntity
-import com.moneymanager.app.ui.components.MmTextButton
-import com.moneymanager.app.ui.components.MmCard
-import com.moneymanager.app.ui.components.MmAnchoredMenu
-import com.moneymanager.app.ui.components.MmMenuRow
-import com.moneymanager.app.ui.components.MmEmptyState
-import com.moneymanager.app.ui.components.MmPill
-import com.moneymanager.app.ui.components.MmSearchField
+import com.moneymanager.app.ui.categories.CategoryManagerViewModel
+import com.moneymanager.app.ui.components.LocalDockContentPadding
 import com.moneymanager.app.ui.components.LocalMmGlassBackdrop
 import com.moneymanager.app.ui.components.LocalMmGlassEnabled
-import com.moneymanager.app.ui.components.rememberVisiblePageGlassBackdrop
-import com.moneymanager.app.ui.components.mmLiquidGlass
+import com.moneymanager.app.ui.components.MmAnchoredMenu
+import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.MmEmptyState
+import com.moneymanager.app.ui.components.MmMenuRow
+import com.moneymanager.app.ui.components.MmPill
+import com.moneymanager.app.ui.components.MmSearchField
+import com.moneymanager.app.ui.components.MmTextButton
+import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.components.glass.backdrop.backdrops.layerBackdrop
 import com.moneymanager.app.ui.components.mmPageBackdrop
-import com.moneymanager.app.ui.components.LocalDockContentPadding
-import com.moneymanager.app.ui.components.MoneyManagerTopBar
+import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
+import com.moneymanager.app.ui.components.pressableClick
+import com.moneymanager.app.ui.components.rememberScrollChromeState
+import com.moneymanager.app.ui.components.rememberVisiblePageGlassBackdrop
+import com.moneymanager.app.ui.components.revealOnAppear
+import com.moneymanager.app.ui.components.scrollCompactField
+import com.moneymanager.app.ui.components.scrollCompactHeight
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
-import com.moneymanager.app.ui.components.revealOnAppear
-import com.moneymanager.app.ui.components.rememberScrollChromeState
-import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
-import com.moneymanager.app.ui.components.scrollCollapse
-import com.moneymanager.app.ui.components.scrollCompactField
-import com.moneymanager.app.ui.components.scrollCompactHeight
-import androidx.compose.foundation.lazy.itemsIndexed
 import kotlin.math.abs
-import com.moneymanager.app.ui.categories.CategoryManagerViewModel
 
 @Composable
 fun CategoryManagerScreen(
@@ -135,6 +138,34 @@ fun CategoryManagerScreen(
                     onAction = if (query.isBlank()) onCreateCategory else ({ query = "" }),
                     modifier = Modifier.fillMaxSize().padding(top = headerInset)
                 )
+            } else if (selectionMode) {
+                // Picker mode: a responsive grid so every category is visible at once (no hidden
+                // horizontal strip, no 16-item cap). Search above still filters the full set.
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 84.dp),
+                    modifier = Modifier.nestedScroll(scrollChrome.connection),
+                    contentPadding = PaddingValues(
+                        start = MmSpacing.screen,
+                        top = headerInset + MmSpacing.sm,
+                        end = MmSpacing.screen,
+                        bottom = maxOf(96.dp, LocalDockContentPadding.current)
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+                ) {
+                    items(visible, key = { it.id }) { category ->
+                        CategoryPickCell(
+                            category = category,
+                            onSelect = {
+                                if (category.name.equals("A/c to A/c", ignoreCase = true) && onTransferSelected != null) {
+                                    onTransferSelected()
+                                } else {
+                                    onCategorySelected?.invoke(category.id)
+                                }
+                            }
+                        )
+                    }
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -285,6 +316,36 @@ fun CategoryManagerScreen(
                 deleting = null
                 viewModel.delete(category, target)
             }
+        )
+    }
+}
+
+@Composable
+private fun CategoryPickCell(
+    category: CategoryEntity,
+    onSelect: () -> Unit
+) {
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(MmColors.surfaceContainer.copy(alpha = 0.55f))
+            .border(0.7.dp, MmColors.outline.copy(alpha = 0.35f), shape)
+            .pressableClick(onClick = onSelect)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        CategoryVisual(category = category, size = 40.dp)
+        Spacer(Modifier.padding(top = 6.dp))
+        Text(
+            category.name,
+            style = MmType.caption,
+            color = MmColors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            lineHeight = 14.sp
         )
     }
 }

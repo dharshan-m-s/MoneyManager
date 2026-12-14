@@ -467,14 +467,15 @@ fun TransactionsScreen(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    // Chips wrap instead of scrolling sideways: on a narrow phone the last
-                    // filter used to sit off-screen with no affordance that more existed.
-                    FlowRow(
+                    // Single horizontal row: keeps all type filters on one line (no awkward
+                    // wrapping/truncation on narrow phones) while still fitting by scroll.
+                    Row(
                         Modifier
                             .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
                             .padding(horizontal = MmSpacing.screen, vertical = MmSpacing.xs),
                         horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(MmSpacing.xs)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         TxnTypeFilter.entries.forEach { option ->
                             MmChip(

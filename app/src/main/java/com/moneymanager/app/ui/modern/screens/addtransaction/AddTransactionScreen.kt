@@ -21,8 +21,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
@@ -96,7 +95,7 @@ fun AddTransactionScreen(
     viewModel: AddTransactionViewModel = hiltViewModel()
 ) {
     val state by viewModel.ui.collectAsState()
-    val visibleCategories = remember(state.categories) { state.categories.filter { it.active }.take(16) }
+    val activeCategories = remember(state.categories) { state.categories.filter { it.active } }
     var accountPickerOpen by remember { mutableStateOf(false) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -225,8 +224,9 @@ fun AddTransactionScreen(
                     )
                 }
 
-                // Category is the one classification users change most often, so it stays above
-                // the fold as a single horizontally scrolling strip instead of a 4x4 grid.
+                // Category is the one classification users change most often: a compact
+                // 4-column grid (no horizontal scroll, no arbitrary 16-item cap) with a clear
+                // "View all" browser for the full set (including custom categories).
                 Column(
                     Modifier
                         .fillMaxWidth()
@@ -249,77 +249,66 @@ fun AddTransactionScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Text(
+                            "View all",
+                            style = MmType.caption.copy(fontWeight = FontWeight.SemiBold),
+                            color = MmColors.brand,
+                            modifier = Modifier
+                                .clip(mmSquircle(10.dp))
+                                .pressableClick(onClick = onMoreCategories)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
                     }
                     Spacer(Modifier.height(MmSpacing.md))
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = MmSpacing.card),
-                        horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
-                    ) {
-                        items(visibleCategories, key = { it.id }) { category ->
-                            val selected = category.id == state.selectedCategoryId
-                            Column(
-                                Modifier
-                                    .width(74.dp)
-                                    .clip(mmSquircle(16.dp))
-                                    .background(if (selected) MmColors.selection else Color.Transparent)
-                                    .border(
-                                        1.dp,
-                                        if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
-                                        mmSquircle(16.dp)
-                                    )
-                                    .pressableClick {
-                                        if (category.name == "A/c to A/c") onNavigateToTransfer()
-                                        else viewModel.onCategorySelected(category.id)
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = MmSpacing.sm),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                CategoryVisual(category = category, size = 38.dp)
-                                Spacer(Modifier.height(5.dp))
-                                Text(
-                                    category.name,
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    textAlign = TextAlign.Center,
-                                    color = if (selected) MmColors.brand else MmColors.textSecondary,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                )
-                            }
-                        }
-                        item(key = "browse-all") {
-                            Column(
-                                Modifier
-                                    .width(78.dp)
-                                    .clip(mmSquircle(16.dp))
-                                    .pressableClick(onClick = onMoreCategories)
-                                    .padding(horizontal = 4.dp, vertical = MmSpacing.sm),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(38.dp)
-                                        .clip(mmSquircle(14.dp))
-                                        .background(MmColors.surfaceContainer),
-                                    contentAlignment = Alignment.Center
+                    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
+                        val columns = if (maxWidth < 340.dp) 3 else 4
+                        val rows = (activeCategories.size + columns - 1) / columns
+                        Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                            for (row in 0 until rows) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
                                 ) {
-                                    Icon(
-                                        Icons.Filled.Apps,
-                                        contentDescription = null,
-                                        tint = MmColors.accent,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                    for (col in 0 until columns) {
+                                        val index = row * columns + col
+                                        if (index < activeCategories.size) {
+                                            val category = activeCategories[index]
+                                            val selected = category.id == state.selectedCategoryId
+                                            Column(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .clip(mmSquircle(14.dp))
+                                                    .background(if (selected) MmColors.selection else Color.Transparent)
+                                                    .border(
+                                                        1.dp,
+                                                        if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
+                                                        mmSquircle(14.dp)
+                                                    )
+                                                    .pressableClick {
+                                                        if (category.name == "A/c to A/c") onNavigateToTransfer()
+                                                        else viewModel.onCategorySelected(category.id)
+                                                    }
+                                                    .padding(horizontal = 2.dp, vertical = MmSpacing.sm),
+                                                horizontalAlignment = Alignment.CenterHorizontally
+                                            ) {
+                                                CategoryVisual(category = category, size = 36.dp)
+                                                Spacer(Modifier.height(5.dp))
+                                                Text(
+                                                    category.name,
+                                                    fontSize = 11.sp,
+                                                    lineHeight = 14.sp,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    textAlign = TextAlign.Center,
+                                                    color = if (selected) MmColors.brand else MmColors.textSecondary,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                            }
+                                        } else {
+                                            Spacer(Modifier.weight(1f))
+                                        }
+                                    }
                                 }
-                                Spacer(Modifier.height(5.dp))
-                                Text(
-                                    "Browse all",
-                                    fontSize = 11.sp,
-                                    lineHeight = 14.sp,
-                                    maxLines = 1,
-                                    color = MmColors.accent,
-                                    textAlign = TextAlign.Center
-                                )
                             }
                         }
                     }

@@ -355,12 +355,10 @@ fun MmMenuRow(
 }
 
 /**
- * A glyph-over-label launcher tile used by the Add and More menus.
+ * A compact launcher tile used by the Add and More menus.
  *
- * A vertical composition gives long destination names room to breathe: the icon plate sits
- * above the label, the whole tile is the touch target, and the label is allowed a single line
- * at a normal supported width. The plate is neutral so the glyph's semantic tint is what
- * carries meaning, not a coloured card.
+ * Horizontal icon+label keeps the tile short and readable on narrow phones while preserving
+ * an accessible touch target. The glyph tint carries meaning; the plate stays neutral.
  */
 @Composable
 fun MmMenuTile(
@@ -380,16 +378,16 @@ fun MmMenuTile(
         colors.dark -> Color.White.copy(alpha = 0.06f)
         else -> MmColors.surfaceContainer
     }
-    Column(
+    Row(
         modifier = modifier
-            .heightIn(min = 88.dp)
+            .heightIn(min = 56.dp)
             .clip(MenuTileShape)
             .background(
                 when {
                     selected -> MmColors.selection
                     pressed -> colors.pressed
                     colors.dark -> Color.White.copy(alpha = 0.045f)
-                    else -> MmColors.surfaceContainer.copy(alpha = 0.85f)
+                    else -> MmColors.surfaceContainer.copy(alpha = 0.82f)
                 }
             )
             .clickable(
@@ -404,29 +402,29 @@ fun MmMenuTile(
                 }
                 onClick()
             }
-            .padding(horizontal = 8.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(28.dp)
                 .clip(MenuTileGlyphShape)
                 .background(plateColor)
-                .border(0.6.dp, tint.copy(alpha = 0.18f), MenuTileGlyphShape),
+                .border(0.6.dp, tint.copy(alpha = 0.16f), MenuTileGlyphShape),
             contentAlignment = Alignment.Center
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
         }
         Text(
             label,
-            fontSize = 12.5.sp,
-            lineHeight = 16.sp,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) MmColors.brand else colors.label,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
     }
 }

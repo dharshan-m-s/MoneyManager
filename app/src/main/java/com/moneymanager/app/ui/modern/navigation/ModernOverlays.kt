@@ -15,7 +15,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.ui.components.MmMenuPanel
-import com.moneymanager.app.ui.components.MmMenuSeparator
 import com.moneymanager.app.ui.components.MmMenuTile
 import com.moneymanager.app.ui.components.mmMenuColors
 import com.moneymanager.app.ui.theme.MmColors
@@ -50,16 +49,15 @@ internal fun ModernAddActionSurface(
     onSelect: (Int) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 360.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 320.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Text(title, style = MmType.sectionTitle, color = colors.label)
                 Text(subtitle, style = MmType.caption, color = colors.secondaryLabel)
             }
-            MmMenuSeparator(colors = colors)
             actions.chunked(2).forEachIndexed { rowIndex, row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -94,10 +92,10 @@ internal fun ModernMorePopover(
     onSelect: (Destination) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 344.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 320.dp), width = null, colors = colors) {
         Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Column(Modifier.fillMaxWidth()) {
                 Text("More", style = MmType.sectionTitle, color = colors.label)
@@ -107,7 +105,6 @@ internal fun ModernMorePopover(
                     color = colors.secondaryLabel
                 )
             }
-            MmMenuSeparator(colors = colors)
             moreDestinations.chunked(2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
