@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -262,13 +263,12 @@ private fun CategoryHistoryGraph(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        MoneyFormat.rupeesNoDecimals(Money(selectedTotal)),
-                        style = MmType.amountRow,
-                        color = MmColors.textPrimary,
+                        if (selectedLabel.isBlank()) "Select a month" else "Selected: $selectedLabel",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(selectedLabel, style = MmType.caption, color = MmColors.textSecondary)
                 }
             }
             Row(

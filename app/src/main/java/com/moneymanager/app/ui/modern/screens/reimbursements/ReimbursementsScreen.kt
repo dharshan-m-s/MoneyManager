@@ -95,26 +95,38 @@ fun ReimbursementsScreen(
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(pageGlassBackdrop)) {
             Box(Modifier.fillMaxSize().background(MmColors.background).mmPageBackdrop())
-            if (pending.isEmpty()) {
-                MmEmptyState(
-                    icon = Icons.Filled.SwapHoriz,
-                    title = "Nothing owed to you",
-                    message = "Mark a transaction as reimbursable when you add it and it will be " +
-                        "tracked here until it is paid back.",
-                    modifier = Modifier.fillMaxSize().padding(top = headerInset)
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().nestedScroll(scrollChrome.connection),
-                    contentPadding = PaddingValues(
-                        start = MmSpacing.lg,
-                        end = MmSpacing.lg,
-                        top = summaryHeight,
-                        bottom = MmSpacing.xxl + LocalDockContentPadding.current
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
-                ) {
-                    itemsIndexed(visiblePending, key = { _, txn -> txn.id }) { index, txn ->
+            when {
+                pending.isEmpty() -> {
+                    MmEmptyState(
+                        icon = Icons.Filled.SwapHoriz,
+                        title = "Nothing owed to you",
+                        message = "Mark a transaction as reimbursable when you add it and it will be " +
+                            "tracked here until it is paid back.",
+                        modifier = Modifier.fillMaxSize().padding(top = headerInset)
+                    )
+                }
+                visiblePending.isEmpty() -> {
+                    MmEmptyState(
+                        icon = Icons.Filled.SwapHoriz,
+                        title = "No match for \"$query\"",
+                        message = "Try a different name, note or category.",
+                        actionLabel = "Clear search",
+                        onAction = { query = "" },
+                        modifier = Modifier.fillMaxSize().padding(top = headerInset)
+                    )
+                }
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize().nestedScroll(scrollChrome.connection),
+                        contentPadding = PaddingValues(
+                            start = MmSpacing.lg,
+                            end = MmSpacing.lg,
+                            top = summaryHeight,
+                            bottom = MmSpacing.xxl + LocalDockContentPadding.current
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
+                    ) {
+                        itemsIndexed(visiblePending, key = { _, txn -> txn.id }) { index, txn ->
                         MmCard(
                             modifier = Modifier.revealOnAppear(index = index),
                             contentPadding = PaddingValues(0.dp)
@@ -196,4 +208,5 @@ fun ReimbursementsScreen(
             }
         }
     }
+}
 }

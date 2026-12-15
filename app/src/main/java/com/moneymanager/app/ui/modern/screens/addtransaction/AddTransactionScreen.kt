@@ -77,6 +77,8 @@ import com.moneymanager.app.ui.components.accountPickerSubtitle
 import com.moneymanager.app.ui.components.overlayWithoutLayoutSpace
 import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.modern.screens.categories.CategorySelectionGrid
+import com.moneymanager.app.ui.modern.screens.categories.categorySelectionId
+import com.moneymanager.app.ui.modern.screens.categories.categorySelectionToken
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -88,8 +90,8 @@ fun AddTransactionScreen(
     onBack: () -> Unit,
     onSaved: () -> Unit,
     onNavigateToTransfer: () -> Unit = {},
-    onMoreCategories: () -> Unit = {},
-    selectedCategoryIdFromPicker: Long? = null,
+    onMoreCategories: (Long?) -> Unit = {},
+    categorySelection: android.os.Bundle? = null,
     onConsumeCategorySelection: () -> Unit = {},
     viewModel: AddTransactionViewModel = hiltViewModel()
 ) {
@@ -103,11 +105,11 @@ fun AddTransactionScreen(
     LaunchedEffect(entryPoint, preselectedAccountId) {
         viewModel.initialize(entryPoint, preselectedAccountId)
     }
-    LaunchedEffect(selectedCategoryIdFromPicker) {
-        selectedCategoryIdFromPicker?.let {
-            viewModel.onCategorySelected(it)
-            onConsumeCategorySelection()
-        }
+    LaunchedEffect(categorySelection?.categorySelectionToken()) {
+        val result = categorySelection ?: return@LaunchedEffect
+        result.categorySelectionId()?.let(viewModel::onCategorySelected)
+            ?: viewModel.onCategoryCleared()
+        onConsumeCategorySelection()
     }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
@@ -271,12 +273,10 @@ fun AddTransactionScreen(
                 CategorySelectionGrid(
                     categories = state.categories,
                     selectedCategoryId = state.selectedCategoryId,
-                    onSelect = { id ->
-                        val picked = state.categories.firstOrNull { it.id == id }
-                        if (picked?.name == "A/c to A/c") onNavigateToTransfer()
-                        else viewModel.onCategorySelected(id)
-                    },
-                    onViewAll = onMoreCategories
+                    onSelect = { category -> viewModel.onCategorySelected(category.id) },
+                    onTransferSelected = { onNavigateToTransfer() },
+                    onClear = viewModel::onCategoryCleared,
+                    onViewAll = { onMoreCategories(state.selectedCategoryId) }
                 )
 
                 if (isCard) {

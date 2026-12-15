@@ -83,7 +83,9 @@ class TransactionEditViewModel @Inject constructor(
     private val _ui = MutableStateFlow(TransactionEditUiState())
     val ui: StateFlow<TransactionEditUiState> = _ui
 
-    val categories: StateFlow<List<CategoryEntity>> = categoryDao.observeActive()
+    /** Includes hidden categories so an existing transaction keeps showing its real, inactive
+     *  category (flagged in the selector) instead of silently appearing uncategorised. */
+    val categories: StateFlow<List<CategoryEntity>> = categoryDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     /**

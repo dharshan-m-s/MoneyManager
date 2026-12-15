@@ -135,7 +135,8 @@ fun AccountEditScreen(
                 MmTopBarAction(
                     icon = Icons.Filled.Check,
                     contentDescription = "Save account",
-                    onClick = viewModel::save
+                    enabled = !state.saving,
+                    onClick = { if (!state.saving) viewModel.save() }
                 )
             },
             modifier = Modifier.fillMaxWidth().zIndex(3f).overlayWithoutLayoutSpace()
@@ -435,19 +436,20 @@ fun AccountEditScreen(
         val accountName = state.nickname.ifBlank {
             state.institutionName.ifBlank { "this $accountLabel" }
         }
+        val deleteBlocked = state.deleteBlockedMessage != null
         MmDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = "Delete this account?",
+            title = if (deleteBlocked) "This account is in use" else "Delete this account?",
             message = state.deleteBlockedMessage
                 ?: "\"$accountName\" ($accountLabel) has no financial history, so it can be " +
                 "permanently deleted. This cannot be undone.",
-            confirmLabel = "Delete",
+            confirmLabel = if (deleteBlocked) "Close" else "Delete",
             onConfirm = {
                 showDeleteConfirm = false
-                viewModel.delete()
+                if (!deleteBlocked) viewModel.delete()
             },
-            dismissLabel = "Cancel",
-            destructive = true,
+            dismissLabel = if (deleteBlocked) null else "Cancel",
+            destructive = !deleteBlocked,
             icon = Icons.Filled.Delete
         )
     }

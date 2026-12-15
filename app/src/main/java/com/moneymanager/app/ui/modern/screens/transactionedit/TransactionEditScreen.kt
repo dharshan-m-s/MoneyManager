@@ -68,6 +68,8 @@ import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.modern.screens.categories.CategorySelectionGrid
+import com.moneymanager.app.ui.modern.screens.categories.categorySelectionId
+import com.moneymanager.app.ui.modern.screens.categories.categorySelectionToken
 import com.moneymanager.app.ui.components.MoneyFormat
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
@@ -86,8 +88,8 @@ fun TransactionEditScreen(
     transactionId: Long,
     onBack: () -> Unit,
     onSaved: () -> Unit,
-    onMoreCategories: () -> Unit = {},
-    selectedCategoryIdFromPicker: Long? = null,
+    onMoreCategories: (Long?) -> Unit = {},
+    categorySelection: android.os.Bundle? = null,
     onConsumeCategorySelection: () -> Unit = {},
     viewModel: TransactionEditViewModel = hiltViewModel()
 ) {
@@ -109,11 +111,10 @@ fun TransactionEditScreen(
     }
 
     LaunchedEffect(transactionId) { viewModel.load(transactionId) }
-    LaunchedEffect(selectedCategoryIdFromPicker) {
-        selectedCategoryIdFromPicker?.let {
-            viewModel.onField { copy(categoryId = it) }
-            onConsumeCategorySelection()
-        }
+    LaunchedEffect(categorySelection?.categorySelectionToken()) {
+        val result = categorySelection ?: return@LaunchedEffect
+        viewModel.onField { copy(categoryId = result.categorySelectionId()) }
+        onConsumeCategorySelection()
     }
     LaunchedEffect(state.saved) { if (state.saved) onSaved() }
 
@@ -278,8 +279,13 @@ fun TransactionEditScreen(
                         CategorySelectionGrid(
                             categories = categories,
                             selectedCategoryId = state.categoryId,
-                            onSelect = { id -> viewModel.onField { copy(categoryId = id) } },
-                            onViewAll = onMoreCategories,
+                            onSelect = { category -> viewModel.onField { copy(categoryId = category.id) } },
+                            // A transfer category stays on this form while editing: navigating to
+                            // the Transfer screen here would abandon unsaved field changes.
+                            onTransferSelected = { category ->
+                                viewModel.onField { copy(categoryId = category.id) }
+                            },
+                            onViewAll = { onMoreCategories(state.categoryId) },
                             onClear = { viewModel.onField { copy(categoryId = null) } }
                         )
                     }

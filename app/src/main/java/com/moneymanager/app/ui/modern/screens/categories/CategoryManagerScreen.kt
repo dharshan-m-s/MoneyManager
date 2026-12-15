@@ -36,6 +36,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DragHandle
@@ -96,7 +97,9 @@ import kotlin.math.abs
 fun CategoryManagerScreen(
     onBack: () -> Unit,
     onCategorySelected: ((Long) -> Unit)? = null,
-    onTransferSelected: (() -> Unit)? = null,
+    onTransferSelected: ((Long) -> Unit)? = null,
+    selectedCategoryId: Long? = null,
+    onClearSelection: (() -> Unit)? = null,
     onCreateCategory: () -> Unit = {},
     onEditCategory: (Long) -> Unit = { },
     viewModel: CategoryManagerViewModel = hiltViewModel()
@@ -156,9 +159,10 @@ fun CategoryManagerScreen(
                     items(visible, key = { it.id }) { category ->
                         CategoryPickCell(
                             category = category,
+                            selected = category.id == selectedCategoryId,
                             onSelect = {
-                                if (category.name.equals("A/c to A/c", ignoreCase = true) && onTransferSelected != null) {
-                                    onTransferSelected()
+                                if (isTransferCategory(category) && onTransferSelected != null) {
+                                    onTransferSelected(category.id)
                                 } else {
                                     onCategorySelected?.invoke(category.id)
                                 }
@@ -220,8 +224,8 @@ fun CategoryManagerScreen(
                             modifier = rowModifier,
                             selectionMode = selectionMode,
                             onSelect = {
-                                if (category.name.equals("A/c to A/c", ignoreCase = true) && onTransferSelected != null) {
-                                    onTransferSelected()
+                                if (isTransferCategory(category) && onTransferSelected != null) {
+                                    onTransferSelected(category.id)
                                 } else {
                                     onCategorySelected?.invoke(category.id)
                                 }
@@ -286,6 +290,24 @@ fun CategoryManagerScreen(
                               }
                           }
                       }
+                      AnimatedVisibility(visible = selectionMode && selectedCategoryId != null) {
+                          Row(
+                              Modifier.fillMaxWidth(),
+                              verticalAlignment = Alignment.CenterVertically
+                          ) {
+                              Text(
+                                  "Selected: ${categories.firstOrNull { it.id == selectedCategoryId }?.name ?: "category"}",
+                                  style = MmType.caption,
+                                  color = MmColors.textSecondary,
+                                  maxLines = 1,
+                                  overflow = TextOverflow.Ellipsis,
+                                  modifier = Modifier.weight(1f)
+                              )
+                              if (onClearSelection != null) {
+                                  MmTextButton(text = "Clear", onClick = onClearSelection)
+                              }
+                          }
+                      }
                       AnimatedVisibility(visible = !scrollChrome.collapsed.value && !selectionMode) {
                           Row(verticalAlignment = Alignment.CenterVertically) {
                               Text(
@@ -323,15 +345,21 @@ fun CategoryManagerScreen(
 @Composable
 private fun CategoryPickCell(
     category: CategoryEntity,
-    onSelect: () -> Unit
+    onSelect: () -> Unit,
+    selected: Boolean = false
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+    Box(Modifier.fillMaxWidth()) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MmColors.surfaceContainer.copy(alpha = 0.55f))
-            .border(0.7.dp, MmColors.outline.copy(alpha = 0.35f), shape)
+            .background(if (selected) MmColors.selection else MmColors.surfaceContainer.copy(alpha = 0.55f))
+            .border(
+                if (selected) 1.2.dp else 0.7.dp,
+                if (selected) MmColors.brand else MmColors.outline.copy(alpha = 0.35f),
+                shape
+            )
             .pressableClick(onClick = onSelect)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -341,12 +369,25 @@ private fun CategoryPickCell(
         Text(
             category.name,
             style = MmType.caption,
-            color = MmColors.textPrimary,
+            color = if (selected) MmColors.brand else MmColors.textPrimary,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             lineHeight = 14.sp
         )
+    }
+    if (selected) {
+        Icon(
+            Icons.Filled.Check,
+            contentDescription = "Selected",
+            tint = MmColors.brand,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(16.dp)
+        )
+    }
     }
 }
 

@@ -69,6 +69,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -468,13 +470,17 @@ fun MmSectionHeader(
             Text(
                 title,
                 style = MmType.sectionTitle,
-                color = MmColors.textPrimary
+                color = MmColors.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     subtitle,
                     style = MmType.caption,
                     color = MmColors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
@@ -709,7 +715,10 @@ fun MmEmptyState(
         }
         if (actionLabel != null && onAction != null) {
             Surface(
-                modifier = Modifier.pressableClick(haptic = true, onClick = onAction),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .semantics { role = Role.Button }
+                    .pressableClick(haptic = true, onClick = onAction),
                 shape = RoundedCornerShape(999.dp),
                 color = MmColors.accentFill,
                 border = BorderStroke(1.dp, MmColors.accentFill)
@@ -749,7 +758,10 @@ fun MmErrorState(
         Text(message, style = MmType.body, color = MmColors.textSecondary, textAlign = TextAlign.Center)
         if (onRetry != null) {
             Surface(
-                modifier = Modifier.clickable(onClick = onRetry),
+                modifier = Modifier
+                    .heightIn(min = 44.dp)
+                    .semantics { role = Role.Button }
+                    .pressableClick(haptic = true, onClick = onRetry),
                 shape = RoundedCornerShape(999.dp),
                 color = MmColors.surface,
                 border = BorderStroke(1.dp, MmColors.outline)

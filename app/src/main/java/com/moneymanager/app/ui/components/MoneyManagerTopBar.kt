@@ -189,14 +189,15 @@ fun MmTopBarAction(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    badge: Boolean = false
+    badge: Boolean = false,
+    enabled: Boolean = true
 ) {
     Box {
-        IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) {
+        IconButton(onClick = onClick, modifier = Modifier.size(44.dp), enabled = enabled) {
             Icon(
                 icon,
                 contentDescription = contentDescription,
-                tint = MmColors.textPrimary,
+                tint = if (enabled) MmColors.textPrimary else MmColors.textTertiary,
                 modifier = Modifier.size(22.dp)
             )
         }

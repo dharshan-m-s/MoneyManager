@@ -141,6 +141,7 @@ class AddTransactionViewModel @Inject constructor(
     }
     fun onMerchantChange(text: String) { _ui.value = _ui.value.copy(merchant = text) }
     fun onCategorySelected(id: Long) { _ui.value = _ui.value.copy(selectedCategoryId = id) }
+    fun onCategoryCleared() { _ui.value = _ui.value.copy(selectedCategoryId = null) }
 
     /** Lets the user change the paying/receiving account without leaving the form. */
     fun onAccountSelected(id: Long) { _ui.value = _ui.value.copy(selectedAccountId = id) }

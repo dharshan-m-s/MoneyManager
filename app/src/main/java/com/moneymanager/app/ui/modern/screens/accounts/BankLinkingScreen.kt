@@ -83,6 +83,7 @@ fun BankLinkingScreen(
                 MmTopBarAction(
                     icon = Icons.Filled.Check,
                     contentDescription = "Save account",
+                    enabled = !state.saving && accountNumber.isNotBlank(),
                     onClick = { save() }
                 )
             }

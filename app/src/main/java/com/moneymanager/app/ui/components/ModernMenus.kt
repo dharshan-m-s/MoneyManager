@@ -36,6 +36,7 @@ import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -85,6 +86,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
+import com.moneymanager.app.ui.theme.MmType
 import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
@@ -452,6 +454,223 @@ fun MmMenuTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+    }
+}
+
+/**
+ * Composed launcher primitives.
+ *
+ * These are intentionally not variations of [MmMenuTile]: Add is a small task surface with a
+ * dominant pair of actions, a quiet cash pair and a separate transfer utility, while More is a
+ * grouped navigation surface. Sharing the frosted panel and press material keeps them part of
+ * the same family without forcing unrelated actions into identical tiles.
+ */
+@Composable
+private fun mmLauncherPress(onClick: () -> Unit): Pair<Boolean, Modifier> {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val view = LocalView.current
+    val handler = rememberUpdatedState(onClick)
+    val press = Modifier.clickable(
+        interactionSource = interaction,
+        indication = null,
+        role = Role.Button
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+        } else {
+            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+        handler.value()
+    }
+    return pressed to press
+}
+
+/** The dominant action in Add: a wide, semantic row with a short explanation. */
+@Composable
+fun MmLauncherPrimaryAction(
+    label: String,
+    hint: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    colors: MmMenuColors = mmMenuColors()
+) {
+    val (pressed, press) = mmLauncherPress(onClick)
+    val fill = when {
+        pressed -> colors.pressed
+        colors.dark -> tint.copy(alpha = 0.12f)
+        else -> tint.copy(alpha = 0.07f)
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = 78.dp)
+            .then(press)
+            .clip(MenuTileShape)
+            .background(fill)
+            .border(0.8.dp, tint.copy(alpha = 0.20f), MenuTileShape)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(MenuTileGlyphShape)
+                .background(tint.copy(alpha = if (colors.dark) 0.20f else 0.12f))
+                .border(0.6.dp, tint.copy(alpha = 0.22f), MenuTileGlyphShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                fontSize = 16.sp,
+                lineHeight = 21.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                hint,
+                style = MmType.caption,
+                color = colors.secondaryLabel,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = colors.secondaryLabel,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+/** A quiet secondary action, used for the two cash variants. */
+@Composable
+fun MmLauncherCompactAction(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    colors: MmMenuColors = mmMenuColors()
+) {
+    val (pressed, press) = mmLauncherPress(onClick)
+    val fill = when {
+        pressed -> colors.pressed
+        colors.dark -> Color.White.copy(alpha = 0.045f)
+        else -> MmColors.surfaceContainer.copy(alpha = 0.88f)
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = 54.dp)
+            .then(press)
+            .clip(MenuTileShape)
+            .background(fill)
+            .border(0.5.dp, colors.rim.copy(alpha = 0.7f), MenuTileShape)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
+        Text(
+            label,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * A full-width row used by the Add transfer utility and by every More destination.
+ * [selected] marks the open section; [hint] adds context without a second competing tile.
+ */
+@Composable
+fun MmLauncherNavRow(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    selected: Boolean = false,
+    colors: MmMenuColors = mmMenuColors()
+) {
+    val (pressed, press) = mmLauncherPress(onClick)
+    val fill = when {
+        pressed -> colors.pressed
+        selected -> MmColors.selection
+        else -> Color.Transparent
+    }
+    Row(
+        modifier = modifier
+            .heightIn(min = 52.dp)
+            .then(press)
+            .clip(MenuRowShape)
+            .background(fill)
+            .border(
+                if (selected) 0.8.dp else 0.dp,
+                if (selected) MmColors.brand.copy(alpha = 0.24f) else Color.Transparent,
+                MenuRowShape
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .clip(MenuTileGlyphShape)
+                .background(tint.copy(alpha = if (colors.dark) 0.16f else 0.10f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(17.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                label,
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MmColors.brand else colors.label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (hint != null) {
+                Text(
+                    hint,
+                    style = MmType.caption,
+                    color = colors.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (selected) {
+            Icon(
+                Icons.Filled.Check,
+                contentDescription = "Open",
+                tint = MmColors.brand,
+                modifier = Modifier.size(17.dp)
+            )
+        } else {
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = colors.secondaryLabel,
+                modifier = Modifier.size(17.dp)
+            )
         }
     }
 }

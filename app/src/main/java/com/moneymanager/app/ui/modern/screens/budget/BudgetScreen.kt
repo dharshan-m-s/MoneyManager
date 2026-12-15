@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.domain.model.Money
@@ -125,8 +126,8 @@ fun BudgetScreen(
                         Text(
                             if (budget > 0L) "MONTHLY BUDGET" else "NO BUDGET SET",
                             style = MmType.caption.copy(
-                                fontSize = 9.sp,
-                                letterSpacing = 1.sp,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.8.sp,
                                 fontWeight = FontWeight.Bold
                             ),
                             color = MmColors.textTertiary
@@ -147,11 +148,14 @@ fun BudgetScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "SPENT ${MoneyFormat.rupeesNoDecimals(Money(spendThisMonth))}",
-                            style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.6.sp),
+                            style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.4.sp),
                             color = MmColors.textTertiary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(MmSpacing.sm))
                         Text(
                             "${(progress * 100).toInt()}% of ${MoneyFormat.rupeesNoDecimals(Money(budget))}",
                             style = MmType.caption,
@@ -226,12 +230,26 @@ fun BudgetScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         MmLegendDot(MmColors.chartSeries)
                         Spacer(Modifier.padding(start = 6.dp))
-                        Text("Monthly spend", style = MmType.caption, color = MmColors.textSecondary)
+                        Text(
+                            "Monthly spend",
+                            style = MmType.caption,
+                            color = MmColors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
                         if (budget > 0L) {
                             Spacer(Modifier.padding(start = MmSpacing.md))
                             MmLegendDot(MmColors.expense)
                             Spacer(Modifier.padding(start = 6.dp))
-                            Text("Budget", style = MmType.caption, color = MmColors.textSecondary)
+                            Text(
+                                "Budget",
+                                style = MmType.caption,
+                                color = MmColors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
                         }
                     }
                 }
@@ -276,8 +294,8 @@ private fun BudgetStatusPill(progress: Float, tint: Color) {
     Text(
         label,
         style = MmType.caption.copy(
-            fontSize = 9.sp,
-            letterSpacing = 0.7.sp,
+            fontSize = 11.sp,
+            letterSpacing = 0.5.sp,
             fontWeight = FontWeight.Bold
         ),
         color = tint,
@@ -298,7 +316,7 @@ private fun BudgetFigure(label: String, amount: Money, tint: Color, modifier: Mo
             style = MmType.amountRow,
             color = tint,
             maxLines = 1,
-            softWrap = false
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

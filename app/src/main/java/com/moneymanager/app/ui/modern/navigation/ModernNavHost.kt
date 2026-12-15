@@ -51,7 +51,10 @@ import com.moneymanager.app.ui.modern.screens.updater.AppUpdatesScreen
 import com.moneymanager.app.ui.modern.screens.spendsummary.SpendSummaryScreen
 import com.moneymanager.app.ui.modern.screens.spendsummary.CategoryTransactionsScreen
 import com.moneymanager.app.ui.modern.screens.categories.CategoryEditorScreen
+import com.moneymanager.app.ui.modern.screens.categories.CATEGORY_PICKER_CURRENT_KEY
+import com.moneymanager.app.ui.modern.screens.categories.CATEGORY_SELECTION_KEY
 import com.moneymanager.app.ui.modern.screens.categories.CategoryManagerScreen
+import com.moneymanager.app.ui.modern.screens.categories.categorySelectionResult
 import com.moneymanager.app.ui.modern.screens.transfer.TransferScreen
 import com.moneymanager.app.ui.modern.screens.transactions.TransactionsScreen
 import com.moneymanager.app.ui.modern.screens.transactiondetail.TransactionDetailScreen
@@ -271,15 +274,24 @@ fun ModernNavHost(
             arguments = listOf(navArgument("transactionId") { type = NavType.LongType })
         ) { backStackEntry ->
             val transactionId = backStackEntry.arguments?.getLong("transactionId") ?: return@composable
-            val selectionFlow = backStackEntry.savedStateHandle.getStateFlow<Long?>("categorySelection", null)
-            val selectedCategoryId by selectionFlow.collectAsState()
+            val selection by backStackEntry.savedStateHandle
+                .getStateFlow<android.os.Bundle?>(CATEGORY_SELECTION_KEY, null)
+                .collectAsState()
             TransactionEditScreen(
                 transactionId = transactionId,
                 onBack = { safeBack() },
                 onSaved = { safeBack() },
-                onMoreCategories = { go(Destination.CategoryPicker.route) },
-                selectedCategoryIdFromPicker = selectedCategoryId,
-                onConsumeCategorySelection = { backStackEntry.savedStateHandle["categorySelection"] = null }
+                onMoreCategories = { currentId ->
+                    // Remember the current choice so the browser can highlight it and offer Clear.
+                    backStackEntry.savedStateHandle[CATEGORY_PICKER_CURRENT_KEY] = currentId
+                    // Editing a transfer's category must not bounce to the Transfer flow and lose edits.
+                    backStackEntry.savedStateHandle["categoryPickerAllowTransferNav"] = false
+                    go(Destination.CategoryPicker.route)
+                },
+                categorySelection = selection,
+                onConsumeCategorySelection = {
+                    backStackEntry.savedStateHandle[CATEGORY_SELECTION_KEY] = null
+                }
             )
         }
 
@@ -338,16 +350,33 @@ fun ModernNavHost(
                 onEditCategory = { id -> go(Destination.CategoryEditor.route(id)) }
             )
         }
-        composable(Destination.CategoryPicker.route) {
+        composable(Destination.CategoryPicker.route) { pickerEntry ->
+            val previous = navController.previousBackStackEntry?.savedStateHandle
+            val currentId = previous?.get<Long?>(CATEGORY_PICKER_CURRENT_KEY)
+            val allowTransferNav = previous?.get<Boolean>("categoryPickerAllowTransferNav") != false
             CategoryManagerScreen(
                 onBack = { safeBack() },
                 onCategorySelected = { id ->
-                    navController.previousBackStackEntry?.savedStateHandle?.set("categorySelection", id)
+                    previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(id))
                     safeBack()
                 },
-                onTransferSelected = {
+                onTransferSelected = { transferCategoryId ->
+                    if (allowTransferNav) {
+                        // Add flow: choosing the transfer category means "start a transfer" instead.
+                        // Clear any stale selection so returning doesn't re-apply an old category.
+                        previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(null))
+                        safeBack()
+                        go(Destination.Transfer.route())
+                    } else {
+                        // Edit flow: keep the selection on the form; navigating away would lose edits.
+                        previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(transferCategoryId))
+                        safeBack()
+                    }
+                },
+                selectedCategoryId = currentId,
+                onClearSelection = {
+                    previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(null))
                     safeBack()
-                    go(Destination.Transfer.route())
                 },
                 onCreateCategory = { go(Destination.CategoryEditor.route()) }
             )
@@ -597,8 +626,9 @@ fun ModernNavHost(
                 "CASH_SPEND" -> AddTransactionEntryPoint.CASH_SPEND
                 else -> AddTransactionEntryPoint.ACCOUNT_SPEND
             }
-            val selectionFlow = backStackEntry.savedStateHandle.getStateFlow<Long?>("categorySelection", null)
-            val selectedCategoryId by selectionFlow.collectAsState()
+            val selection by backStackEntry.savedStateHandle
+                .getStateFlow<android.os.Bundle?>(CATEGORY_SELECTION_KEY, null)
+                .collectAsState()
             AddTransactionScreen(
                 entryPoint = entryPoint,
                 preselectedAccountId = accountIdArg.takeIf { it >= 0 },
@@ -612,9 +642,15 @@ fun ModernNavHost(
                     }
                 },
                 onNavigateToTransfer = { go(Destination.Transfer.route()) },
-                onMoreCategories = { go(Destination.CategoryPicker.route) },
-                selectedCategoryIdFromPicker = selectedCategoryId,
-                onConsumeCategorySelection = { backStackEntry.savedStateHandle["categorySelection"] = null }
+                onMoreCategories = { currentId ->
+                    backStackEntry.savedStateHandle[CATEGORY_PICKER_CURRENT_KEY] = currentId
+                    backStackEntry.savedStateHandle["categoryPickerAllowTransferNav"] = true
+                    go(Destination.CategoryPicker.route)
+                },
+                categorySelection = selection,
+                onConsumeCategorySelection = {
+                    backStackEntry.savedStateHandle[CATEGORY_SELECTION_KEY] = null
+                }
             )
         }
     }

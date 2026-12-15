@@ -532,13 +532,12 @@ private fun MonthBarGraph(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        MoneyFormat.rupeesNoDecimals(Money(selectedTotal)),
-                        style = MmType.amountRow,
-                        color = MmColors.textPrimary,
+                        if (selectedLabel.isBlank()) "Select a month" else "Selected: $selectedLabel",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Text(selectedLabel, style = MmType.caption, color = MmColors.textSecondary)
                 }
             }
 

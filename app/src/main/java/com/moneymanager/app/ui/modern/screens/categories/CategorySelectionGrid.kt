@@ -16,6 +16,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,25 +38,28 @@ import com.moneymanager.app.ui.theme.MmType
 /**
  * Compact, grid-based category selector used by Add/Edit transaction flows.
  *
- * Shows a small preview (no arbitrary cap in the full browser) so the form stays scannable,
- * while always exposing "View all" for the full searchable browser. The selected category is
- * kept visible even if it falls outside the preview.
+ * Shows a small preview so the form stays scannable, while always exposing "View all" for the
+ * full searchable browser (which has no arbitrary category cap). The selected category is
+ * highlighted even when it falls outside the preview. Inactive selections are never silently
+ * changed: they are called out and remain selected until the user chooses a replacement.
  */
 @Composable
 fun CategorySelectionGrid(
     categories: List<CategoryEntity>,
     selectedCategoryId: Long?,
-    onSelect: (Long) -> Unit,
+    onSelect: (CategoryEntity) -> Unit,
     onViewAll: () -> Unit,
     modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
+    onTransferSelected: (CategoryEntity) -> Unit = {},
     title: String = "Category",
     emptyHint: String = "Tap one to classify this transaction"
 ) {
     val activeCategories = remember(categories) { categories.filter { it.active } }
-    val selectedCategory = remember(activeCategories, categories, selectedCategoryId) {
+    val selectedCategory = remember(categories, selectedCategoryId) {
         categories.firstOrNull { it.id == selectedCategoryId }
     }
+    val selectedIsInactive = selectedCategory != null && !selectedCategory.active
     val previewCategories = remember(activeCategories, selectedCategoryId) {
         val limit = 8
         val base = activeCategories.take(limit).toMutableList()
@@ -83,7 +87,11 @@ fun CategorySelectionGrid(
                 Text(
                     selectedCategory?.name ?: emptyHint,
                     style = MmType.caption,
-                    color = if (selectedCategory != null) MmColors.textSecondary else MmColors.textTertiary,
+                    color = when {
+                        selectedIsInactive -> MmColors.warning
+                        selectedCategory != null -> MmColors.textSecondary
+                        else -> MmColors.textTertiary
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -96,7 +104,12 @@ fun CategorySelectionGrid(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Clear category", tint = MmColors.textSecondary, modifier = Modifier.size(14.dp))
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = "Clear category",
+                        tint = MmColors.textSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                     Spacer(Modifier.width(4.dp))
                     Text("Clear", style = MmType.caption, color = MmColors.textSecondary)
                 }
@@ -112,60 +125,113 @@ fun CategorySelectionGrid(
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
         }
+
+        if (selectedIsInactive) {
+            Spacer(Modifier.height(MmSpacing.sm))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MmSpacing.card)
+                    .clip(mmSquircle(14.dp))
+                    .background(MmColors.warning.copy(alpha = 0.09f))
+                    .border(0.7.dp, MmColors.warning.copy(alpha = 0.20f), mmSquircle(14.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = MmColors.warning,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "This category is inactive. Your existing selection is kept — choose an active category below to replace it.",
+                    style = MmType.caption,
+                    color = MmColors.textPrimary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         Spacer(Modifier.height(MmSpacing.md))
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
-            val columns = if (maxWidth < 340.dp) 3 else 4
-            val rows = (previewCategories.size + columns - 1) / columns
-            Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                for (row in 0 until rows) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                        for (col in 0 until columns) {
-                            val index = row * columns + col
-                            if (index < previewCategories.size) {
-                                val category = previewCategories[index]
-                                val selected = category.id == selectedCategoryId
-                                Column(
-                                    Modifier
-                                        .weight(1f)
-                                        .clip(mmSquircle(14.dp))
-                                        .background(if (selected) MmColors.selection else Color.Transparent)
-                                        .border(
-                                            1.dp,
-                                            if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
-                                            mmSquircle(14.dp)
-                                        )
-                                        .pressableClick { onSelect(category.id) }
-                                        .padding(horizontal = 2.dp, vertical = MmSpacing.sm),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    CategoryVisual(category = category, size = 36.dp)
-                                    Spacer(Modifier.height(5.dp))
-                                    Text(
-                                        category.name,
-                                        fontSize = 11.sp,
-                                        lineHeight = 14.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        textAlign = TextAlign.Center,
-                                        color = if (selected) MmColors.brand else MmColors.textSecondary,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+            // The grid and its supporting caption are in one vertical layout so the caption
+            // follows the last row instead of sharing the same Box space with it.
+            Column(Modifier.fillMaxWidth()) {
+                if (activeCategories.isEmpty()) {
+                    Text(
+                        "No active categories yet. Create one in Categories, then return here.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else {
+                    val columns = if (this@BoxWithConstraints.maxWidth < 340.dp) 3 else 4
+                    val rows = (previewCategories.size + columns - 1) / columns
+                    Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                        for (row in 0 until rows) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)
+                            ) {
+                                for (col in 0 until columns) {
+                                    val index = row * columns + col
+                                    if (index < previewCategories.size) {
+                                        val category = previewCategories[index]
+                                        val selected = category.id == selectedCategoryId
+                                        Column(
+                                            Modifier
+                                                .weight(1f)
+                                                .clip(mmSquircle(14.dp))
+                                                .background(if (selected) MmColors.selection else Color.Transparent)
+                                                .border(
+                                                    1.dp,
+                                                    if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
+                                                    mmSquircle(14.dp)
+                                                )
+                                                .pressableClick {
+                                                    if (isTransferCategory(category)) {
+                                                        onTransferSelected(category)
+                                                    } else {
+                                                        onSelect(category)
+                                                    }
+                                                }
+                                                .padding(horizontal = 2.dp, vertical = MmSpacing.sm),
+                                            horizontalAlignment = Alignment.CenterHorizontally
+                                        ) {
+                                            CategoryVisual(category = category, size = 36.dp)
+                                            Spacer(Modifier.height(5.dp))
+                                            Text(
+                                                category.name,
+                                                fontSize = 11.sp,
+                                                lineHeight = 14.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center,
+                                                color = if (selected) MmColors.brand else MmColors.textSecondary,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        }
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
-                            } else {
-                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
+                    if (activeCategories.size > previewCategories.size) {
+                        Spacer(Modifier.height(MmSpacing.xs))
+                        Text(
+                            "Showing ${previewCategories.size} of ${activeCategories.size} · View all to search",
+                            style = MmType.caption,
+                            color = MmColors.textTertiary,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                    }
                 }
-            }
-            if (activeCategories.size > previewCategories.size) {
-                Spacer(Modifier.height(MmSpacing.xs))
-                Text(
-                    "Showing ${previewCategories.size} of ${activeCategories.size} · View all to search",
-                    style = MmType.caption,
-                    color = MmColors.textTertiary,
-                    modifier = Modifier.padding(top = 2.dp)
-                )
             }
         }
     }

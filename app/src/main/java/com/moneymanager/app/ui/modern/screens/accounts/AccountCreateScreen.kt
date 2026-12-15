@@ -83,7 +83,8 @@ fun AccountCreateScreen(
                 MmTopBarAction(
                     icon = Icons.Filled.Check,
                     contentDescription = "Save account",
-                    onClick = { viewModel.save() }
+                    enabled = !state.saving && !state.saved,
+                    onClick = { if (!state.saving && !state.saved) viewModel.save() }
                 )
             }
         )
