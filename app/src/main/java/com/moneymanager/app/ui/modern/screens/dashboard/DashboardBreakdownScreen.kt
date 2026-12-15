@@ -338,7 +338,6 @@ fun DashboardBreakdownScreen(
             },
             subtitle = state.periodLabel.takeIf { it.isNotBlank() },
             onBack = onBack,
-            glassChrome = false,
             modifier = Modifier.fillMaxWidth().zIndex(3f).onSizeChanged { headerHeightPx = it.height }
         )
     }

@@ -172,8 +172,6 @@ fun CategoryTransactionsScreen(
             title = title,
             subtitle = "${rows.size} ${if (rows.size == 1) "transaction" else "transactions"} • $monthLabel",
             onBack = onBack,
-            glassChrome = false,
-            solidChrome = true
         )
         LazyColumn(
             modifier = Modifier.fillMaxSize(),

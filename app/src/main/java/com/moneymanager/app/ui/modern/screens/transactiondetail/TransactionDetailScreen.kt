@@ -320,7 +320,6 @@ private fun DetailTopBar(
         title = "Transaction",
         onBack = onBack,
         transparentChrome = transparentChrome,
-        glassChrome = false,
         modifier = modifier,
         actions = {
             if (txnExists) {

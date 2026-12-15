@@ -462,7 +462,6 @@ fun AddTransactionScreen(
             subtitle = if (isCash) "Cash" else selectedAccount?.nickname?.ifBlank { selectedAccount.institutionName }
                 ?: "Choose an account before saving",
             onBack = onBack,
-            glassChrome = false,
             modifier = Modifier.fillMaxWidth().overlayWithoutLayoutSpace()
                 .onSizeChanged { headerHeightPx = it.height }
         )

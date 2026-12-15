@@ -79,8 +79,6 @@ fun BillHistoryScreen(
             title = "Bill history",
             subtitle = billName,
             onBack = onBack,
-            glassChrome = false,
-            solidChrome = true,
             actions = {
                 MmTextButton(text = "Edit", onClick = { onEdit(billId) })
             }

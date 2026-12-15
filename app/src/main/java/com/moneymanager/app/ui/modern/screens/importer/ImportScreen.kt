@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Button
 import androidx.compose.material.ButtonDefaults
@@ -55,6 +56,7 @@ import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmSpotlightPanel
 import com.moneymanager.app.ui.components.revealOnAppear
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.verticalScroll
 import com.moneymanager.app.ui.importer.ImportUiState
 import com.moneymanager.app.ui.importer.ImportViewModel
 
@@ -79,7 +81,6 @@ fun ImportScreen(
             title = "Import statement",
             subtitle = "Moneyview consolidated CSV",
             onBack = onBack,
-            glassChrome = false
         )
 
         when (val s = state) {
@@ -119,6 +120,7 @@ private fun IdleContent(onPick: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(MmSpacing.screen)
             .revealOnAppear(),
         verticalArrangement = Arrangement.spacedBy(MmSpacing.lg)
@@ -209,6 +211,7 @@ private fun DoneContent(
     Column(
         Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(MmSpacing.screen)
             .revealOnAppear(),
         verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
@@ -245,6 +248,7 @@ private fun ErrorContent(message: String, onRetry: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(MmSpacing.screen),
         verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
     ) {

@@ -68,15 +68,13 @@ fun MoneyManagerTopBar(
     onNavigationClick: (() -> Unit)? = onBack,
     actions: @Composable RowScope.() -> Unit = {},
     compact: Boolean = false,
-    glassChrome: Boolean = true,
     collapseProgress: State<Float>? = null,
     keepTitleOnCollapse: Boolean = false,
     hideNavigationOnCollapse: Boolean = false,
     collapseToolbarCompletely: Boolean = false,
     modifier: Modifier = Modifier,
     bottomContent: @Composable ColumnScope.() -> Unit = {},
-    transparentChrome: Boolean = false,
-    solidChrome: Boolean = false
+    transparentChrome: Boolean = false
 ) {
     Column(modifier.fillMaxWidth()) {
         CompositionLocalProvider(LocalMmGlassEnabled provides true) {

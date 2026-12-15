@@ -276,8 +276,6 @@ fun SpendSummaryScreen(
             title = "Spend summary",
             subtitle = selectedPeriod?.label.orEmpty(),
             onBack = onBack,
-            glassChrome = false,
-            solidChrome = true,
             collapseProgress = scrollChrome.progress,
             keepTitleOnCollapse = true,
             modifier = Modifier.overlayWithoutLayoutSpace().onSizeChanged { headerHeightPx = it.height }

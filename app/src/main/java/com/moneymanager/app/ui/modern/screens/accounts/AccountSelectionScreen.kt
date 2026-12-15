@@ -201,7 +201,6 @@ fun AccountSelectionScreen(
               title = title,
               subtitle = "Choose the account used for this transaction",
               onBack = onBack,
-              glassChrome = false,
               modifier = Modifier.fillMaxWidth().overlayWithoutLayoutSpace()
                   .onSizeChanged { headerHeightPx = it.height },
               bottomContent = {

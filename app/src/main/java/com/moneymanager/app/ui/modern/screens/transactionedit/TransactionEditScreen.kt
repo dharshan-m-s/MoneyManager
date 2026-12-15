@@ -124,7 +124,6 @@ fun TransactionEditScreen(
                 title = "Edit",
                 subtitle = if (state.isTransfer) "Transfer" else if (state.isIncome) "Income" else "Expense",
                 onBack = onBack,
-                glassChrome = false,
                 actions = {
                     MmTopBarAction(
                         icon = if (state.saving) Icons.Filled.Done else Icons.Filled.Check,

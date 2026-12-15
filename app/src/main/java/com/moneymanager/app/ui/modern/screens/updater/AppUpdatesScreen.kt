@@ -65,7 +65,6 @@ fun AppUpdatesScreen(onBack: () -> Unit) {
             title = "App updates",
             subtitle = "Release channel & install status",
             onBack = onBack,
-            glassChrome = false
         )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
