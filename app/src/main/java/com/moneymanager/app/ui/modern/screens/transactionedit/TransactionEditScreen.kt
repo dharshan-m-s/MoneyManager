@@ -280,11 +280,9 @@ fun TransactionEditScreen(
                             categories = categories,
                             selectedCategoryId = state.categoryId,
                             onSelect = { category -> viewModel.onField { copy(categoryId = category.id) } },
-                            // A transfer category stays on this form while editing: navigating to
-                            // the Transfer screen here would abandon unsaved field changes.
-                            onTransferSelected = { category ->
-                                viewModel.onField { copy(categoryId = category.id) }
-                            },
+                            // Transfer is a dedicated flow; never store it as a normal category on edit.
+                            // Do not navigate away either (would lose unsaved edits).
+                            onTransferSelected = { _ -> },
                             onViewAll = { onMoreCategories(state.categoryId) },
                             onClear = { viewModel.onField { copy(categoryId = null) } }
                         )

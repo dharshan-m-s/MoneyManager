@@ -360,7 +360,7 @@ fun ModernNavHost(
                     previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(id))
                     safeBack()
                 },
-                onTransferSelected = { transferCategoryId ->
+                onTransferSelected = { _ ->
                     if (allowTransferNav) {
                         // Add flow: choosing the transfer category means "start a transfer" instead.
                         // Clear any stale selection so returning doesn't re-apply an old category.
@@ -368,8 +368,8 @@ fun ModernNavHost(
                         safeBack()
                         go(Destination.Transfer.route())
                     } else {
-                        // Edit flow: keep the selection on the form; navigating away would lose edits.
-                        previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(transferCategoryId))
+                        // Edit flow: never store transfer as a normal category and never leave the form.
+                        // No selection result is emitted, so existing form state is preserved.
                         safeBack()
                     }
                 },

@@ -116,7 +116,12 @@ fun CategoryTransactionsScreen(
                 it.startInclusive == window.first && it.endExclusive == window.second
             }
         } ?: -1
-        selectedBucketIndex = matchingPeriod.takeIf { it >= 0 } ?: 0
+        selectedBucketIndex = when {
+            chartHistory.months.isEmpty() -> 0
+            matchingPeriod >= 0 -> matchingPeriod
+            selectedBucketIndex in chartHistory.months.indices -> selectedBucketIndex
+            else -> 0
+        }
     }
     val selectedIndex = selectedBucketIndex.coerceIn(0, (chartHistory.months.size - 1).coerceAtLeast(0))
     val selectedPeriod = chartHistory.months.getOrNull(selectedIndex)

@@ -239,7 +239,15 @@ fun SpendSummaryScreen(
     }
 
     LaunchedEffect(rangeName, buckets.months) {
-        selectedBucketIndex = 0
+        // Keep selection on the same period start when possible; otherwise fall back to latest.
+        val previousStart = selectedPeriod?.startInclusive
+        val match = previousStart?.let { start -> buckets.months.indexOfFirst { it.startInclusive == start } } ?: -1
+        selectedBucketIndex = when {
+            buckets.months.isEmpty() -> 0
+            match >= 0 -> match
+            selectedBucketIndex in buckets.months.indices -> selectedBucketIndex
+            else -> 0
+        }
     }
     LaunchedEffect(selectedIdx, buckets.months) {
         selectedPeriod?.let { viewModel.selectPeriod(it, previousPeriod) }
