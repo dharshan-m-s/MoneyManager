@@ -532,7 +532,14 @@ private fun MonthBarGraph(
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        if (selectedLabel.isBlank()) "Select a month" else "Selected: $selectedLabel",
+                        MoneyFormat.rupeesNoDecimals(Money(selectedTotal)),
+                        style = MmType.amountRow,
+                        color = MmColors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        selectedLabel.ifBlank { "Selected period" },
                         style = MmType.caption,
                         color = MmColors.textSecondary,
                         maxLines = 1,

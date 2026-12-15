@@ -274,7 +274,12 @@ fun AddTransactionScreen(
                     categories = state.categories,
                     selectedCategoryId = state.selectedCategoryId,
                     onSelect = { category -> viewModel.onCategorySelected(category.id) },
-                    onTransferSelected = { onNavigateToTransfer() },
+                    onTransferSelected = {
+                        // Transfer is a dedicated flow; keep Add form state but clear category so the
+                        // transfer choice never lingers as a stale category selection on return.
+                        viewModel.onCategoryCleared()
+                        onNavigateToTransfer()
+                    },
                     onClear = viewModel::onCategoryCleared,
                     onViewAll = { onMoreCategories(state.selectedCategoryId) }
                 )
