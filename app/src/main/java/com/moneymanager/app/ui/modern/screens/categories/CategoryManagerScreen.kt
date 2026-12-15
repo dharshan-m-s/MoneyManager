@@ -93,11 +93,14 @@ import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 import kotlin.math.abs
 
+enum class TransferPickerAction { ADD_FLOW, EDIT_DISABLED }
+
 @Composable
 fun CategoryManagerScreen(
     onBack: () -> Unit,
     onCategorySelected: ((Long) -> Unit)? = null,
     onTransferSelected: ((Long) -> Unit)? = null,
+    transferAction: TransferPickerAction = TransferPickerAction.ADD_FLOW,
     selectedCategoryId: Long? = null,
     onClearSelection: (() -> Unit)? = null,
     onCreateCategory: () -> Unit = {},
@@ -157,12 +160,15 @@ fun CategoryManagerScreen(
                     verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)
                 ) {
                     items(visible, key = { it.id }) { category ->
+                        val transferDisabled = isTransferCategory(category) && transferAction == TransferPickerAction.EDIT_DISABLED
                         CategoryPickCell(
                             category = category,
                             selected = category.id == selectedCategoryId,
+                            enabled = !transferDisabled,
+                            note = if (transferDisabled) "Use Transfer screen" else null,
                             onSelect = {
                                 if (isTransferCategory(category) && onTransferSelected != null) {
-                                    onTransferSelected(category.id)
+                                    if (!transferDisabled) onTransferSelected(category.id)
                                 } else {
                                     onCategorySelected?.invoke(category.id)
                                 }
@@ -346,7 +352,9 @@ fun CategoryManagerScreen(
 private fun CategoryPickCell(
     category: CategoryEntity,
     onSelect: () -> Unit,
-    selected: Boolean = false
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    note: String? = null
 ) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
     Box(Modifier.fillMaxWidth()) {
@@ -360,7 +368,7 @@ private fun CategoryPickCell(
                 if (selected) MmColors.brand else MmColors.outline.copy(alpha = 0.35f),
                 shape
             )
-            .pressableClick(onClick = onSelect)
+            .pressableClick(enabled = enabled, onClick = onSelect)
             .padding(horizontal = 6.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -369,13 +377,21 @@ private fun CategoryPickCell(
         Text(
             category.name,
             style = MmType.caption,
-            color = if (selected) MmColors.brand else MmColors.textPrimary,
+            color = when {
+                selected -> MmColors.brand
+                !enabled -> MmColors.textTertiary
+                else -> MmColors.textPrimary
+            },
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             lineHeight = 14.sp
         )
+        if (note != null) {
+            Spacer(Modifier.padding(top = 2.dp))
+            Text(note, style = MmType.caption, color = MmColors.textTertiary, maxLines = 2, textAlign = TextAlign.Center, lineHeight = 12.sp)
+        }
     }
     if (selected) {
         Icon(

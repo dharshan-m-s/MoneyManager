@@ -35,6 +35,8 @@ import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
 
+enum class TransferCategoryAction { ADD_FLOW, EDIT_DISABLED }
+
 /**
  * Compact, grid-based category selector used by Add/Edit transaction flows.
  *
@@ -52,6 +54,7 @@ fun CategorySelectionGrid(
     modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
     onTransferSelected: (CategoryEntity) -> Unit = {},
+    transferAction: TransferCategoryAction = TransferCategoryAction.ADD_FLOW,
     title: String = "Category",
     emptyHint: String = "Tap one to classify this transaction"
 ) {
@@ -192,9 +195,11 @@ fun CategorySelectionGrid(
                                                     if (selected) MmColors.brand.copy(alpha = 0.34f) else Color.Transparent,
                                                     mmSquircle(14.dp)
                                                 )
-                                                .pressableClick {
+                                                .pressableClick(enabled = !(isTransferCategory(category) && transferAction == TransferCategoryAction.EDIT_DISABLED)) {
                                                     if (isTransferCategory(category)) {
-                                                        onTransferSelected(category)
+                                                        if (transferAction == TransferCategoryAction.ADD_FLOW) {
+                                                            onTransferSelected(category)
+                                                        }
                                                     } else {
                                                         onSelect(category)
                                                     }
@@ -204,6 +209,8 @@ fun CategorySelectionGrid(
                                         ) {
                                             CategoryVisual(category = category, size = 36.dp)
                                             Spacer(Modifier.height(5.dp))
+                                            val isTransfer = isTransferCategory(category)
+                                            val transferDisabled = isTransfer && transferAction == TransferCategoryAction.EDIT_DISABLED
                                             Text(
                                                 category.name,
                                                 fontSize = 11.sp,
@@ -211,9 +218,23 @@ fun CategorySelectionGrid(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                                 textAlign = TextAlign.Center,
-                                                color = if (selected) MmColors.brand else MmColors.textSecondary,
+                                                color = when {
+                                                    selected -> MmColors.brand
+                                                    transferDisabled -> MmColors.textTertiary
+                                                    else -> MmColors.textSecondary
+                                                },
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
+                                            if (transferDisabled) {
+                                                Text(
+                                                    "Use Transfer",
+                                                    fontSize = 9.sp,
+                                                    lineHeight = 11.sp,
+                                                    color = MmColors.textTertiary,
+                                                    textAlign = TextAlign.Center,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     } else {
                                         Spacer(Modifier.weight(1f))

@@ -75,6 +75,8 @@ fun CategoryTransactionsScreen(
     var rangeName by rememberSaveable { mutableStateOf(SpendSummaryRange.MONTHLY.name) }
     val range = SpendSummaryRange.valueOf(rangeName)
     var selectedBucketIndex by rememberSaveable { mutableStateOf(0) }
+    // Stable identity: selected period start. Never keep an unrelated index when period is gone.
+    var selectedPeriodStart by rememberSaveable { mutableStateOf<Long?>(null) }
     var customStartMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var customEndMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     val context = LocalContext.current
@@ -109,22 +111,29 @@ fun CategoryTransactionsScreen(
         if (range == SpendSummaryRange.CUSTOM) customHistory else aggregateSummaryHistory(history, range)
     }
     val monthWindow by viewModel.spendAreasSelection.window.collectAsState()
+    // Resolve selected period by stable identity (start timestamp). Never keep an unrelated index.
     LaunchedEffect(rangeName, chartHistory.months, monthWindow) {
-        val selectedWindow = monthWindow
-        val matchingPeriod = selectedWindow?.let { window ->
-            chartHistory.months.indexOfFirst {
-                it.startInclusive == window.first && it.endExclusive == window.second
-            }
-        } ?: -1
-        selectedBucketIndex = when {
-            chartHistory.months.isEmpty() -> 0
-            matchingPeriod >= 0 -> matchingPeriod
-            selectedBucketIndex in chartHistory.months.indices -> selectedBucketIndex
-            else -> 0
-        }
+        val months = chartHistory.months
+        val wantedStart = monthWindow?.first ?: selectedPeriodStart
+        val resolvedStart = resolveSelectedPeriodStart(months, wantedStart)
+        selectedPeriodStart = resolvedStart
+        selectedBucketIndex = resolvedStart?.let { start -> months.indexOfFirst { it.startInclusive == start } }
+            ?.takeIf { it >= 0 } ?: 0
     }
+
     val selectedIndex = selectedBucketIndex.coerceIn(0, (chartHistory.months.size - 1).coerceAtLeast(0))
     val selectedPeriod = chartHistory.months.getOrNull(selectedIndex)
+
+    // Keep VM query window synchronized with resolved selection (chart/label/NET SPEND/rows same period).
+    LaunchedEffect(selectedPeriodStart, chartHistory.months) {
+        val months = chartHistory.months
+        val idx = selectedPeriodStart?.let { start -> months.indexOfFirst { it.startInclusive == start } } ?: -1
+        val period = months.getOrNull(idx) ?: return@LaunchedEffect
+        val current = monthWindow
+        if (current == null || current.first != period.startInclusive || current.second != period.endExclusive) {
+            viewModel.selectMonth(period.startInclusive, period.endExclusive)
+        }
+    }
     LaunchedEffect(monthWindow) {
         monthWindow?.let { window ->
             val start = java.time.Instant.ofEpochMilli(window.first).atZone(zone).toLocalDate()
@@ -192,9 +201,9 @@ fun CategoryTransactionsScreen(
                         onChooseCustomEnd = { openCustomDatePicker(false) },
                         onSelect = { index ->
                             selectedBucketIndex = index
-                            chartHistory.months.getOrNull(index)?.let { period ->
-                                viewModel.selectMonth(period.startInclusive, period.endExclusive)
-                            }
+                            val period = chartHistory.months.getOrNull(index)
+                            selectedPeriodStart = period?.startInclusive
+                            if (period != null) viewModel.selectMonth(period.startInclusive, period.endExclusive)
                         }
                     )
                 }

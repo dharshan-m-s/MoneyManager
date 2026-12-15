@@ -280,6 +280,7 @@ fun AddTransactionScreen(
                         viewModel.onCategoryCleared()
                         onNavigateToTransfer()
                     },
+                    transferAction = com.moneymanager.app.ui.modern.screens.categories.TransferCategoryAction.ADD_FLOW,
                     onClear = viewModel::onCategoryCleared,
                     onViewAll = { onMoreCategories(state.selectedCategoryId) }
                 )

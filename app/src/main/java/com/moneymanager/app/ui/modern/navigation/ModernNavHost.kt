@@ -360,6 +360,11 @@ fun ModernNavHost(
                     previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(id))
                     safeBack()
                 },
+                transferAction = if (allowTransferNav) {
+                    com.moneymanager.app.ui.modern.screens.categories.TransferPickerAction.ADD_FLOW
+                } else {
+                    com.moneymanager.app.ui.modern.screens.categories.TransferPickerAction.EDIT_DISABLED
+                },
                 onTransferSelected = { _ ->
                     if (allowTransferNav) {
                         // Add flow: choosing the transfer category means "start a transfer" instead.
@@ -367,11 +372,8 @@ fun ModernNavHost(
                         previous?.set(CATEGORY_SELECTION_KEY, categorySelectionResult(null))
                         safeBack()
                         go(Destination.Transfer.route())
-                    } else {
-                        // Edit flow: never store transfer as a normal category and never leave the form.
-                        // No selection result is emitted, so existing form state is preserved.
-                        safeBack()
                     }
+                    // Edit flow: Transfer is rendered disabled; no-op/callback not reachable.
                 },
                 selectedCategoryId = currentId,
                 onClearSelection = {

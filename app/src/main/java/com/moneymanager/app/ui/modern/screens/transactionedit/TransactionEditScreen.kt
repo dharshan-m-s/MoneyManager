@@ -281,8 +281,7 @@ fun TransactionEditScreen(
                             selectedCategoryId = state.categoryId,
                             onSelect = { category -> viewModel.onField { copy(categoryId = category.id) } },
                             // Transfer is a dedicated flow; never store it as a normal category on edit.
-                            // Do not navigate away either (would lose unsaved edits).
-                            onTransferSelected = { _ -> },
+                            transferAction = com.moneymanager.app.ui.modern.screens.categories.TransferCategoryAction.EDIT_DISABLED,
                             onViewAll = { onMoreCategories(state.categoryId) },
                             onClear = { viewModel.onField { copy(categoryId = null) } }
                         )

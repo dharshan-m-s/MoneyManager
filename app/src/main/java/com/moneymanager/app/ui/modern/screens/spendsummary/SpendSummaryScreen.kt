@@ -94,6 +94,19 @@ internal enum class SpendSummaryRange(val label: String) {
     CUSTOM("Custom")
 }
 
+/** Resolve selection by stable period identity (start timestamp). */
+internal fun resolveSelectedPeriodStart(
+    months: List<MonthWindow>,
+    wantedStart: Long?
+): Long? {
+    if (months.isEmpty()) return null
+    val byStart = wantedStart?.let { start -> months.firstOrNull { it.startInclusive == start } }
+    if (byStart != null) return byStart.startInclusive
+    // No identity match: fall back to latest period (index 0 in desc-ordered chart data).
+    return months.getOrNull(0)?.startInclusive
+}
+
+
 /** Aggregate all historical monthly buckets into calendar-aligned periods. */
 internal fun aggregateSummaryHistory(
     history: com.moneymanager.app.ui.spendsummary.DashboardSpendHistory,
@@ -188,6 +201,8 @@ fun SpendSummaryScreen(
     val customHistory by viewModel.customSpendHistory.collectAsState()
     var rangeName by rememberSaveable { mutableStateOf(SpendSummaryRange.MONTHLY.name) }
     var selectedBucketIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Stable identity: period start timestamp. Do not rely on index when buckets reorder/update.
+    var selectedPeriodStart by rememberSaveable { mutableStateOf<Long?>(null) }
     var customStartMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     var customEndMillis by rememberSaveable { mutableStateOf<Long?>(null) }
     val range = SpendSummaryRange.valueOf(rangeName)
@@ -239,18 +254,18 @@ fun SpendSummaryScreen(
     }
 
     LaunchedEffect(rangeName, buckets.months) {
-        // Keep selection on the same period start when possible; otherwise fall back to latest.
-        val previousStart = selectedPeriod?.startInclusive
-        val match = previousStart?.let { start -> buckets.months.indexOfFirst { it.startInclusive == start } } ?: -1
-        selectedBucketIndex = when {
-            buckets.months.isEmpty() -> 0
-            match >= 0 -> match
-            selectedBucketIndex in buckets.months.indices -> selectedBucketIndex
-            else -> 0
-        }
+        val months = buckets.months
+        val resolvedStart = resolveSelectedPeriodStart(months, selectedPeriodStart)
+        selectedPeriodStart = resolvedStart
+        selectedBucketIndex = resolvedStart?.let { start -> months.indexOfFirst { it.startInclusive == start } }
+            ?.takeIf { it >= 0 } ?: 0
     }
-    LaunchedEffect(selectedIdx, buckets.months) {
-        selectedPeriod?.let { viewModel.selectPeriod(it, previousPeriod) }
+    LaunchedEffect(selectedPeriodStart, buckets.months) {
+        val months = buckets.months
+        val idx = selectedPeriodStart?.let { start -> months.indexOfFirst { it.startInclusive == start } } ?: -1
+        val period = months.getOrNull(idx) ?: return@LaunchedEffect
+        val previous = months.getOrNull(idx + 1)
+        viewModel.selectPeriod(period, previous)
     }
 
     val scrollChrome = rememberScrollChromeState(collapseDistance = 216.dp)
@@ -300,7 +315,10 @@ fun SpendSummaryScreen(
                     customEndLabel = customEndMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() } ?: "End date",
                     onChooseCustomStart = { openCustomDatePicker(true) },
                     onChooseCustomEnd = { openCustomDatePicker(false) },
-                    onSelect = { selectedBucketIndex = it }
+                    onSelect = { index ->
+                        selectedBucketIndex = index
+                        selectedPeriodStart = buckets.months.getOrNull(index)?.startInclusive
+                    }
                 )
             }
 
