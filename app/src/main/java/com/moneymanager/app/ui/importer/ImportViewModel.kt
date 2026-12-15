@@ -10,10 +10,14 @@ import com.moneymanager.app.importer.csv.ImportPreview
 import com.moneymanager.app.importer.csv.ImportPreviewBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.InputStream
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 sealed class ImportUiState {
@@ -33,61 +37,112 @@ sealed class ImportUiState {
  * data layer - this ViewModel only sequences UI state around them.
  */
 @HiltViewModel
-class ImportViewModel @Inject constructor(
+class ImportViewModel @Inject internal constructor(
     @ApplicationContext private val context: Context,
-    private val importRepository: ImportRepository
+    private val importRepository: ImportRepository?
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<ImportUiState>(ImportUiState.Idle)
     val state: StateFlow<ImportUiState> = _state
 
-    private var pendingFileName: String = "moneyview-consolidated-statement.csv"
+    // Operation ownership: only the active operation may publish state updates.
+    private val operationId = AtomicLong(0L)
+    private val stateLock = Any()
+
+    // Overridable for tests to keep execution deterministic.
+    internal var ioDispatcher = Dispatchers.IO
+    internal var importReader: (suspend (Uri, (Int, Int) -> Unit) -> Pair<String, ImportPreview>)? = null
+    internal var importCommitter: (suspend (ImportPreview, String, (Int, Int, Int, Int) -> Unit) -> ImportCommitResult)? = null
 
     fun onFilePicked(uri: Uri) {
-        val current = _state.value
-        if (current is ImportUiState.Analyzing || current is ImportUiState.Committing) return
+        val opId = synchronized(stateLock) {
+            val current = _state.value
+            if (current is ImportUiState.Analyzing || current is ImportUiState.Committing) return
+            val next = operationId.incrementAndGet()
+            // Reserve synchronously before async work so rapid callbacks cannot start two analyses.
+            _state.value = ImportUiState.Analyzing(0, 0)
+            next
+        }
         viewModelScope.launch {
             try {
-                pendingFileName = queryDisplayName(uri) ?: pendingFileName
-                val stream = context.contentResolver.openInputStream(uri)
-                    ?: throw IllegalStateException("Could not open the selected file")
-                val bytes = stream.use { readBounded(it, MAX_IMPORT_BYTES) }
-                    ?: throw IllegalStateException("CSV file is too large (maximum 25 MB)")
-                val totalLines = bytes.count { byte -> byte == 10.toByte() }
-                _state.value = ImportUiState.Analyzing(0, totalLines)
-                val preview = java.io.ByteArrayInputStream(bytes).use { input ->
-                    ImportPreviewBuilder.build(input) { loaded ->
-                        _state.value = ImportUiState.Analyzing(
-                            loadedLines = (loaded - 1).coerceAtLeast(0),
-                            totalLines = (totalLines - 1).coerceAtLeast(0)
-                        )
+                val result = withContext(ioDispatcher) {
+                    val reader = importReader
+                    if (reader != null) {
+                        reader(uri) { loaded, total -> publishAnalyzing(opId, loaded, total) }
+                    } else {
+                        val fileName = queryDisplayName(uri) ?: DEFAULT_FILE_NAME
+                        val stream = context.contentResolver.openInputStream(uri)
+                            ?: throw IllegalStateException("Could not open the selected file")
+                        val bytes = stream.use { readBounded(it, MAX_IMPORT_BYTES) }
+                            ?: throw IllegalStateException("CSV file is too large (maximum 25 MB)")
+                        val totalLines = bytes.count { byte -> byte == 10.toByte() }
+                        publishAnalyzing(opId, 0, totalLines)
+                        val preview = java.io.ByteArrayInputStream(bytes).use { input ->
+                            ImportPreviewBuilder.build(input) { loaded ->
+                                publishAnalyzing(
+                                    opId,
+                                    (loaded - 1).coerceAtLeast(0),
+                                    (totalLines - 1).coerceAtLeast(0)
+                                )
+                            }
+                        }
+                        fileName to preview
                     }
                 }
-                _state.value = ImportUiState.PreviewReady(preview, pendingFileName)
+                publishIfCurrent(opId) { ImportUiState.PreviewReady(result.second, result.first) }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                _state.value = ImportUiState.Error(e.message ?: "Could not read the selected file")
+                publishIfCurrent(opId) { ImportUiState.Error(e.message ?: "Could not read the selected file") }
             }
         }
     }
 
+    private fun publishAnalyzing(opId: Long, loadedLines: Int, totalLines: Int) {
+        publishIfCurrent(opId) { ImportUiState.Analyzing(loadedLines = loadedLines, totalLines = totalLines) }
+    }
+
+    private fun publishIfCurrent(opId: Long, state: () -> ImportUiState) {
+        synchronized(stateLock) {
+            if (operationId.get() != opId) return
+            _state.value = state()
+        }
+    }
+
     fun confirmImport() {
-        val current = _state.value
-        if (current !is ImportUiState.PreviewReady) return
-        _state.value = ImportUiState.Committing(0, current.preview.semanticallyValidRows, 0, 0)
+        val (opId, preview, fileName) = synchronized(stateLock) {
+            val current = _state.value
+            if (current !is ImportUiState.PreviewReady) return
+            val next = operationId.incrementAndGet()
+            _state.value = ImportUiState.Committing(0, current.preview.semanticallyValidRows, 0, 0)
+            Triple(next, current.preview, current.fileName)
+        }
         viewModelScope.launch {
             try {
-                val result = importRepository.commit(current.preview, current.fileName) { processed, total, imported, duplicates ->
-                    _state.value = ImportUiState.Committing(processed, total, imported, duplicates)
+                val committer = importCommitter
+                val result = if (committer != null) {
+                    committer(preview, fileName) { processed, total, imported, duplicates ->
+                        publishIfCurrent(opId) { ImportUiState.Committing(processed, total, imported, duplicates) }
+                    }
+                } else {
+                    requireNotNull(importRepository) { "ImportRepository is required for commit" }.commit(preview, fileName) { processed, total, imported, duplicates ->
+                        publishIfCurrent(opId) { ImportUiState.Committing(processed, total, imported, duplicates) }
+                    }
                 }
-                _state.value = ImportUiState.Done(result)
+                publishIfCurrent(opId) { ImportUiState.Done(result) }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (e: Exception) {
-                _state.value = ImportUiState.Error(e.message ?: "Import failed")
+                publishIfCurrent(opId) { ImportUiState.Error(e.message ?: "Import failed") }
             }
         }
     }
 
     fun reset() {
-        _state.value = ImportUiState.Idle
+        synchronized(stateLock) {
+            operationId.incrementAndGet() // invalidate in-flight callbacks
+            _state.value = ImportUiState.Idle
+        }
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -96,7 +151,7 @@ class ImportViewModel @Inject constructor(
                 val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
                 if (nameIndex >= 0 && cursor.moveToFirst()) cursor.getString(nameIndex) else null
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
@@ -116,5 +171,6 @@ class ImportViewModel @Inject constructor(
 
     private companion object {
         const val MAX_IMPORT_BYTES = 25 * 1024 * 1024
+        const val DEFAULT_FILE_NAME = "moneyview-consolidated-statement.csv"
     }
 }
