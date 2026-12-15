@@ -44,6 +44,8 @@ class ImportViewModel @Inject constructor(
     private var pendingFileName: String = "moneyview-consolidated-statement.csv"
 
     fun onFilePicked(uri: Uri) {
+        val current = _state.value
+        if (current is ImportUiState.Analyzing || current is ImportUiState.Committing) return
         viewModelScope.launch {
             try {
                 pendingFileName = queryDisplayName(uri) ?: pendingFileName

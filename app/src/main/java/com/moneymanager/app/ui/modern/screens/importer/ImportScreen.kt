@@ -172,9 +172,14 @@ private fun ImportProgress(
     duplicates: Int = 0
 ) {
     val safeTotal = total.coerceAtLeast(1)
-    val fraction = (processed.toFloat() / safeTotal).coerceIn(0f, 1f)
+    val fraction = if (total > 0) (processed.toFloat() / safeTotal).coerceIn(0f, 1f) else 0f
 
-    Column(Modifier.padding(MmSpacing.screen)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(MmSpacing.screen)
+    ) {
         MmCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(label, style = MmType.sectionTitle, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
