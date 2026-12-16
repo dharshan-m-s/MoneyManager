@@ -149,14 +149,12 @@ class ImportViewModelTest {
     fun `stale progress from previous operation cannot overwrite newer preview`() = runTest(dispatcher) {
         val vm = newVm()
         val firstGate = CompletableDeferred<Unit>()
-        val staleProgress = CompletableDeferred<Unit>()
         var readCalls = 0
         vm.importReader = { uri, publish ->
             readCalls++
             if (readCalls == 1) {
                 firstGate.await()
                 publish(99, 100)
-                staleProgress.complete(Unit)
                 (uri.lastPathSegment ?: "x.csv") to preview(total = 1, valid = 1)
             } else {
                 (uri.lastPathSegment ?: "x.csv") to preview(total = 2, valid = 2)
@@ -164,6 +162,7 @@ class ImportViewModelTest {
         }
 
         vm.onFilePicked(Uri.parse("content://test/first.csv"))
+        runCurrent() // first reader reaches the gate and registers as active job
         vm.reset()
         vm.onFilePicked(Uri.parse("content://test/second.csv"))
         advanceUntilIdle()
@@ -172,9 +171,133 @@ class ImportViewModelTest {
 
         firstGate.complete(Unit)
         advanceUntilIdle()
-        assertTrue(staleProgress.isCompleted)
         val readyAfter = vm.state.value as ImportUiState.PreviewReady
         assertEquals("second.csv", readyAfter.fileName)
+    }
+
+    @Test
+    fun `cancellation during analysis does not publish error and allows new selection`() = runTest(dispatcher) {
+        val vm = newVm()
+        val gate = CompletableDeferred<Unit>()
+        vm.importReader = { _, _ ->
+            gate.await()
+            "never.csv" to preview(total = 1, valid = 1)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/first.csv"))
+        runCurrent()
+        assertTrue(vm.state.value is ImportUiState.Analyzing)
+
+        vm.reset() // cancels active job and invalidates operation
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue("cancellation must not surface as error", vm.state.value is ImportUiState.Idle)
+
+        vm.importReader = { uri, _ -> (uri.lastPathSegment ?: "x.csv") to preview(total = 2, valid = 2) }
+        vm.onFilePicked(Uri.parse("content://test/after-cancel.csv"))
+        advanceUntilIdle()
+        val ready = vm.state.value as ImportUiState.PreviewReady
+        assertEquals("after-cancel.csv", ready.fileName)
+    }
+
+    @Test
+    fun `viewmodel clear during analysis cancels work without error`() = runTest(dispatcher) {
+        val vm = newVm()
+        val gate = CompletableDeferred<Unit>()
+        var reached = false
+        vm.importReader = { _, _ ->
+            reached = true
+            gate.await()
+            "never.csv" to preview(total = 1, valid = 1)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/file.csv"))
+        runCurrent()
+        assertTrue(reached)
+        assertTrue(vm.state.value is ImportUiState.Analyzing)
+
+        // Simulate ViewModel destruction via the public ViewModel clearing hook.
+        vm.clearForTest()
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        // No error or preview state is published after clear; the operation is invalidated.
+        assertTrue(vm.state.value !is ImportUiState.Error)
+        assertTrue(vm.state.value !is ImportUiState.PreviewReady)
+    }
+
+    @Test
+    fun `stale completion after cancellation cannot overwrite reset state`() = runTest(dispatcher) {
+        val vm = newVm()
+        val gate = CompletableDeferred<Unit>()
+        vm.importReader = { uri, _ ->
+            gate.await()
+            (uri.lastPathSegment ?: "x.csv") to preview(total = 1, valid = 1)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/old.csv"))
+        runCurrent()
+        vm.reset()
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        gate.complete(Unit) // would complete old op if not guarded
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ImportUiState.Idle)
+    }
+
+    @Test
+    fun `progress updates report known and unknown totals`() = runTest(dispatcher) {
+        val vm = newVm()
+        val gate = CompletableDeferred<Unit>()
+        val seen = mutableListOf<ImportUiState>()
+        vm.importReader = { uri, publish ->
+            publish(0, 0) // unknown total
+            seen += vm.state.value
+            publish(5, 10) // known total
+            seen += vm.state.value
+            gate.await()
+            (uri.lastPathSegment ?: "x.csv") to preview(total = 10, valid = 10)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/file.csv"))
+        runCurrent()
+
+        val unknown = seen.filterIsInstance<ImportUiState.Analyzing>().first { it.totalLines == 0 }
+        assertEquals(0, unknown.loadedLines)
+        assertEquals(0, unknown.totalLines)
+
+        val known = seen.filterIsInstance<ImportUiState.Analyzing>().first { it.totalLines == 10 }
+        assertEquals(5, known.loadedLines)
+        assertEquals(10, known.totalLines)
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ImportUiState.PreviewReady)
+    }
+
+    @Test
+    fun `reset after error allows fresh selection`() = runTest(dispatcher) {
+        val vm = newVm()
+        var calls = 0
+        vm.importReader = { uri, _ ->
+            calls++
+            if (calls == 1) error("boom")
+            (uri.lastPathSegment ?: "x.csv") to preview(total = 1, valid = 1)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/bad.csv"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ImportUiState.Error)
+
+        vm.reset()
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        vm.onFilePicked(Uri.parse("content://test/good.csv"))
+        advanceUntilIdle()
+        val ready = vm.state.value as ImportUiState.PreviewReady
+        assertEquals("good.csv", ready.fileName)
     }
 
     private fun newVm(): ImportViewModel {

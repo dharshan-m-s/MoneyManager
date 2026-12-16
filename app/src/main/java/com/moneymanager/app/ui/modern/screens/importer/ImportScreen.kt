@@ -19,8 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.Button
-import androidx.compose.material.ButtonDefaults
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -33,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -55,7 +60,6 @@ import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmSpotlightPanel
 import com.moneymanager.app.ui.components.revealOnAppear
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.verticalScroll
 import com.moneymanager.app.ui.importer.ImportUiState
 import com.moneymanager.app.ui.importer.ImportViewModel
@@ -87,7 +91,8 @@ fun ImportScreen(
             is ImportUiState.Idle -> IdleContent(onPick = { launcher.launch(arrayOf("text/*", "application/*", "*/*")) })
 
             is ImportUiState.Analyzing -> ImportProgress(
-                label = "Reading the file",
+                title = "Analyzing file",
+                detail = "Reading and validating rows before anything is saved.",
                 processed = s.loadedLines,
                 total = s.totalLines,
                 unit = "lines"
@@ -100,7 +105,8 @@ fun ImportScreen(
             )
 
             is ImportUiState.Committing -> ImportProgress(
-                label = "Importing transactions",
+                title = "Importing transactions",
+                detail = "Saving reviewed rows to your ledger.",
                 processed = s.processed,
                 total = s.total,
                 unit = "rows",
@@ -163,46 +169,100 @@ private fun IdleContent(onPick: () -> Unit) {
 }
 
 @Composable
+private fun IndeterminateProgressLine() {
+    val transition = rememberInfiniteTransition(label = "importProgress")
+    val slide by transition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "importProgressSlide"
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(8.dp)
+            .background(MmColors.surfaceContainerHigh, RoundedCornerShape(999.dp))
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(0.35f)
+                .height(8.dp)
+                .graphicsLayer { translationX = size.width * slide }
+                .background(MmColors.accent, RoundedCornerShape(999.dp))
+        )
+    }
+}
+
+@Composable
 private fun ImportProgress(
-    label: String,
+    title: String,
+    detail: String,
     processed: Int,
     total: Int,
     unit: String,
     imported: Int = 0,
     duplicates: Int = 0
 ) {
+    val hasKnownTotal = total > 0
     val safeTotal = total.coerceAtLeast(1)
-    val fraction = if (total > 0) (processed.toFloat() / safeTotal).coerceIn(0f, 1f) else 0f
+    val fraction = if (hasKnownTotal) (processed.toFloat() / safeTotal).coerceIn(0f, 1f) else 0f
+    val processedLabel = if (hasKnownTotal) {
+        "${processed.coerceAtMost(total)} of $total $unit"
+    } else {
+        "$processed $unit processed"
+    }
+    val statusLabel = if (hasKnownTotal) {
+        "${(fraction * 100).toInt()}% complete"
+    } else {
+        "Calculating total"
+    }
 
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(MmSpacing.screen)
+            .revealOnAppear(),
+        verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
     ) {
         MmCard {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(label, style = MmType.sectionTitle, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
-                if (total > 0) {
-                    MmPill("${(fraction * 100).toInt()}%", tint = MmColors.accent, filled = true)
+            Row(verticalAlignment = Alignment.Top) {
+                MmIconBadge(icon = Icons.Filled.UploadFile, tint = MmColors.accent, size = 46.dp)
+                Spacer(Modifier.width(MmSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MmType.sectionTitle, color = MmColors.textPrimary)
+                    Spacer(Modifier.height(MmSpacing.xs))
+                    Text(detail, style = MmType.caption, color = MmColors.textSecondary)
                 }
             }
-            Spacer(Modifier.height(MmSpacing.md))
-            MmProgressBar(fraction = fraction, color = MmColors.accent)
-            Spacer(Modifier.height(MmSpacing.md))
-            Text(
-                if (total > 0) "${processed.coerceAtMost(total)} / $total $unit"
-                else "$processed $unit processed",
-                style = MmType.caption,
-                color = MmColors.textSecondary
-            )
+            Spacer(Modifier.height(MmSpacing.lg))
+
+            if (hasKnownTotal) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(processedLabel, style = MmType.body, color = MmColors.textPrimary, modifier = Modifier.weight(1f))
+                    MmPill("${(fraction * 100).toInt()}%", tint = MmColors.accent, filled = true)
+                }
+                Spacer(Modifier.height(MmSpacing.sm))
+                MmProgressBar(fraction = fraction, color = MmColors.accent, height = 8.dp)
+                Spacer(Modifier.height(MmSpacing.sm))
+                Text(statusLabel, style = MmType.caption, color = MmColors.textSecondary)
+            } else {
+                Text(processedLabel, style = MmType.body, color = MmColors.textPrimary)
+                Spacer(Modifier.height(MmSpacing.sm))
+                IndeterminateProgressLine()
+                Spacer(Modifier.height(MmSpacing.sm))
+                Text(statusLabel, style = MmType.caption, color = MmColors.textSecondary)
+            }
+
             if (imported > 0 || duplicates > 0) {
-                Spacer(Modifier.height(MmSpacing.xs))
-                Text(
-                    "$imported imported • $duplicates duplicates skipped",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
+                Spacer(Modifier.height(MmSpacing.md))
+                Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                    MmPill("$imported imported", tint = MmColors.income, filled = true)
+                    MmPill("$duplicates duplicates", tint = MmColors.textSecondary, filled = false)
+                }
             }
         }
     }
@@ -288,6 +348,7 @@ private fun PreviewContent(
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
     val endStr = preview.dateRangeEndEpochMillis
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
+    val duplicateRows = preview.withinFileDuplicateGroups.sumOf { it.size }
 
     LazyColumn(
         modifier = Modifier
@@ -303,27 +364,38 @@ private fun PreviewContent(
     ) {
         item {
             MmCard {
+                Text("Review before import", style = MmType.caption, color = MmColors.textSecondary)
+                Spacer(Modifier.height(MmSpacing.xs))
                 Text(
                     state.fileName,
                     style = MmType.sectionTitle,
                     color = MmColors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
-                MmInfoRow("Total rows", "${preview.totalRows}")
+                Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                    MmPill("${preview.semanticallyValidRows} ready", tint = MmColors.income, filled = true)
+                    if (preview.problemRows.isNotEmpty()) {
+                        MmPill("${preview.problemRows.size} review", tint = MmColors.warning, filled = false)
+                    }
+                    if (duplicateRows > 0) {
+                        MmPill("$duplicateRows duplicates", tint = MmColors.textSecondary, filled = false)
+                    }
+                }
+                Spacer(Modifier.height(MmSpacing.md))
+                MmInfoRow("Total rows in file", "${preview.totalRows}")
                 MmInfoRow("Ready to import", "${preview.semanticallyValidRows}")
-                MmInfoRow(
-                    "Problem rows",
-                    preview.problemRows.size.toString().takeIf { preview.problemRows.isNotEmpty() }
-                )
+                MmInfoRow("Rows needing review", "${preview.problemRows.size}")
+                MmInfoRow("In-file duplicate rows", "$duplicateRows")
                 MmInfoRow("Accounts found", "${preview.accountsDiscovered.size}")
                 MmInfoRow("Categories found", "${preview.categoriesDiscovered.size}")
                 MmInfoRow("Date range", "$startStr – $endStr", showWhenBlank = true)
-                MmInfoRow(
-                    "In-file duplicates",
-                    "${preview.withinFileDuplicateGroups.sumOf { it.size }} row(s)"
-                        .takeIf { preview.withinFileDuplicateGroups.isNotEmpty() }
+                Spacer(Modifier.height(MmSpacing.md))
+                Text(
+                    "Nothing is written until you confirm. Duplicates are detected and skipped during import.",
+                    style = MmType.caption,
+                    color = MmColors.textSecondary
                 )
             }
         }
@@ -332,20 +404,38 @@ private fun PreviewContent(
             item {
                 MmSectionHeader(
                     title = "Rows needing review",
-                    subtitle = "These are repaired during import; the amount is preserved"
+                    subtitle = "Amounts are preserved; review these before confirming."
                 )
             }
-            itemsIndexed(preview.problemRows) { index, problem ->
-                MmCard(
-                    modifier = Modifier.revealOnAppear(index = index),
-                    contentPadding = PaddingValues(MmSpacing.md)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MmIconBadge(icon = Icons.Filled.ErrorOutline, tint = MmColors.warning, size = 36.dp)
-                        Spacer(Modifier.width(MmSpacing.md))
-                        Column(Modifier.weight(1f)) {
-                            Text("Row #${problem.rowNumber}", style = MmType.body, color = MmColors.textPrimary)
-                            Text(problem.reason, style = MmType.caption, color = MmColors.textSecondary)
+            item {
+                MmCard(contentPadding = PaddingValues(vertical = MmSpacing.xs)) {
+                    preview.problemRows.forEachIndexed { index, problem ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = MmSpacing.md, vertical = MmSpacing.sm)
+                        ) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                MmIconBadge(icon = Icons.Filled.ErrorOutline, tint = MmColors.warning, size = 30.dp)
+                                Spacer(Modifier.width(MmSpacing.sm))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Row #${problem.rowNumber}", style = MmType.body, color = MmColors.textPrimary)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        problem.reason,
+                                        style = MmType.caption,
+                                        color = MmColors.textSecondary
+                                    )
+                                }
+                            }
+                        }
+                        if (index != preview.problemRows.lastIndex) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(MmColors.outline.copy(alpha = 0.35f))
+                            )
                         }
                     }
                 }
@@ -354,17 +444,21 @@ private fun PreviewContent(
 
         item {
             MmCard {
+                Text("Ready to confirm", style = MmType.caption, color = MmColors.textSecondary)
+                Spacer(Modifier.height(MmSpacing.xs))
                 Text(
                     "${preview.semanticallyValidRows} transactions will be added to your ledger.",
-                    style = MmType.body,
+                    style = MmType.sectionTitle,
                     color = MmColors.textPrimary
                 )
-                Spacer(Modifier.height(MmSpacing.sm))
-                Text(
-                    "Nothing has been written yet. Importing is the only step that changes your data.",
-                    style = MmType.caption,
-                    color = MmColors.textSecondary
-                )
+                if (preview.problemRows.isNotEmpty() || duplicateRows > 0) {
+                    Spacer(Modifier.height(MmSpacing.xs))
+                    Text(
+                        "${preview.problemRows.size} row(s) need review and $duplicateRows duplicate row(s) were detected in this file.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                }
                 Spacer(Modifier.height(MmSpacing.md))
                 MmPrimaryButton(
                     text = "Import ${preview.semanticallyValidRows} transactions",
@@ -372,7 +466,7 @@ private fun PreviewContent(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
-                MmSecondaryButton(
+                MmTextButton(
                     text = "Cancel",
                     onClick = onCancel,
                     modifier = Modifier.fillMaxWidth(),

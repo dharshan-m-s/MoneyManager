@@ -12,6 +12,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -48,6 +50,7 @@ class ImportViewModel @Inject internal constructor(
     // Operation ownership: only the active operation may publish state updates.
     private val operationId = AtomicLong(0L)
     private val stateLock = Any()
+    private var activeJob: Job? = null
 
     // Overridable for tests to keep execution deterministic.
     internal var ioDispatcher = Dispatchers.IO
@@ -63,7 +66,8 @@ class ImportViewModel @Inject internal constructor(
             _state.value = ImportUiState.Analyzing(0, 0)
             next
         }
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
+            val currentJob = coroutineContext[Job]
             try {
                 val result = withContext(ioDispatcher) {
                     val reader = importReader
@@ -91,11 +95,15 @@ class ImportViewModel @Inject internal constructor(
                 }
                 publishIfCurrent(opId) { ImportUiState.PreviewReady(result.second, result.first) }
             } catch (ce: CancellationException) {
+                // Cancellation is expected for reset/cleared VM; never surface as import error.
                 throw ce
             } catch (e: Exception) {
                 publishIfCurrent(opId) { ImportUiState.Error(e.message ?: "Could not read the selected file") }
+            } finally {
+                clearActiveJobIfCurrent(currentJob)
             }
         }
+        registerActiveJob(job)
     }
 
     private fun publishAnalyzing(opId: Long, loadedLines: Int, totalLines: Int) {
@@ -117,7 +125,8 @@ class ImportViewModel @Inject internal constructor(
             _state.value = ImportUiState.Committing(0, current.preview.semanticallyValidRows, 0, 0)
             Triple(next, current.preview, current.fileName)
         }
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
+            val currentJob = coroutineContext[Job]
             try {
                 val committer = importCommitter
                 val result = if (committer != null) {
@@ -134,14 +143,42 @@ class ImportViewModel @Inject internal constructor(
                 throw ce
             } catch (e: Exception) {
                 publishIfCurrent(opId) { ImportUiState.Error(e.message ?: "Import failed") }
+            } finally {
+                clearActiveJobIfCurrent(currentJob)
             }
         }
+        registerActiveJob(job)
     }
 
     fun reset() {
-        synchronized(stateLock) {
+        val jobToCancel = synchronized(stateLock) {
             operationId.incrementAndGet() // invalidate in-flight callbacks
             _state.value = ImportUiState.Idle
+            activeJob.also { activeJob = null }
+        }
+        jobToCancel?.cancel()
+    }
+
+    override fun onCleared() {
+        val jobToCancel = synchronized(stateLock) {
+            operationId.incrementAndGet() // invalidate in-flight callbacks
+            activeJob.also { activeJob = null }
+        }
+        jobToCancel?.cancel()
+        super.onCleared()
+    }
+
+    internal fun clearForTest() = onCleared()
+
+    private fun registerActiveJob(job: Job) {
+        synchronized(stateLock) {
+            activeJob = job
+        }
+    }
+
+    private fun clearActiveJobIfCurrent(job: Job?) {
+        synchronized(stateLock) {
+            if (job != null && activeJob === job) activeJob = null
         }
     }
 
