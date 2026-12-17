@@ -63,14 +63,19 @@ fun CategorySelectionGrid(
         categories.firstOrNull { it.id == selectedCategoryId }
     }
     val selectedIsInactive = selectedCategory != null && !selectedCategory.active
-    val previewCategories = remember(activeCategories, selectedCategoryId) {
-        val limit = 8
+    // Preview capacity is responsive: up to 12 (4x3) on normal phones, 9 (3x3) on narrow widths.
+    // We compute the actual column count from the same width rule used by the grid below so the
+    // "Showing X of Y" count is accurate.
+    fun previewLimit(maxWidthDp: Int): Int = if (maxWidthDp < 340) 9 else 12
+
+    fun buildPreview(limit: Int): List<CategoryEntity> {
+        if (activeCategories.isEmpty()) return emptyList()
         val base = activeCategories.take(limit).toMutableList()
         val selected = activeCategories.firstOrNull { it.id == selectedCategoryId }
         if (selected != null && base.none { it.id == selected.id }) {
             if (base.isNotEmpty()) base[base.lastIndex] = selected else base.add(selected)
         }
-        base
+        return base
     }
 
     Column(
@@ -160,6 +165,10 @@ fun CategorySelectionGrid(
 
         Spacer(Modifier.height(MmSpacing.md))
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
+            val maxWidthDp = this@BoxWithConstraints.maxWidth.value.toInt()
+            val columns = if (maxWidthDp < 340) 3 else 4
+            val limit = previewLimit(maxWidthDp)
+            val previewCategories = remember(activeCategories, selectedCategoryId, limit) { buildPreview(limit) }
             // The grid and its supporting caption are in one vertical layout so the caption
             // follows the last row instead of sharing the same Box space with it.
             Column(Modifier.fillMaxWidth()) {
@@ -172,7 +181,6 @@ fun CategorySelectionGrid(
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
-                    val columns = if (this@BoxWithConstraints.maxWidth < 340.dp) 3 else 4
                     val rows = (previewCategories.size + columns - 1) / columns
                     Column(verticalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
                         for (row in 0 until rows) {
@@ -246,7 +254,7 @@ fun CategorySelectionGrid(
                     if (activeCategories.size > previewCategories.size) {
                         Spacer(Modifier.height(MmSpacing.xs))
                         Text(
-                            "Showing ${previewCategories.size} of ${activeCategories.size} · View all to search",
+                            "Showing ${previewCategories.size} of ${activeCategories.size} categories · View all to search",
                             style = MmType.caption,
                             color = MmColors.textTertiary,
                             modifier = Modifier.padding(top = 2.dp)

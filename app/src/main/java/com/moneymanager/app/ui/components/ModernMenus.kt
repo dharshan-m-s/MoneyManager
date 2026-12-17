@@ -593,6 +593,123 @@ fun MmLauncherCompactAction(
 }
 
 /**
+ * Shared grid tile for launcher-style popovers (Add/More). Keeps equal geometry and a
+ * consistent icon/title layout while allowing emphasis/selection variants.
+ */
+@Composable
+fun MmLauncherGridTile(
+    label: String,
+    icon: ImageVector,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    prominent: Boolean = false,
+    selected: Boolean = false,
+    horizontal: Boolean = true,
+    colors: MmMenuColors = mmMenuColors()
+) {
+    val (pressed, press) = mmLauncherPress(onClick)
+    val minHeight = when {
+        prominent -> 78.dp
+        horizontal -> 58.dp
+        else -> 84.dp
+    }
+    val fill = when {
+        pressed -> colors.pressed
+        selected -> MmColors.selection
+        prominent -> tint.copy(alpha = if (colors.dark) 0.12f else 0.07f)
+        colors.dark -> Color.White.copy(alpha = 0.045f)
+        else -> MmColors.surfaceContainer.copy(alpha = 0.88f)
+    }
+    val borderColor = when {
+        selected -> MmColors.brand.copy(alpha = 0.28f)
+        prominent -> tint.copy(alpha = 0.20f)
+        else -> colors.rim.copy(alpha = 0.72f)
+    }
+    val iconBox = if (prominent) 40.dp else 32.dp
+    val iconSize = if (prominent) 20.dp else 18.dp
+
+    val tileIcon: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .size(iconBox)
+                .clip(MenuTileGlyphShape)
+                .background(tint.copy(alpha = if (prominent) (if (colors.dark) 0.20f else 0.12f) else (if (colors.dark) 0.16f else 0.10f)))
+                .border(0.6.dp, tint.copy(alpha = if (prominent) 0.22f else 0.14f), MenuTileGlyphShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+        }
+    }
+    val tileText: @Composable (Modifier) -> Unit = { textModifier ->
+        Column(
+            modifier = textModifier,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalAlignment = if (horizontal) Alignment.Start else Alignment.CenterHorizontally
+        ) {
+            Text(
+                label,
+                fontSize = if (prominent) 15.sp else 13.sp,
+                lineHeight = if (prominent) 20.sp else 17.sp,
+                fontWeight = if (prominent || selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) MmColors.brand else colors.label,
+                maxLines = if (horizontal) 1 else 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (horizontal) TextAlign.Start else TextAlign.Center
+            )
+            if (hint != null) {
+                Text(
+                    hint,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = colors.secondaryLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (horizontal) TextAlign.Start else TextAlign.Center
+                )
+            }
+        }
+    }
+
+    val shape = MenuTileShape
+    if (horizontal) {
+        Row(
+            modifier = modifier
+                .heightIn(min = minHeight)
+                .then(press)
+                .clip(shape)
+                .background(fill)
+                .border(if (selected || prominent) 0.8.dp else 0.5.dp, borderColor, shape)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            tileIcon()
+            tileText(Modifier.weight(1f))
+            if (selected) {
+                Icon(Icons.Filled.Check, contentDescription = "Open", tint = MmColors.brand, modifier = Modifier.size(16.dp))
+            }
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .heightIn(min = minHeight)
+                .then(press)
+                .clip(shape)
+                .background(fill)
+                .border(if (selected) 0.8.dp else 0.5.dp, borderColor, shape)
+                .padding(horizontal = 10.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+        ) {
+            tileIcon()
+            tileText(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/**
  * A full-width row used by the Add transfer utility and by every More destination.
  * [selected] marks the open section; [hint] adds context without a second competing tile.
  */

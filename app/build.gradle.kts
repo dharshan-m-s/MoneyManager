@@ -10,7 +10,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.moneymanager.app.premium"
+        applicationId = "com.moneymanager.app"
         minSdk = 30
         targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
@@ -50,7 +50,7 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            // Distinct install ID so this premium UI build can sit alongside installed builds.
+            // Distinct install ID so this redesign debug build can sit alongside the installed app.
             applicationIdSuffix = ".redesign"
             versionNameSuffix = "-redesign"
         }
