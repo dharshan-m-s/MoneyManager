@@ -10,7 +10,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.moneymanager.app"
+        applicationId = "com.moneymanager.app.premium"
         minSdk = 30
         targetSdk = 36
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
@@ -50,9 +50,9 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            // Distinct install ID so this preview APK can sit alongside release/debug builds.
-            applicationIdSuffix = ".preview"
-            versionNameSuffix = "-preview"
+            // Distinct install ID so this premium UI build can sit alongside installed builds.
+            applicationIdSuffix = ".redesign"
+            versionNameSuffix = "-redesign"
         }
     }
 

@@ -255,42 +255,9 @@ fun DashboardScreen(
             }
 
             item {
-                BudgetCard(
-                    state = state,
-                    onOpenBudget = onOpenBudget,
-                    hideAmounts = hideAmounts,
-                    modifier = Modifier.revealOnAppear(index = 1)
-                )
-            }
-
-            item {
-                SectionBlock(
-                    title = "Spending breakdown",
-                    subtitle = if (state.monthSpend.minorUnits != 0L)
-                        "This month · ${MoneyFormat.rupeesNoDecimals(state.monthSpend)}" else null,
-                    actionLabel = "See all",
-                    onAction = onSeeAllSpendAreas
-                ) {
-                    if (state.topCategoryTotals.isEmpty()) {
-                        MmEmptyState(
-                            icon = Icons.Filled.PieChart,
-                            title = "No spending this month",
-                            message = "Your category breakdown appears here once you spend."
-                        )
-                    } else {
-                        SpendingBreakdown(
-                            rows = state.topCategoryTotals,
-                            categoryNames = state.categoryNames,
-                            monthSpend = state.monthSpend
-                        )
-                    }
-                }
-            }
-
-            item {
                 SectionBlock(
                     title = "Latest transactions",
-                    subtitle = if (anyFilterActive) "${filteredRecent.size} match your filter" else null,
+                    subtitle = if (anyFilterActive) "${filteredRecent.size} match your filter" else "Your most recent activity",
                     actionLabel = "See all",
                     onAction = onSeeAllTransactions,
                     contentContainer = false,
@@ -306,10 +273,6 @@ fun DashboardScreen(
                         )
                     }
                 ) {
-                    // The dashboard filter is anchored to the section it affects: a compact
-                    // inline tray, not a second advanced filter sheet. It shares the ledger
-                    // date presets but cannot express category/amount constraints, which
-                    // belong on the full Transactions screen.
                     AnimatedVisibility(
                         visible = filterOpen,
                         enter = fadeIn() + expandVertically(),
@@ -366,6 +329,39 @@ fun DashboardScreen(
                                 hideAmounts = hideAmounts
                             )
                         }
+                    }
+                }
+            }
+
+            item {
+                BudgetCard(
+                    state = state,
+                    onOpenBudget = onOpenBudget,
+                    hideAmounts = hideAmounts,
+                    modifier = Modifier.revealOnAppear(index = 1)
+                )
+            }
+
+            item {
+                SectionBlock(
+                    title = "Spending breakdown",
+                    subtitle = if (state.monthSpend.minorUnits != 0L)
+                        "This month · ${MoneyFormat.rupeesNoDecimals(state.monthSpend)}" else null,
+                    actionLabel = "See all",
+                    onAction = onSeeAllSpendAreas
+                ) {
+                    if (state.topCategoryTotals.isEmpty()) {
+                        MmEmptyState(
+                            icon = Icons.Filled.PieChart,
+                            title = "No spending this month",
+                            message = "Your category breakdown appears here once you spend."
+                        )
+                    } else {
+                        SpendingBreakdown(
+                            rows = state.topCategoryTotals,
+                            categoryNames = state.categoryNames,
+                            monthSpend = state.monthSpend
+                        )
                     }
                 }
             }

@@ -704,27 +704,34 @@ fun MmEmptyState(
     compact: Boolean = false
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = MmSpacing.xl, vertical = if (compact) MmSpacing.xl else MmSpacing.xxxl),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(
+                horizontal = MmSpacing.xl,
+                vertical = if (compact) MmSpacing.xl else MmSpacing.xxxl
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
     ) {
-        MmIconBadge(icon = icon, tint = MmColors.textTertiary, backgroundColor = MmColors.surfaceContainer, size = 56.dp)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MmIconBadge(
+            icon = icon,
+            tint = MmColors.textTertiary,
+            backgroundColor = MmColors.surfaceContainer,
+            size = 56.dp
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
             Text(title, style = MmType.sectionTitle, color = MmColors.textPrimary, textAlign = TextAlign.Center)
             Text(message, style = MmType.body, color = MmColors.textSecondary, textAlign = TextAlign.Center)
         }
         if (actionLabel != null && onAction != null) {
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .semantics { role = Role.Button }
-                    .pressableClick(haptic = true, onClick = onAction),
-                shape = RoundedCornerShape(999.dp),
-                color = MmColors.accentFill,
-                border = BorderStroke(1.dp, MmColors.accentFill)
-            ) {
-                Text(actionLabel, style = MmType.label, color = MmColors.onAccent, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp))
-            }
+            MmPrimaryButton(
+                text = actionLabel,
+                onClick = onAction,
+                modifier = Modifier.heightIn(min = 46.dp)
+            )
         }
     }
 }
@@ -755,19 +762,19 @@ fun MmErrorState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
     ) {
+        MmIconBadge(
+            icon = Icons.Filled.Close,
+            tint = MmColors.expense,
+            backgroundColor = MmColors.expense.copy(alpha = 0.10f),
+            size = 52.dp
+        )
         Text(message, style = MmType.body, color = MmColors.textSecondary, textAlign = TextAlign.Center)
         if (onRetry != null) {
-            Surface(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .semantics { role = Role.Button }
-                    .pressableClick(haptic = true, onClick = onRetry),
-                shape = RoundedCornerShape(999.dp),
-                color = MmColors.surface,
-                border = BorderStroke(1.dp, MmColors.outline)
-            ) {
-                Text("Retry", style = MmType.label, color = MmColors.textPrimary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            }
+            MmSecondaryButton(
+                text = "Try again",
+                onClick = onRetry,
+                modifier = Modifier.heightIn(min = 44.dp)
+            )
         }
     }
 }
