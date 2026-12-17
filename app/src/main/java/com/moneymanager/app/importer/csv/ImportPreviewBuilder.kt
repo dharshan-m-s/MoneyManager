@@ -13,9 +13,9 @@ import java.io.InputStream
  *   - Categories discovered
  *   - Date range
  *   - Transaction types
- *   - Potential duplicates (within-file exact fingerprint collisions here; cross-database
- *     duplicate checking against already-imported data happens in the import use case,
- *     which has repository access - see domain/usecase/import in Step 3)
+ *   - In-file matches: rows sharing the fingerprint's financial fields but not its source row
+ *     number. These are useful for review only; every source row remains importable. Rows whose
+ *     exact source statement row was imported earlier are detected at commit time instead.
  */
 data class ImportPreview(
     val totalRows: Int,
@@ -27,11 +27,19 @@ data class ImportPreview(
     val dateRangeStartEpochMillis: Long?,
     val dateRangeEndEpochMillis: Long?,
     val transactionTypeCounts: Map<String, Int>,
-    val withinFileDuplicateGroups: List<List<Int>>, // groups of row numbers sharing a fingerprint
+    /**
+     * Row numbers sharing all fingerprint fields except the source row number. Every row in
+     * these groups is still imported; these groups only flag repeated financial details for
+     * review. Previously imported source rows are found later during repository commit.
+     */
+    val withinFileMatchGroups: List<List<Int>>,
     val classificationCounts: ImportClassificationCounts,
     val ambiguousRows: List<ImportAmbiguousRow>,
     val validCandidates: List<MoneyviewTransactionCandidate>
-)
+) {
+    /** Every row in every match group counts, including the first row in each group. */
+    val withinFileMatchRowCount: Int get() = withinFileMatchGroups.sumOf { it.size }
+}
 
 /** Counts shown before anything is written. `invalid` covers structural/semantic parse problems;
  *  `ambiguous` covers otherwise-valid rows whose explicit source fields conflict. */
@@ -114,8 +122,11 @@ object ImportPreviewBuilder {
             .groupBy { "${it.txnType.raw}/${it.txnSubType.raw}/${it.txnKind.raw}" }
             .mapValues { it.value.size }
 
-        val duplicateGroups = candidates
-            .groupBy { it.dedupeFingerprint }
+        // Mirrors the dedupe fingerprint's financial fields but deliberately omits rowNumber.
+        // Identical transactions on separate source lines stay distinct for import; the group
+        // is only a review hint, so its size includes every matching row, including the first.
+        val matchGroups = candidates
+            .groupBy(::financialMatchKey)
             .values
             .filter { it.size > 1 }
             .map { group -> group.map { it.rowNumber } }
@@ -154,12 +165,22 @@ object ImportPreviewBuilder {
             dateRangeStartEpochMillis = dateRange.minOrNull(),
             dateRangeEndEpochMillis = dateRange.maxOrNull(),
             transactionTypeCounts = typeCounts,
-            withinFileDuplicateGroups = duplicateGroups,
+            withinFileMatchGroups = matchGroups,
             classificationCounts = counts,
             ambiguousRows = ambiguousRows,
             validCandidates = candidates
         )
     }
+
+    private fun financialMatchKey(candidate: MoneyviewTransactionCandidate): String = listOf(
+        candidate.occurredAtEpochMillis.toString(),
+        candidate.sourceAccountId ?: "",
+        candidate.credit.minorUnits.toString(),
+        candidate.debit.minorUnits.toString(),
+        candidate.merchantReceiverSender ?: "",
+        candidate.txnKind.name,
+        candidate.rawCategoryName ?: ""
+    ).joinToString("|")
 
     private const val MONEYMANAGER_EXPORT_HEADER = "Date,Type,SubType,Txn Type,Payment Type,Business/Personal,Merchant/Receiver/Sender,Category,Bank Name,Account Id,Account Type,Credit,Debit,Balance,Outstanding,Available Limit,Notes,Reimbursable,Reimbursed"
 }

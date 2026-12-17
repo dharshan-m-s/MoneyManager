@@ -11,6 +11,8 @@ import com.moneymanager.app.importer.csv.ImportPreview
 import com.moneymanager.app.importer.parser.ImportClassification
 import com.moneymanager.app.importer.parser.MoneyviewTransactionCandidate
 import com.moneymanager.app.domain.reporting.TransactionDisplayClass
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -87,6 +89,10 @@ class ImportRepository @Inject constructor(
             val sorted = preview.validCandidates.sortedBy { it.occurredAtEpochMillis }
 
             for (candidate in sorted) {
+                // Keep cancellation cooperative inside the single Room transaction. A cancelled
+                // commit must fail before any further write, so Room rolls the whole batch back.
+                currentCoroutineContext().ensureActive()
+
                 // Fingerprints include the source row number. This deliberately preserves two
                 // genuinely identical transactions that occur on different CSV rows while still
                 // making an exact re-import of the same statement row idempotent. No source row
@@ -185,6 +191,7 @@ class ImportRepository @Inject constructor(
             // Seed each touched account's live balance/outstanding/limit from its last
             // historical snapshot - once, after all rows are in, not recalculated per-row.
             for ((accountId, lastCandidate) in lastSnapshotByAccount) {
+                currentCoroutineContext().ensureActive()
                 val cashForwardBalance = lastCandidate.takeIf {
                     it.accountType == com.moneymanager.app.domain.model.AccountType.CASH &&
                         it.txnSubType == com.moneymanager.app.domain.model.TxnSubType.CREDIT_CASH_FORWARD
@@ -207,6 +214,7 @@ class ImportRepository @Inject constructor(
             }
 
             onProgress(sorted.size, sorted.size, imported, duplicates)
+            currentCoroutineContext().ensureActive()
             database.importDao().insertRowResults(rowResults)
             database.importDao().updateBatch(
                 batch.copy(
@@ -217,6 +225,7 @@ class ImportRepository @Inject constructor(
                 )
             )
 
+            currentCoroutineContext().ensureActive()
             linkTransferPairs(batchId)
 
             // Hard integrity gate: the database must contain exactly the number of newly
@@ -231,12 +240,15 @@ class ImportRepository @Inject constructor(
                 )
             }
 
+            currentCoroutineContext().ensureActive()
+
             // ONE canonical accounting engine recomputes every account's derived balance
             // (snapshot-anchored calculated balance, per-class totals, card outstanding /
             // limit) deterministically from the just-imported ledger. The historical snapshots
             // themselves were seeded above and are never overwritten by this pass.
             accountingService.recalculateAll()
 
+            currentCoroutineContext().ensureActive()
             backupManager.scheduleAfterWrite()
             ImportCommitResult(
                 batchId = batchId,

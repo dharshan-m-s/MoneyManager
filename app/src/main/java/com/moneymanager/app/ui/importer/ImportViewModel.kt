@@ -11,6 +11,7 @@ import com.moneymanager.app.importer.csv.ImportPreviewBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlin.coroutines.coroutineContext
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.InputStream
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 sealed class ImportUiState {
@@ -48,7 +48,7 @@ class ImportViewModel @Inject internal constructor(
     val state: StateFlow<ImportUiState> = _state
 
     // Operation ownership: only the active operation may publish state updates.
-    private val operationId = AtomicLong(0L)
+    private var operationId = 0L
     private val stateLock = Any()
     private var activeJob: Job? = null
 
@@ -61,12 +61,14 @@ class ImportViewModel @Inject internal constructor(
         val opId = synchronized(stateLock) {
             val current = _state.value
             if (current is ImportUiState.Analyzing || current is ImportUiState.Committing) return
-            val next = operationId.incrementAndGet()
+            val next = ++operationId
             // Reserve synchronously before async work so rapid callbacks cannot start two analyses.
             _state.value = ImportUiState.Analyzing(0, 0)
             next
         }
-        val job = viewModelScope.launch {
+        // Register before the coroutine can run so reset/clear between reservation and start
+        // still cancels this exact operation instead of losing track of it.
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext[Job]
             try {
                 val result = withContext(ioDispatcher) {
@@ -103,7 +105,7 @@ class ImportViewModel @Inject internal constructor(
                 clearActiveJobIfCurrent(currentJob)
             }
         }
-        registerActiveJob(job)
+        if (registerActiveJob(opId, job)) job.start() else job.cancel()
     }
 
     private fun publishAnalyzing(opId: Long, loadedLines: Int, totalLines: Int) {
@@ -112,7 +114,7 @@ class ImportViewModel @Inject internal constructor(
 
     private fun publishIfCurrent(opId: Long, state: () -> ImportUiState) {
         synchronized(stateLock) {
-            if (operationId.get() != opId) return
+            if (operationId != opId) return
             _state.value = state()
         }
     }
@@ -121,11 +123,11 @@ class ImportViewModel @Inject internal constructor(
         val (opId, preview, fileName) = synchronized(stateLock) {
             val current = _state.value
             if (current !is ImportUiState.PreviewReady) return
-            val next = operationId.incrementAndGet()
+            val next = ++operationId
             _state.value = ImportUiState.Committing(0, current.preview.semanticallyValidRows, 0, 0)
             Triple(next, current.preview, current.fileName)
         }
-        val job = viewModelScope.launch {
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             val currentJob = coroutineContext[Job]
             try {
                 val committer = importCommitter
@@ -147,12 +149,12 @@ class ImportViewModel @Inject internal constructor(
                 clearActiveJobIfCurrent(currentJob)
             }
         }
-        registerActiveJob(job)
+        if (registerActiveJob(opId, job)) job.start() else job.cancel()
     }
 
     fun reset() {
         val jobToCancel = synchronized(stateLock) {
-            operationId.incrementAndGet() // invalidate in-flight callbacks
+            ++operationId // invalidate in-flight callbacks
             _state.value = ImportUiState.Idle
             activeJob.also { activeJob = null }
         }
@@ -161,7 +163,8 @@ class ImportViewModel @Inject internal constructor(
 
     override fun onCleared() {
         val jobToCancel = synchronized(stateLock) {
-            operationId.incrementAndGet() // invalidate in-flight callbacks
+            ++operationId // invalidate in-flight callbacks
+            _state.value = ImportUiState.Idle
             activeJob.also { activeJob = null }
         }
         jobToCancel?.cancel()
@@ -170,10 +173,10 @@ class ImportViewModel @Inject internal constructor(
 
     internal fun clearForTest() = onCleared()
 
-    private fun registerActiveJob(job: Job) {
-        synchronized(stateLock) {
-            activeJob = job
-        }
+    private fun registerActiveJob(opId: Long, job: Job): Boolean = synchronized(stateLock) {
+        if (operationId != opId) return@synchronized false
+        activeJob = job
+        true
     }
 
     private fun clearActiveJobIfCurrent(job: Job?) {

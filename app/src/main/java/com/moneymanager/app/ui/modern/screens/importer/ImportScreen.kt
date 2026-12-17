@@ -3,10 +3,14 @@ package com.moneymanager.app.ui.modern.screens.importer
 import com.moneymanager.app.ui.components.mmSquircle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -36,12 +42,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.moneymanager.app.data.repository.ImportCommitResult
+import com.moneymanager.app.importer.csv.RowProblem
+import com.moneymanager.app.ui.components.MmSquircleShape
 import com.moneymanager.app.ui.components.MmSecondaryButton
 import com.moneymanager.app.ui.components.MmCard
 import com.moneymanager.app.ui.components.MmIconBadge
@@ -50,6 +58,7 @@ import com.moneymanager.app.ui.components.MmPill
 import com.moneymanager.app.ui.components.MmProgressBar
 import com.moneymanager.app.ui.components.MmSectionHeader
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
+import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -144,7 +153,7 @@ private fun IdleContent(onPick: () -> Unit) {
             listOf(
                 "Every row is parsed and validated.",
                 "You review the preview before data is written.",
-                "Existing transactions are detected and skipped."
+                "Exact rows already imported are skipped."
             ).forEachIndexed { index, line ->
                 Row(Modifier.padding(vertical = MmSpacing.xs), verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -172,25 +181,27 @@ private fun IdleContent(onPick: () -> Unit) {
 private fun IndeterminateProgressLine() {
     val transition = rememberInfiniteTransition(label = "importProgress")
     val slide by transition.animateFloat(
-        initialValue = -0.5f,
-        targetValue = 1.2f,
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
         ),
         label = "importProgressSlide"
     )
-    Box(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .height(8.dp)
             .background(MmColors.surfaceContainerHigh, RoundedCornerShape(999.dp))
     ) {
+        val segmentWidth = maxWidth * 0.35f
+        val travelPx = with(LocalDensity.current) { (maxWidth - segmentWidth).toPx() }
         Box(
             Modifier
-                .fillMaxWidth(0.35f)
+                .width(segmentWidth)
                 .height(8.dp)
-                .graphicsLayer { translationX = size.width * slide }
+                .graphicsLayer { translationX = slide * travelPx }
                 .background(MmColors.accent, RoundedCornerShape(999.dp))
         )
     }
@@ -259,9 +270,12 @@ private fun ImportProgress(
 
             if (imported > 0 || duplicates > 0) {
                 Spacer(Modifier.height(MmSpacing.md))
-                Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MmSpacing.xs)
+                ) {
                     MmPill("$imported imported", tint = MmColors.income, filled = true)
-                    MmPill("$duplicates duplicates", tint = MmColors.textSecondary, filled = false)
+                    MmPill("$duplicates already imported", tint = MmColors.textSecondary, filled = false)
                 }
             }
         }
@@ -294,7 +308,7 @@ private fun DoneContent(
             }
             Spacer(Modifier.height(MmSpacing.md))
             MmInfoRow("Imported", "${result.rowsImported}")
-            MmInfoRow("Duplicates skipped", "${result.rowsSkippedAsDuplicate}")
+            MmInfoRow("Already-imported rows skipped", "${result.rowsSkippedAsDuplicate}")
             MmInfoRow(
                 "Needs review",
                 "${result.rowsWithProblems}".takeIf { result.rowsWithProblems > 0 }
@@ -348,7 +362,8 @@ private fun PreviewContent(
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
     val endStr = preview.dateRangeEndEpochMillis
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
-    val duplicateRows = preview.withinFileDuplicateGroups.sumOf { it.size }
+    val matchRows = preview.withinFileMatchRowCount
+    val readyRows = preview.semanticallyValidRows
 
     LazyColumn(
         modifier = Modifier
@@ -360,9 +375,9 @@ private fun PreviewContent(
             top = MmSpacing.lg,
             bottom = MmSpacing.xxl
         ),
-        verticalArrangement = Arrangement.spacedBy(MmSpacing.md)
+        verticalArrangement = Arrangement.Top
     ) {
-        item {
+        item(key = "summary") {
             MmCard {
                 Text("Review before import", style = MmType.caption, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.xs))
@@ -374,95 +389,91 @@ private fun PreviewContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
-                    MmPill("${preview.semanticallyValidRows} ready", tint = MmColors.income, filled = true)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MmSpacing.xs)
+                ) {
+                    MmPill("$readyRows ready", tint = MmColors.income, filled = true)
                     if (preview.problemRows.isNotEmpty()) {
-                        MmPill("${preview.problemRows.size} review", tint = MmColors.warning, filled = false)
+                        MmPill("${preview.problemRows.size} excluded", tint = MmColors.warning, filled = false)
                     }
-                    if (duplicateRows > 0) {
-                        MmPill("$duplicateRows duplicates", tint = MmColors.textSecondary, filled = false)
+                    if (matchRows > 0) {
+                        MmPill("$matchRows matching", tint = MmColors.textSecondary, filled = false)
                     }
                 }
                 Spacer(Modifier.height(MmSpacing.md))
                 MmInfoRow("Total rows in file", "${preview.totalRows}")
-                MmInfoRow("Ready to import", "${preview.semanticallyValidRows}")
-                MmInfoRow("Rows needing review", "${preview.problemRows.size}")
-                MmInfoRow("In-file duplicate rows", "$duplicateRows")
+                MmInfoRow("Ready to import", "$readyRows")
+                MmInfoRow("Rows not imported", "${preview.problemRows.size}")
+                MmInfoRow("Same details in this file", "$matchRows")
+                MmInfoRow("Previously imported rows", "Checked on confirm")
                 MmInfoRow("Accounts found", "${preview.accountsDiscovered.size}")
                 MmInfoRow("Categories found", "${preview.categoriesDiscovered.size}")
                 MmInfoRow("Date range", "$startStr – $endStr", showWhenBlank = true)
-                Spacer(Modifier.height(MmSpacing.md))
+                Spacer(Modifier.height(MmSpacing.sm))
                 Text(
-                    "Nothing is written until you confirm. Duplicates are detected and skipped during import.",
+                    "Matching rows here are all kept. Exact statement rows imported earlier are skipped when you confirm.",
                     style = MmType.caption,
                     color = MmColors.textSecondary
                 )
             }
+            Spacer(Modifier.height(MmSpacing.md))
         }
 
         if (preview.problemRows.isNotEmpty()) {
-            item {
+            item(key = "problem-header") {
                 MmSectionHeader(
-                    title = "Rows needing review",
-                    subtitle = "Amounts are preserved; review these before confirming."
+                    title = "Rows that will not be imported",
+                    subtitle = "Malformed or unparseable source rows."
+                )
+                Spacer(Modifier.height(MmSpacing.sm))
+            }
+            itemsIndexed(
+                items = preview.problemRows,
+                key = { _, problem -> "problem-${problem.rowNumber}" },
+                contentType = { _, _ -> "problem-row" }
+            ) { index, problem ->
+                ProblemRow(
+                    problem = problem,
+                    isFirst = index == 0,
+                    isLast = index == preview.problemRows.lastIndex
                 )
             }
-            item {
-                MmCard(contentPadding = PaddingValues(vertical = MmSpacing.xs)) {
-                    preview.problemRows.forEachIndexed { index, problem ->
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = MmSpacing.md, vertical = MmSpacing.sm)
-                        ) {
-                            Row(verticalAlignment = Alignment.Top) {
-                                MmIconBadge(icon = Icons.Filled.ErrorOutline, tint = MmColors.warning, size = 30.dp)
-                                Spacer(Modifier.width(MmSpacing.sm))
-                                Column(Modifier.weight(1f)) {
-                                    Text("Row #${problem.rowNumber}", style = MmType.body, color = MmColors.textPrimary)
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        problem.reason,
-                                        style = MmType.caption,
-                                        color = MmColors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                        if (index != preview.problemRows.lastIndex) {
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(1.dp)
-                                    .background(MmColors.outline.copy(alpha = 0.35f))
-                            )
-                        }
-                    }
-                }
+            item(key = "problem-tail") {
+                Spacer(Modifier.height(MmSpacing.md))
             }
         }
 
-        item {
+        item(key = "confirm") {
             MmCard {
                 Text("Ready to confirm", style = MmType.caption, color = MmColors.textSecondary)
                 Spacer(Modifier.height(MmSpacing.xs))
                 Text(
-                    "${preview.semanticallyValidRows} transactions will be added to your ledger.",
+                    if (readyRows > 0) "$readyRows transactions will be added to your ledger."
+                    else "No valid transactions to import.",
                     style = MmType.sectionTitle,
                     color = MmColors.textPrimary
                 )
-                if (preview.problemRows.isNotEmpty() || duplicateRows > 0) {
-                    Spacer(Modifier.height(MmSpacing.xs))
+                Spacer(Modifier.height(MmSpacing.xs))
+                if (preview.problemRows.isNotEmpty()) {
                     Text(
-                        "${preview.problemRows.size} row(s) need review and $duplicateRows duplicate row(s) were detected in this file.",
+                        "${preview.problemRows.size} row(s) will not be imported.",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary
+                    )
+                }
+                if (matchRows > 0) {
+                    Text(
+                        "$matchRows row(s) match another row in this file and will still be added.",
                         style = MmType.caption,
                         color = MmColors.textSecondary
                     )
                 }
                 Spacer(Modifier.height(MmSpacing.md))
                 MmPrimaryButton(
-                    text = "Import ${preview.semanticallyValidRows} transactions",
+                    text = if (readyRows > 0) "Import $readyRows transactions" else "No transactions to import",
                     onClick = onConfirm,
+                    enabled = readyRows > 0,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
@@ -474,5 +485,48 @@ private fun PreviewContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ProblemRow(problem: RowProblem, isFirst: Boolean, isLast: Boolean) {
+    val radius = 24.dp
+    val shape = MmSquircleShape(
+        topStart = CornerSize(if (isFirst) radius else 0.dp),
+        topEnd = CornerSize(if (isFirst) radius else 0.dp),
+        bottomEnd = CornerSize(if (isLast) radius else 0.dp),
+        bottomStart = CornerSize(if (isLast) radius else 0.dp)
+    )
+    val amoledBorder = LocalMmAmoledEnabled.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MmColors.surface, shape)
+            .then(
+                if (amoledBorder) {
+                    Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = MmSpacing.md, vertical = MmSpacing.sm)
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            MmIconBadge(icon = Icons.Filled.ErrorOutline, tint = MmColors.warning, size = 30.dp)
+            Spacer(Modifier.width(MmSpacing.sm))
+            Column(Modifier.weight(1f)) {
+                Text("Row #${problem.rowNumber}", style = MmType.body, color = MmColors.textPrimary)
+                Spacer(Modifier.height(2.dp))
+                Text(problem.reason, style = MmType.caption, color = MmColors.textSecondary)
+            }
+        }
+    }
+    if (!isLast) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(MmColors.outline.copy(alpha = 0.35f))
+        )
     }
 }

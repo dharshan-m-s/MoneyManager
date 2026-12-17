@@ -135,7 +135,7 @@ private fun IdleContent(onPick: () -> Unit) {
             listOf(
                 "The file is parsed and every row is validated.",
                 "You review a preview before a single row is written.",
-                "Rows already in your ledger are detected and skipped."
+                "Exact statement rows already imported are skipped."
             ).forEach { line ->
                 Row(Modifier.padding(vertical = 3.dp)) {
                     Text("•", style = MmType.body, color = MmColors.accent)
@@ -186,7 +186,7 @@ private fun ImportProgress(
             if (imported > 0 || duplicates > 0) {
                 Spacer(Modifier.height(MmSpacing.xs))
                 Text(
-                    "$imported imported • $duplicates duplicates skipped",
+                    "$imported imported • $duplicates already-imported rows skipped",
                     style = MmType.caption,
                     color = MmColors.textSecondary
                 )
@@ -220,7 +220,7 @@ private fun DoneContent(
             }
             Spacer(Modifier.height(MmSpacing.md))
             MmInfoRow("Imported", "${result.rowsImported}")
-            MmInfoRow("Duplicates skipped", "${result.rowsSkippedAsDuplicate}")
+            MmInfoRow("Already-imported rows skipped", "${result.rowsSkippedAsDuplicate}")
             MmInfoRow(
                 "Needs review",
                 "${result.rowsWithProblems}".takeIf { result.rowsWithProblems > 0 }
@@ -275,6 +275,7 @@ private fun PreviewContent(
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
     val endStr = preview.dateRangeEndEpochMillis
         ?.let { dateFmt.format(Instant.ofEpochMilli(it).atZone(zone)) } ?: "—"
+    val readyRows = preview.semanticallyValidRows
 
     LazyColumn(
         modifier = Modifier
@@ -299,7 +300,7 @@ private fun PreviewContent(
                 )
                 Spacer(Modifier.height(MmSpacing.sm))
                 MmInfoRow("Total rows", "${preview.totalRows}")
-                MmInfoRow("Ready to import", "${preview.semanticallyValidRows}")
+                MmInfoRow("Ready to import", "$readyRows")
                 MmInfoRow(
                     "Problem rows",
                     preview.problemRows.size.toString().takeIf { preview.problemRows.isNotEmpty() }
@@ -308,9 +309,9 @@ private fun PreviewContent(
                 MmInfoRow("Categories found", "${preview.categoriesDiscovered.size}")
                 MmInfoRow("Date range", "$startStr – $endStr", showWhenBlank = true)
                 MmInfoRow(
-                    "In-file duplicates",
-                    "${preview.withinFileDuplicateGroups.sumOf { it.size }} row(s)"
-                        .takeIf { preview.withinFileDuplicateGroups.isNotEmpty() }
+                    "Same details in file",
+                    "${preview.withinFileMatchRowCount} row(s)"
+                        .takeIf { preview.withinFileMatchRowCount > 0 }
                 )
             }
         }
@@ -318,8 +319,8 @@ private fun PreviewContent(
         if (preview.problemRows.isNotEmpty()) {
             item {
                 MmSectionHeader(
-                    title = "Rows needing review",
-                    subtitle = "These are repaired during import; the amount is preserved"
+                    title = "Rows that will not be imported",
+                    subtitle = "Malformed or unparseable source rows."
                 )
             }
             itemsIndexed(preview.problemRows) { index, problem ->
@@ -342,7 +343,8 @@ private fun PreviewContent(
         item {
             MmCard {
                 Text(
-                    "${preview.semanticallyValidRows} transactions will be added to your ledger.",
+                    if (readyRows > 0) "$readyRows transactions will be added to your ledger."
+                    else "No valid transactions to import.",
                     style = MmType.body,
                     color = MmColors.textPrimary
                 )
@@ -354,8 +356,9 @@ private fun PreviewContent(
                 )
                 Spacer(Modifier.height(MmSpacing.md))
                 MmPrimaryButton(
-                    text = "Import ${preview.semanticallyValidRows} transactions",
+                    text = if (readyRows > 0) "Import $readyRows transactions" else "No transactions to import",
                     onClick = onConfirm,
+                    enabled = readyRows > 0,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(MmSpacing.sm))

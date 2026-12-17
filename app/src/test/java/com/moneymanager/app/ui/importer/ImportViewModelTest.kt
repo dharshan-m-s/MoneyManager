@@ -117,6 +117,141 @@ class ImportViewModelTest {
     }
 
     @Test
+    fun `reset during active commit cancels work and allows a new import`() = runTest(dispatcher) {
+        val vm = newVm()
+        vm.importReader = { uri, _ -> (uri.lastPathSegment ?: "x.csv") to preview(total = 3, valid = 3) }
+        val commitGate = CompletableDeferred<Unit>()
+        var commitCalls = 0
+        vm.importCommitter = { _, _, _ ->
+            commitCalls++
+            commitGate.await()
+            ImportCommitResult(1, 3, 0, 0)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/first.csv"))
+        advanceUntilIdle()
+        vm.confirmImport()
+        runCurrent()
+        assertTrue(vm.state.value is ImportUiState.Committing)
+
+        vm.reset()
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        commitGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(1, commitCalls)
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        vm.importCommitter = { _, _, _ -> ImportCommitResult(2, 2, 0, 0) }
+        vm.onFilePicked(Uri.parse("content://test/after-cancel.csv"))
+        advanceUntilIdle()
+        assertTrue(vm.state.value is ImportUiState.PreviewReady)
+
+        vm.confirmImport()
+        advanceUntilIdle()
+        val done = vm.state.value as ImportUiState.Done
+        assertEquals(2L, done.result.batchId)
+    }
+
+    @Test
+    fun `viewmodel clear during active commit cancels work without done or error`() = runTest(dispatcher) {
+        val vm = newVm()
+        vm.importReader = { uri, _ -> (uri.lastPathSegment ?: "x.csv") to preview(total = 3, valid = 3) }
+        val commitGate = CompletableDeferred<Unit>()
+        vm.importCommitter = { _, _, _ ->
+            commitGate.await()
+            ImportCommitResult(1, 3, 0, 0)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/file.csv"))
+        advanceUntilIdle()
+        vm.confirmImport()
+        runCurrent()
+        assertTrue(vm.state.value is ImportUiState.Committing)
+
+        vm.clearForTest()
+        assertTrue(vm.state.value is ImportUiState.Idle)
+
+        commitGate.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(vm.state.value !is ImportUiState.Done)
+        assertTrue(vm.state.value !is ImportUiState.Error)
+    }
+
+    @Test
+    fun `cancelled commit cannot publish done or error after its gate completes`() = runTest(dispatcher) {
+        val vm = newVm()
+        vm.importReader = { uri, _ -> (uri.lastPathSegment ?: "x.csv") to preview(total = 3, valid = 3) }
+        val commitGate = CompletableDeferred<Unit>()
+        val publishSink = CompletableDeferred<(Int, Int, Int, Int) -> Unit>()
+        vm.importCommitter = { _, _, publish ->
+            publishSink.complete(publish)
+            commitGate.await()
+            ImportCommitResult(1, 3, 0, 0)
+        }
+
+        vm.onFilePicked(Uri.parse("content://test/file.csv"))
+        advanceUntilIdle()
+        vm.confirmImport()
+        runCurrent()
+        val stalePublish = publishSink.await()
+
+        vm.reset()
+        commitGate.complete(Unit)
+        stalePublish(99, 99, 99, 99)
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value is ImportUiState.Idle)
+    }
+
+    @Test
+    fun `stale commit progress cannot overwrite a newer commit`() = runTest(dispatcher) {
+        val vm = newVm()
+        val oldGate = CompletableDeferred<Unit>()
+        val oldPublishSink = CompletableDeferred<(Int, Int, Int, Int) -> Unit>()
+        val newGate = CompletableDeferred<Unit>()
+        var commitCalls = 0
+        vm.importCommitter = { _, _, publish ->
+            val call = ++commitCalls
+            if (call == 1) {
+                oldPublishSink.complete(publish)
+                oldGate.await()
+            } else {
+                newGate.await()
+            }
+            ImportCommitResult(call.toLong(), 3, 0, 0)
+        }
+
+        vm.importReader = { uri, _ -> (uri.lastPathSegment ?: "x.csv") to preview(total = 3, valid = 3) }
+        vm.onFilePicked(Uri.parse("content://test/old.csv"))
+        advanceUntilIdle()
+        vm.confirmImport()
+        runCurrent()
+
+        vm.reset()
+        vm.onFilePicked(Uri.parse("content://test/new.csv"))
+        advanceUntilIdle()
+        vm.confirmImport()
+        runCurrent()
+
+        oldPublishSink.await()(99, 99, 99, 99)
+        val committing = vm.state.value as ImportUiState.Committing
+        assertEquals(0, committing.processed)
+        assertEquals(3, committing.total)
+        assertEquals(0, committing.imported)
+        assertEquals(0, committing.duplicates)
+
+        newGate.complete(Unit)
+        advanceUntilIdle()
+        val done = vm.state.value as ImportUiState.Done
+        assertEquals(2L, done.result.batchId)
+
+        oldGate.complete(Unit)
+        advanceUntilIdle()
+        assertEquals(2L, (vm.state.value as ImportUiState.Done).result.batchId)
+    }
+
+    @Test
     fun `reset during analysis clears busy state and ignores stale progress`() = runTest(dispatcher) {
         val vm = newVm()
         val gate = CompletableDeferred<Unit>()
@@ -318,7 +453,7 @@ class ImportViewModelTest {
             dateRangeStartEpochMillis = null,
             dateRangeEndEpochMillis = null,
             transactionTypeCounts = emptyMap(),
-            withinFileDuplicateGroups = emptyList(),
+            withinFileMatchGroups = emptyList(),
             classificationCounts = ImportClassificationCounts(
                 totalRows = total,
                 expenses = 0,
