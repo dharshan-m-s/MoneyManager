@@ -52,13 +52,7 @@ class AppearancePreferences @Inject constructor(
         _glassEnabled.value = enabled
     }
 
-    /**
-     * Legacy compatibility: "AMOLED black" used to be a separate toggle. Dark mode is now the
-     * single AMOLED-black dark appearance, so this flag is no longer user-facing. We keep the
-     * key readable for migration safety but do not expose it as a separate mode.
-     */
-    @Deprecated("Dark mode is unified to AMOLED-black; no separate toggle.")
-    fun legacyAmoledEnabled(): Boolean = prefs.getBoolean(KEY_AMOLED_ENABLED, false)
+    // Legacy AMOLED key is retained in storage for migration compatibility only.
 
     /** Synchronous read for places that cannot collect (e.g. system-bar tinting at launch). */
     fun current(): MmAppearance = MmAppearance.MODERN

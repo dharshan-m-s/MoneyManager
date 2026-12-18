@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import com.moneymanager.app.ui.modern.navigation.ModernRoot
+import com.moneymanager.app.ui.navigation.ModernRoot
 import com.moneymanager.app.ui.components.LocalMmGlassEnabled
 import com.moneymanager.app.ui.components.LocalMmGlassUserEnabled
 import com.moneymanager.app.ui.theme.ModernSystemColors
@@ -25,11 +25,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 fun AppRoot(
     appearance: MmAppearance = MmAppearance.MODERN,
     darkTheme: Boolean,
-    glassEnabled: Boolean = true,
-    // Legacy parameter kept for compatibility; dark mode is unified to AMOLED-black.
-    amoledEnabled: Boolean = darkTheme
+    glassEnabled: Boolean = true
 ) {
-    ModernTheme(darkTheme = darkTheme, amoledEnabled = amoledEnabled) {
+    ModernTheme(darkTheme = darkTheme) {
         CompositionLocalProvider(
             LocalMmGlassEnabled provides glassEnabled,
             LocalMmGlassUserEnabled provides glassEnabled
@@ -59,9 +57,7 @@ fun AppRoot(
  */
 fun navigationBarColor(
     appearance: MmAppearance = MmAppearance.MODERN,
-    darkTheme: Boolean,
-    // Legacy parameter kept for compatibility; dark mode is unified to AMOLED-black.
-    amoledEnabled: Boolean = darkTheme
+    darkTheme: Boolean
 ): Int {
-    return ModernSystemColors.background(isLight = !darkTheme, amoled = darkTheme).toArgb()
+    return ModernSystemColors.background(isLight = !darkTheme).toArgb()
 }
