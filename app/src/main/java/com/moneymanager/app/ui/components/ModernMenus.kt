@@ -84,7 +84,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmType
 import kotlinx.coroutines.delay
@@ -110,12 +109,12 @@ data class MmMenuColors(
 
 private val DarkMenu = MmMenuColors(
     dark = true,
-    fill = Color(0xFF1B2022),
-    rim = Color.White.copy(alpha = 0.06f),
+    fill = Color(0xFF0D1011),
+    rim = Color.White.copy(alpha = 0.04f),
     label = Color(0xFFF1F3F2),
     secondaryLabel = Color(0xFFA5AEAE),
-    separator = Color(0xFF30383A),
-    pressed = Color.White.copy(alpha = 0.07f),
+    separator = Color(0xFF242B2D),
+    pressed = Color.White.copy(alpha = 0.06f),
 )
 
 private val LightMenu = MmMenuColors(
@@ -128,23 +127,8 @@ private val LightMenu = MmMenuColors(
     pressed = Color(0xFFF0F1EE),
 )
 
-/**
- * The solid-panel variant for a pure-black page. The standard charcoal slab reads as a grey
- * sheet against AMOLED, so the fill drops toward the page and the white lift that marks a
- * pressed row is softened with it.
- */
-private val AmoledMenu = DarkMenu.copy(
-    fill = Color(0xFF0D1011),
-    rim = Color.White.copy(alpha = 0.04f),
-    pressed = Color.White.copy(alpha = 0.06f),
-)
-
 @Composable
-fun mmMenuColors(): MmMenuColors = when {
-    MaterialTheme.colors.isLight -> LightMenu
-    LocalMmAmoledEnabled.current -> AmoledMenu
-    else -> DarkMenu
-}
+fun mmMenuColors(): MmMenuColors = if (MaterialTheme.colors.isLight) LightMenu else DarkMenu
 
 /** A large, softly curved silhouette shared by every menu surface. */
 val MmMenuShape: CornerBasedShape = mmSquircle(30.dp)
@@ -615,7 +599,7 @@ fun MmLauncherGridTile(
         horizontal -> 54.dp
         else -> 76.dp
     }
-    // Subtle tactile layering: tinted resting surface, slightly deeper pressed state, one hairline rim.
+    // Subtle tactile layering: tinted resting surface and a slightly deeper pressed state.
     val fill = when {
         pressed -> if (prominent) tint.copy(alpha = if (colors.dark) 0.20f else 0.12f) else colors.pressed
         selected -> MmColors.selection
@@ -623,11 +607,13 @@ fun MmLauncherGridTile(
         colors.dark -> Color.White.copy(alpha = 0.055f)
         else -> MmColors.surfaceContainer.copy(alpha = 0.94f)
     }
-    val borderColor = when {
-        selected -> MmColors.brand.copy(alpha = 0.30f)
-        pressed -> tint.copy(alpha = 0.22f)
-        prominent -> tint.copy(alpha = 0.18f)
-        else -> colors.rim.copy(alpha = 0.78f)
+    // Borders are reserved for selection and press feedback; resting tiles are grouped by
+    // surface contrast and spacing instead of being individually outlined.
+    val shape = MenuTileShape
+    val borderModifier = when {
+        selected -> Modifier.border(0.8.dp, MmColors.brand.copy(alpha = 0.24f), shape)
+        pressed -> Modifier.border(0.6.dp, tint.copy(alpha = 0.20f), shape)
+        else -> Modifier
     }
     val iconBox = if (prominent) 38.dp else 30.dp
     val iconSize = if (prominent) 20.dp else 17.dp
@@ -637,8 +623,7 @@ fun MmLauncherGridTile(
             Modifier
                 .size(iconBox)
                 .clip(MenuTileGlyphShape)
-                .background(tint.copy(alpha = if (prominent) (if (colors.dark) 0.20f else 0.12f) else (if (colors.dark) 0.16f else 0.10f)))
-                .border(0.6.dp, tint.copy(alpha = if (prominent) 0.22f else 0.14f), MenuTileGlyphShape),
+                .background(tint.copy(alpha = if (prominent) (if (colors.dark) 0.20f else 0.12f) else (if (colors.dark) 0.16f else 0.10f))),
             contentAlignment = Alignment.Center
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
@@ -674,7 +659,6 @@ fun MmLauncherGridTile(
         }
     }
 
-    val shape = MenuTileShape
     if (horizontal) {
         Row(
             modifier = modifier
@@ -682,7 +666,7 @@ fun MmLauncherGridTile(
                 .then(press)
                 .clip(shape)
                 .background(fill)
-                .border(0.7.dp, borderColor, shape)
+                .then(borderModifier)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -700,7 +684,7 @@ fun MmLauncherGridTile(
                 .then(press)
                 .clip(shape)
                 .background(fill)
-                .border(0.7.dp, borderColor, shape)
+                .then(borderModifier)
                 .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)

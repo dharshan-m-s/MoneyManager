@@ -78,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmShape
 import com.moneymanager.app.ui.theme.MmSpacing
@@ -110,9 +109,9 @@ fun MmCard(
             ),
         shape = cardShape,
         color = backgroundColor,
-        // AMOLED keeps the page black but the card itself is elevated; the hairline makes
+        // Dark keeps the page black but the card itself is elevated; the hairline makes
         // that elevation explicit instead of relying on a shadow that black cannot show.
-        border = if (LocalMmAmoledEnabled.current) {
+        border = if (!MaterialTheme.colors.isLight) {
             BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f))
         } else {
             null

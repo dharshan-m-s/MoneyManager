@@ -8,8 +8,6 @@ import androidx.compose.material.Typography
 import androidx.compose.material.darkColors
 import androidx.compose.material.lightColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -22,8 +20,7 @@ import com.moneymanager.app.ui.components.MmSquircleShape
 // The palette is deliberately quiet. Neutral surfaces carry almost the whole interface; the
 // slate-petrol brand is reserved for identity, navigation and primary actions. Income, expense,
 // transfer and warning each keep their own fixed colour, and the switch keeps iOS green. Nothing
-// here is user-selectable, so every screen inherits exactly the same language across Light, Dark
-// and AMOLED.
+// here is user-selectable, so every screen inherits exactly the same language in Light and Dark.
 
 // ---------------------------------------------------------------------------------------------
 // Light: warm porcelain canvas, crisp white paper, cool graphite ink.
@@ -42,23 +39,13 @@ internal val LightDisabled = Color(0xFFA6ACAB)
 internal val LightSwitchTrackOff = Color(0xFFD8DCD9)
 
 // ---------------------------------------------------------------------------------------------
-// Dark: smoked graphite canvas with a cool, low-chroma surface ladder.
+// Dark foregrounds for Material's own text roles. Surfaces come from the pure-black ladder below.
 // ---------------------------------------------------------------------------------------------
-internal val DarkBackground = Color(0xFF111416)
-internal val DarkSurface = Color(0xFF1A1E20)
-internal val DarkSurfaceContainer = Color(0xFF202629)
-internal val DarkSurfaceContainerHigh = Color(0xFF282F32)
-internal val DarkOutline = Color(0xFF3A4346)
-internal val DarkOutlineVariant = Color(0xFF30383A)
 internal val DarkTextPrimary = Color(0xFFF1F3F2)
 internal val DarkTextSecondary = Color(0xFFA5AEAE)
-internal val DarkTextTertiary = Color(0xFF778181)
-internal val DarkSelected = Color(0xFF25383D)
-internal val DarkDisabled = Color(0xFF6E7778)
-internal val DarkSwitchTrackOff = Color(0xFF3A4245)
 
 // ---------------------------------------------------------------------------------------------
-// AMOLED: genuine pure-black canvas with a three-step near-black surface ladder. Borders stay
+// Dark: genuine pure-black canvas with a three-step near-black surface ladder. Borders stay
 // visible but quiet so cards do not disappear into the black page.
 // ---------------------------------------------------------------------------------------------
 internal val AmoledBackground = Color(0xFF000000)
@@ -67,12 +54,8 @@ internal val AmoledSurfaceContainer = Color(0xFF131718)
 internal val AmoledSurfaceContainerHigh = Color(0xFF1A2022)
 internal val AmoledOutline = Color(0xFF2E3638)
 internal val AmoledOutlineVariant = Color(0xFF242B2D)
-internal val AmoledSelected = Color(0xFF182A2F)
 internal val AmoledDisabled = Color(0xFF747E7F)
 internal val AmoledSwitchTrackOff = Color(0xFF2A3234)
-
-/** Pure-black surfaces, applied only while dark mode is on. */
-val LocalMmAmoledEnabled = staticCompositionLocalOf { false }
 
 // ---------------------------------------------------------------------------------------------
 // Brand + semantic colours (fixed; never user-selectable)
@@ -82,7 +65,6 @@ internal val BrandDark = Color(0xFF8FBAC3)
 internal val BrandPressedLight = Color(0xFF274B58)
 internal val BrandPressedDark = Color(0xFFA2C8CF)
 internal val BrandSubtleLight = Color(0xFFE7EFF0)
-internal val BrandSubtleDark = Color(0xFF25383D)
 internal val BrandSubtleAmoled = Color(0xFF182A2F)
 
 /** Foregrounds that sit on a filled brand/semantic surface. Dark mode uses ink on light slate. */
@@ -106,7 +88,6 @@ internal val SwitchEnabledDark = Color(0xFF30D158)
  * still reading as the same slate-petrol family.
  */
 internal val AddOrbFillLight = BrandLight
-internal val AddOrbFillDark = Color(0xFF3B5F6B)
 internal val AddOrbFillAmoled = Color(0xFF33535E)
 internal val OnAddOrb = Color(0xFFFFFFFF)
 
@@ -139,79 +120,36 @@ object MmColors {
     private val light: Boolean
         @Composable get() = MaterialTheme.colors.isLight
 
-    private val amoled: Boolean
-        @Composable get() = !light && LocalMmAmoledEnabled.current
+    // Dark is the unified AMOLED-black appearance; there is no third user-facing mode.
 
     // ---- Surfaces ---------------------------------------------------------------------------
-    val background: Color @Composable get() = when {
-        light -> LightBackground
-        amoled -> AmoledBackground
-        else -> DarkBackground
-    }
+    val background: Color @Composable get() = if (light) LightBackground else AmoledBackground
     val canvas: Color @Composable get() = background
     val backdrop: Color @Composable get() = background
-    val surface: Color @Composable get() = when {
-        light -> LightSurface
-        amoled -> AmoledSurface
-        else -> DarkSurface
-    }
-    val surfaceContainer: Color @Composable get() = when {
-        light -> LightSurfaceContainer
-        amoled -> AmoledSurfaceContainer
-        else -> DarkSurfaceContainer
-    }
-    val surfaceContainerHigh: Color @Composable get() = when {
-        light -> LightSurfaceContainerHigh
-        amoled -> AmoledSurfaceContainerHigh
-        else -> DarkSurfaceContainerHigh
-    }
+    val surface: Color @Composable get() = if (light) LightSurface else AmoledSurface
+    val surfaceContainer: Color @Composable get() = if (light) LightSurfaceContainer else AmoledSurfaceContainer
+    val surfaceContainerHigh: Color @Composable get() = if (light) LightSurfaceContainerHigh else AmoledSurfaceContainerHigh
     val surfaceMuted: Color @Composable get() = surfaceContainer
     val surfaceElevated: Color @Composable get() = surfaceContainerHigh
 
-    val divider: Color @Composable get() = when {
-        light -> LightOutlineVariant
-        amoled -> AmoledOutlineVariant
-        else -> DarkOutlineVariant
-    }
-    val outline: Color @Composable get() = when {
-        light -> LightOutline
-        amoled -> AmoledOutline
-        else -> DarkOutline
-    }
+    val divider: Color @Composable get() = if (light) LightOutlineVariant else AmoledOutlineVariant
+    val outline: Color @Composable get() = if (light) LightOutline else AmoledOutline
     val hairline: Color @Composable get() = outline
     val cardBorder: Color @Composable get() = outline
 
     // ---- Text -------------------------------------------------------------------------------
-    val textPrimary: Color @Composable get() = when {
-        light -> LightTextPrimary
-        else -> DarkTextPrimary
-    }
-    val textSecondary: Color @Composable get() = when {
-        light -> LightTextSecondary
-        else -> DarkTextSecondary
-    }
-    val textTertiary: Color @Composable get() = when {
-        light -> LightTextTertiary
-        amoled -> AmoledDisabled
-        else -> DarkTextTertiary
-    }
-    val disabled: Color @Composable get() = when {
-        light -> LightDisabled
-        amoled -> AmoledDisabled
-        else -> DarkDisabled
-    }
+    val textPrimary: Color @Composable get() = if (light) LightTextPrimary else DarkTextPrimary
+    val textSecondary: Color @Composable get() = if (light) LightTextSecondary else DarkTextSecondary
+    val textTertiary: Color @Composable get() = if (light) LightTextTertiary else AmoledDisabled
+    val disabled: Color @Composable get() = if (light) LightDisabled else AmoledDisabled
 
     // ---- Brand + selection ------------------------------------------------------------------
     /** Text/icon/stroke brand colour. Use [brandFill] when painting a filled primary control. */
     val brand: Color @Composable get() = if (light) BrandLight else BrandDark
     val brandPressed: Color @Composable get() = if (light) BrandPressedLight else BrandPressedDark
     /** Subtle selected-control background, never a large saturated capsule. */
-    val brandSubtle: Color @Composable get() = when {
-        light -> BrandSubtleLight
-        amoled -> BrandSubtleAmoled
-        else -> BrandSubtleDark
-    }
-    /** Solid primary fill. Light mode is deep slate with white ink; dark modes are light slate. */
+    val brandSubtle: Color @Composable get() = if (light) BrandSubtleLight else BrandSubtleAmoled
+    /** Solid primary fill. Light mode is deep slate with white ink; dark is light slate. */
     val brandFill: Color @Composable get() = brand
     /** Ink that always contrasts with [brandFill] and the other filled semantic colours. */
     val onBrand: Color @Composable get() = if (light) OnBrandLight else OnBrandDark
@@ -238,17 +176,9 @@ object MmColors {
     val destructive: Color @Composable get() = expense
     /** iOS-style enabled switch track; deliberately independent of the brand. */
     val switchEnabled: Color @Composable get() = if (light) SwitchEnabledLight else SwitchEnabledDark
-    val switchTrackOff: Color @Composable get() = when {
-        light -> LightSwitchTrackOff
-        amoled -> AmoledSwitchTrackOff
-        else -> DarkSwitchTrackOff
-    }
+    val switchTrackOff: Color @Composable get() = if (light) LightSwitchTrackOff else AmoledSwitchTrackOff
     /** Restrained slate-petrol orb that always carries a white glyph. */
-    val addOrbFill: Color @Composable get() = when {
-        light -> AddOrbFillLight
-        amoled -> AddOrbFillAmoled
-        else -> AddOrbFillDark
-    }
+    val addOrbFill: Color @Composable get() = if (light) AddOrbFillLight else AddOrbFillAmoled
     val onAddOrb: Color @Composable get() = OnAddOrb
     /** Explicit "Not a spend" rows keep the ordinary foreground in both appearances. */
     val notSpend: Color @Composable get() = textPrimary
@@ -258,15 +188,15 @@ object MmColors {
     // ---- Content-safe brand gradients -------------------------------------------------------
     // Used only by legacy chrome and card headers that still render a coloured header; modern
     // dashboard content uses neutral surfaces. Deep slate keeps white labels readable.
-    val brandGradient: List<Color> @Composable get() = when {
-        light -> listOf(Color(0xFF3B6B7A), Color(0xFF315C6B), Color(0xFF244954))
-        amoled -> listOf(Color(0xFF254652), Color(0xFF1B3640), Color(0xFF12262C))
-        else -> listOf(Color(0xFF2A4C58), Color(0xFF203B45), Color(0xFF162A31))
+    val brandGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF3B6B7A), Color(0xFF315C6B), Color(0xFF244954))
+    } else {
+        listOf(Color(0xFF254652), Color(0xFF1B3640), Color(0xFF12262C))
     }
-    val glassChromeGradient: List<Color> @Composable get() = when {
-        amoled -> listOf(AmoledSurfaceContainerHigh, AmoledSurface, AmoledSurfaceContainer)
-        light -> listOf(Color(0xFFF8F8F5), Color(0xFFF0F1EE), Color(0xFFE7E9E6))
-        else -> listOf(Color(0xFF282F32), Color(0xFF202629), Color(0xFF181C1E))
+    val glassChromeGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFFF8F8F5), Color(0xFFF0F1EE), Color(0xFFE7E9E6))
+    } else {
+        listOf(AmoledSurfaceContainerHigh, AmoledSurface, AmoledSurfaceContainer)
     }
     val heroGradient: List<Color> @Composable get() = brandGradient
     val glassHeroGradient: List<Color> @Composable get() = heroGradient
@@ -348,21 +278,14 @@ object MmType {
 }
 
 object ModernSystemColors {
-    fun background(isLight: Boolean, amoled: Boolean = false): Color = when {
-        isLight -> LightBackground
-        // Dark mode is unified to an AMOLED-black canvas.
-        else -> AmoledBackground
-    }
+    fun background(isLight: Boolean): Color = if (isLight) LightBackground else AmoledBackground
 }
 
 @Composable
 fun ModernTheme(
     darkTheme: Boolean = false,
-    // Kept for backward-compatible call sites; dark mode is always the AMOLED-black variant.
-    amoledEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val amoled = darkTheme
     val onPrimary = if (darkTheme) OnBrandDark else OnBrandLight
     val colors: Colors = if (darkTheme) {
         darkColors(
@@ -393,28 +316,26 @@ fun ModernTheme(
             onError = onPrimary
         )
     }
-    CompositionLocalProvider(LocalMmAmoledEnabled provides amoled) {
-        MaterialTheme(
-            colors = colors,
-            shapes = Shapes(
-                small = RoundedCornerShape(10.dp),
-                medium = RoundedCornerShape(12.dp),
-                large = RoundedCornerShape(16.dp)
-            ),
-            typography = Typography(
-                h4 = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
-                h5 = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
-                h6 = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
-                subtitle1 = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
-                subtitle2 = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
-                body1 = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
-                body2 = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-                caption = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
-                button = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
-            ),
-            content = content
-        )
-    }
+    MaterialTheme(
+        colors = colors,
+        shapes = Shapes(
+            small = RoundedCornerShape(10.dp),
+            medium = RoundedCornerShape(12.dp),
+            large = RoundedCornerShape(16.dp)
+        ),
+        typography = Typography(
+            h4 = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
+            h5 = TextStyle(fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+            h6 = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.SemiBold),
+            subtitle1 = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold),
+            subtitle2 = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium),
+            body1 = TextStyle(fontSize = 16.sp, lineHeight = 24.sp),
+            body2 = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+            caption = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+            button = TextStyle(fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+        ),
+        content = content
+    )
 }
 
 // Palette colours (kept for the legacy screens and shared category artwork).

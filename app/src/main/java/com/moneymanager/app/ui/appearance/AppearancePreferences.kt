@@ -13,14 +13,7 @@ import javax.inject.Singleton
  * Modern UI is now the only UI of Money Manager.
  */
 enum class MmAppearance(val storageKey: String, val label: String) {
-    MODERN("vintage", "Modern");
-
-    companion object {
-        /**
-         * Any stored appearance value is safely coerced to Modern for backward compatibility.
-         */
-        fun fromStorage(raw: String?): MmAppearance = MODERN
-    }
+    MODERN("vintage", "Modern")
 }
 
 /**
@@ -61,8 +54,6 @@ class AppearancePreferences @Inject constructor(
         _appearance.value = MmAppearance.MODERN
     }
 
-    private fun read(): MmAppearance = MmAppearance.MODERN
-
     companion object {
         const val PREFS_NAME = "moneymanager_settings"
 
@@ -71,9 +62,12 @@ class AppearancePreferences @Inject constructor(
         const val KEY_GLASS_ENABLED = "glass_enabled"
         const val KEY_AMOLED_ENABLED = "amoled_enabled"
 
-        /** Unified Dark means either the old dark flag or the old AMOLED-on-dark flag was enabled. */
+        /**
+         * Unified Dark preserves the old effective appearance. Legacy AMOLED only affected the
+         * UI when Dark was already enabled, so it must never turn a Light install into Dark.
+         */
         fun migratedDarkModeEnabled(storedDarkMode: Boolean, legacyAmoledEnabled: Boolean): Boolean {
-            return storedDarkMode || legacyAmoledEnabled
+            return storedDarkMode
         }
     }
 }

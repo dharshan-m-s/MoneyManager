@@ -63,7 +63,7 @@ internal fun ModernAddActionSurface(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MmLauncherGridTile(
                     label = actions.getOrNull(0)?.label ?: "Expense",
-                    hint = "From account",
+                    hint = null,
                     icon = actions.getOrNull(0)?.icon ?: Icons.AutoMirrored.Filled.TrendingDown,
                     tint = actions.getOrNull(0)?.tint ?: MmColors.expense,
                     onClick = { onSelect(0) },
@@ -73,7 +73,7 @@ internal fun ModernAddActionSurface(
                 )
                 MmLauncherGridTile(
                     label = actions.getOrNull(1)?.label ?: "Income",
-                    hint = "To account",
+                    hint = null,
                     icon = actions.getOrNull(1)?.icon ?: Icons.AutoMirrored.Filled.TrendingUp,
                     tint = actions.getOrNull(1)?.tint ?: MmColors.income,
                     onClick = { onSelect(1) },

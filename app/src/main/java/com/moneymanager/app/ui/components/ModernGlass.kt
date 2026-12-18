@@ -38,7 +38,6 @@ import com.moneymanager.app.ui.components.glass.backdrop.effects.blur
 import com.moneymanager.app.ui.components.glass.backdrop.effects.colorControls
 import com.moneymanager.app.ui.components.glass.backdrop.highlight.Highlight
 import com.moneymanager.app.ui.components.glass.backdrop.shadow.Shadow
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 
 /**
@@ -235,33 +234,22 @@ fun Modifier.mmFrostTopBar(cornerRadius: Dp = 24.dp): Modifier = liquidGlass(
 /**
  * BitChord's iOS menu material (`IosMenu.kt`): 24dp blur at quarter resolution with restrained
  * saturation, no lens, no highlight and no built-in shadow. The dark slab is a neutral charcoal
- * so the blurred page still reads through it; on AMOLED the slab deepens toward black, where a
+ * so the blurred page still reads through it; in Dark the slab deepens toward black, where a
  * lighter grey would read as a pale veil against the pure-black page.
  */
 private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
 private const val MM_MENU_SATURATION = 1.25f
-private const val MM_MENU_DARK_ALPHA = 0.70f
-/** AMOLED menus sit on pure black, so the frost needs a deeper, more opaque slab. */
-private const val MM_MENU_AMOLED_ALPHA = 0.88f
+/** Dark menus sit on pure black, so the frost needs a deeper, more opaque slab. */
+private const val MM_MENU_DARK_ALPHA = 0.88f
 private val MmMenuFillLight = Color(0xFFF7F7F4)
-private val MmMenuFillDark = Color(0xFF1B2022)
-private val MmMenuFillAmoled = Color(0xFF101314)
+private val MmMenuFillDark = Color(0xFF101314)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {
     val light = MaterialTheme.colors.isLight
-    val amoled = !light && LocalMmAmoledEnabled.current
-    val fill = when {
-        light -> MmMenuFillLight
-        amoled -> MmMenuFillAmoled
-        else -> MmMenuFillDark
-    }
-    val slabAlpha = when {
-        light -> 0.72f
-        amoled -> MM_MENU_AMOLED_ALPHA
-        else -> MM_MENU_DARK_ALPHA
-    }
+    val fill = if (light) MmMenuFillLight else MmMenuFillDark
+    val slabAlpha = if (light) 0.72f else MM_MENU_DARK_ALPHA
     val backdrop = LocalMmGlassBackdrop.current
     val captureUnavailable = (backdrop as? LayerBackdrop)?.captureUnavailable == true
     val canFrost = LocalMmGlassUserEnabled.current &&

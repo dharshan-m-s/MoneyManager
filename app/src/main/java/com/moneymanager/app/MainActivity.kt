@@ -71,8 +71,8 @@ class MainActivity : FragmentActivity() {
         }
 
         // Migration: unified Dark preserves the old effective appearance.
-        // AMOLED used to apply only when Dark mode was enabled, so Light + legacy AMOLED
-        // must remain Light. Keep unrelated preferences untouched.
+        // Legacy AMOLED only affected appearance when Dark mode was enabled, so
+        // Light + legacy AMOLED must remain Light. Keep unrelated preferences untouched.
         val storedDark = prefs.getBoolean(darkModeKey, false)
         val legacyAmoled = prefs.getBoolean(legacyAmoledKey, false)
         val migratedDark = AppearancePreferences.migratedDarkModeEnabled(storedDark, legacyAmoled)

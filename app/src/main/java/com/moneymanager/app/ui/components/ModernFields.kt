@@ -60,7 +60,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneymanager.app.ui.theme.MmColors
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmShape
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -677,10 +676,10 @@ fun MmSearchField(
         colors = if (glassField) {
             TextFieldDefaults.outlinedTextFieldColors(
                 textColor = MmColors.textPrimary,
-                // Inset field tint is independent of the page backdrop. On a pure-black
-                // AMOLED page the ordinary surface fill vanishes into the top column, so
+                // Inset field tint is independent of the page backdrop. On the pure-black
+                // dark page the ordinary surface fill vanishes into the top column, so
                 // the field borrows a container shade to stay visible.
-                backgroundColor = if (LocalMmAmoledEnabled.current && !MaterialTheme.colors.isLight) {
+                backgroundColor = if (!MaterialTheme.colors.isLight) {
                     MmColors.surfaceContainer.copy(alpha = 0.72f)
                 } else {
                     MmColors.surface.copy(alpha = 0.72f)

@@ -37,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.MaterialTheme
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -85,7 +86,6 @@ import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.components.revealOnAppear
 import com.moneymanager.app.ui.importer.ImportUiState
 import com.moneymanager.app.ui.importer.ImportViewModel
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -184,7 +184,7 @@ fun ImportScreen(
 @Composable
 private fun IdleContent(onPick: () -> Unit) {
     val shape = mmSquircle(26.dp)
-    val amoled = LocalMmAmoledEnabled.current
+    val dark = !MaterialTheme.colors.isLight
 
     Column(
         Modifier
@@ -219,7 +219,7 @@ private fun IdleContent(onPick: () -> Unit) {
                 .clip(shape)
                 .background(MmColors.surface)
                 .then(
-                    if (amoled) {
+                    if (dark) {
                         Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                     } else {
                         Modifier
@@ -293,7 +293,7 @@ private fun ProgressStage(
         else -> "Writing the reviewed rows"
     }
     val shape = mmSquircle(28.dp)
-    val amoled = LocalMmAmoledEnabled.current
+    val dark = !MaterialTheme.colors.isLight
 
     BoxWithConstraints(
         Modifier
@@ -317,7 +317,7 @@ private fun ProgressStage(
                     .clip(shape)
                     .background(MmColors.surface)
                     .then(
-                        if (amoled) {
+                        if (dark) {
                             Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                         } else {
                             Modifier
@@ -560,7 +560,7 @@ private fun ImportOverview(readyRows: Int, excludedRows: Int, matchRows: Int) {
             MmType.amountHero.copy(fontSize = 40.sp, lineHeight = 46.sp)
         }
         val shape = mmSquircle(26.dp)
-        val amoled = LocalMmAmoledEnabled.current
+        val dark = !MaterialTheme.colors.isLight
 
         Row(
             Modifier
@@ -568,7 +568,7 @@ private fun ImportOverview(readyRows: Int, excludedRows: Int, matchRows: Int) {
                 .clip(shape)
                 .background(MmColors.surface)
                 .then(
-                    if (amoled) {
+                    if (dark) {
                         Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                     } else {
                         Modifier
@@ -674,7 +674,7 @@ private fun FileDetails(
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val shape = mmSquircle(24.dp)
-    val amoled = LocalMmAmoledEnabled.current
+    val dark = !MaterialTheme.colors.isLight
 
     Column(
         Modifier
@@ -682,7 +682,7 @@ private fun FileDetails(
             .clip(shape)
             .background(MmColors.surface)
             .then(
-                if (amoled) {
+                if (dark) {
                     Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                 } else {
                     Modifier
@@ -909,7 +909,7 @@ private fun DoneContent(
     onImportAgain: () -> Unit
 ) {
     val shape = mmSquircle(26.dp)
-    val amoled = LocalMmAmoledEnabled.current
+    val dark = !MaterialTheme.colors.isLight
 
     Column(
         Modifier
@@ -945,7 +945,7 @@ private fun DoneContent(
                 .clip(shape)
                 .background(MmColors.surface)
                 .then(
-                    if (amoled) {
+                    if (dark) {
                         Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                     } else {
                         Modifier
@@ -984,7 +984,7 @@ private fun DoneContent(
 @Composable
 private fun ErrorContent(message: String, onRetry: () -> Unit, onBack: () -> Unit) {
     val shape = mmSquircle(26.dp)
-    val amoled = LocalMmAmoledEnabled.current
+    val dark = !MaterialTheme.colors.isLight
 
     Column(
         Modifier
@@ -1020,7 +1020,7 @@ private fun ErrorContent(message: String, onRetry: () -> Unit, onBack: () -> Uni
                 .clip(shape)
                 .background(MmColors.surface)
                 .then(
-                    if (amoled) {
+                    if (dark) {
                         Modifier.border(BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f)), shape)
                     } else {
                         Modifier

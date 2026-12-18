@@ -36,7 +36,6 @@ import com.moneymanager.app.ui.components.glass.backdrop.highlight.HighlightElem
 import com.moneymanager.app.ui.components.glass.backdrop.highlight.HighlightStyle
 import com.moneymanager.app.ui.components.glass.backdrop.internal.ShapeProvider
 import com.moneymanager.app.ui.components.glass.backdrop.shadow.Shadow
-import com.moneymanager.app.ui.theme.LocalMmAmoledEnabled
 import com.moneymanager.app.ui.theme.MmColors
 
 /**
@@ -76,7 +75,6 @@ private const val TOP_FADE_RESOLUTION_SCALE = 0.33f
 private const val TOP_FADE_FOOT_START = 0.6f
 private const val TOP_FADE_STEPS = 8
 /** A touch of black over the frost in dark themes, so the bar reads as dark glass on content. */
-private const val TOP_FADE_DARK_TINT_ALPHA = 0.20f
 /**
  * AMOLED pages are pure black, so the only thing the scroll edge can sample is the bright
  * content scrolling under it. A blur alone would then read as a pale wash; a heavier dark
@@ -98,10 +96,10 @@ private val TOP_FADE_STOPS: Array<Pair<Float, Color>> =
 internal val GLASS_EDGE_WIDTH = 0.5.dp
 
 @Composable
-internal fun glassEdgeColor(): Color = when {
-    MaterialTheme.colors.isLight -> Color.Black.copy(alpha = 0.06f)
-    LocalMmAmoledEnabled.current -> Color.White.copy(alpha = 0.04f)
-    else -> Color.White.copy(alpha = 0.06f)
+internal fun glassEdgeColor(): Color = if (MaterialTheme.colors.isLight) {
+    Color.Black.copy(alpha = 0.06f)
+} else {
+    Color.White.copy(alpha = 0.04f)
 }
 
 /** Reference material geometry, exposed for the compatibility test. */
@@ -115,11 +113,7 @@ internal fun mmGlassRefractionAmountDp(): Float = LENS_AMOUNT * LENS_MAX_DP
  * dark tints stay close to the page and let the blurred backdrop carry the material.
  */
 @Composable
-internal fun glassThemeTint(): Color = when {
-    MaterialTheme.colors.isLight -> Color(0xFFF7F7F4)
-    LocalMmAmoledEnabled.current -> Color(0xFF07090A)
-    else -> Color(0xFF151A1C)
-}
+internal fun glassThemeTint(): Color = if (MaterialTheme.colors.isLight) Color(0xFFF7F7F4) else Color(0xFF07090A)
 
 /**
  * A white sheen is what sells glass in light mode but washes a dark page out. Dark and AMOLED
@@ -131,18 +125,14 @@ internal fun glassHighlight(): Highlight = if (MaterialTheme.colors.isLight) {
 } else {
     Highlight(
         style = HighlightStyle.Default(
-            color = Color.White.copy(alpha = if (LocalMmAmoledEnabled.current) 0.06f else 0.10f)
+            color = Color.White.copy(alpha = 0.06f)
         )
     )
 }
 
 /** Dark glass stays thin; a heavier veil turns the sampled page into an opaque grey sheet. */
 @Composable
-internal fun glassSurfaceAlpha(): Float = when {
-    MaterialTheme.colors.isLight -> SURFACE_OPACITY
-    LocalMmAmoledEnabled.current -> 0.56f
-    else -> 0.48f
-}
+internal fun glassSurfaceAlpha(): Float = if (MaterialTheme.colors.isLight) SURFACE_OPACITY else 0.56f
 
 /**
  * Icon and label colour for content sitting on a glass surface.
@@ -285,16 +275,10 @@ fun Modifier.liquidGlass(
     val surfaceTintColor = surfaceTint ?: glassThemeTint().copy(alpha = glassSurfaceAlpha())
     val rimHighlight = glassHighlight()
     val topFadeBrush = if (topFade) Brush.verticalGradient(*TOP_FADE_STOPS) else null
-    // Dark themes get a whisper of black over the frost; a white veil is what made the bar
-    // look washed out, but a slightly deeper black lets it sit on bright page content. AMOLED
-    // needs a stronger veil because the page itself contributes no darkness to the sample.
+    // Dark gets a whisper of black over the frost; the pure-black page contributes no darkness
+    // to the sampled backdrop, so a slightly stronger veil keeps the bar legible.
     val topFadeTint = if (topFade && !MaterialTheme.colors.isLight) {
-        val alpha = if (LocalMmAmoledEnabled.current) {
-            TOP_FADE_AMOLED_TINT_ALPHA
-        } else {
-            TOP_FADE_DARK_TINT_ALPHA
-        }
-        Color.Black.copy(alpha = alpha)
+        Color.Black.copy(alpha = TOP_FADE_AMOLED_TINT_ALPHA)
     } else {
         Color.Transparent
     }
