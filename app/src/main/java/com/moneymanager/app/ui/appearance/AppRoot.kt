@@ -26,7 +26,8 @@ fun AppRoot(
     appearance: MmAppearance = MmAppearance.MODERN,
     darkTheme: Boolean,
     glassEnabled: Boolean = true,
-    amoledEnabled: Boolean = false
+    // Legacy parameter kept for compatibility; dark mode is unified to AMOLED-black.
+    amoledEnabled: Boolean = darkTheme
 ) {
     ModernTheme(darkTheme = darkTheme, amoledEnabled = amoledEnabled) {
         CompositionLocalProvider(
@@ -59,7 +60,8 @@ fun AppRoot(
 fun navigationBarColor(
     appearance: MmAppearance = MmAppearance.MODERN,
     darkTheme: Boolean,
-    amoledEnabled: Boolean = false
+    // Legacy parameter kept for compatibility; dark mode is unified to AMOLED-black.
+    amoledEnabled: Boolean = darkTheme
 ): Int {
-    return ModernSystemColors.background(isLight = !darkTheme, amoled = darkTheme && amoledEnabled).toArgb()
+    return ModernSystemColors.background(isLight = !darkTheme, amoled = darkTheme).toArgb()
 }

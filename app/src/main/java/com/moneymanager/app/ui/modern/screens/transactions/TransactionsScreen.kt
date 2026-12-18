@@ -107,7 +107,6 @@ import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmInlinePickerField
 import com.moneymanager.app.ui.components.MmSearchField
 import com.moneymanager.app.ui.components.MmSegmentedControl
-import com.moneymanager.app.ui.components.MmSwitchRow
 import com.moneymanager.app.ui.components.MmTransactionRow
 import com.moneymanager.app.ui.components.modernTopInsets
 import com.moneymanager.app.ui.components.LocalDockContentPadding
@@ -145,7 +144,7 @@ private enum class TxnSort(val label: String) {
     NAME_ZA("Name (Z–A)")
 }
 
-private enum class TxnTypeFilter(val label: String) {
+internal enum class TxnTypeFilter(val label: String) {
     ALL("All"),
     EXPENSE("Spending"),
     INCOME("Income"),
@@ -153,7 +152,7 @@ private enum class TxnTypeFilter(val label: String) {
     TRANSFER("Transfer")
 }
 
-private data class TxnFilters(
+internal data class TxnFilters(
     val type: TxnTypeFilter = TxnTypeFilter.ALL,
     val categoryId: Long? = null,
     val accountId: Long? = null,
@@ -217,12 +216,11 @@ fun TransactionsScreen(
         FinancialSummary.accountMap(searchableAccounts)
     }
 
-    // Type has its own always-visible chip row, so it is not repeated here. Every other
-    // constraint becomes a token that removes only itself.
+    // Type/reimbursement quick filters have their own always-visible row, so they are not
+    // repeated here. Every other constraint becomes a token that removes only itself.
     val hasRefinedFilters = filters.categoryId != null || filters.accountId != null ||
         filters.fromEpoch != null || filters.toEpoch != null ||
-        filters.minAmount.isNotBlank() || filters.maxAmount.isNotBlank() ||
-        filters.reimbursableOnly || filters.pendingReimbursementOnly
+        filters.minAmount.isNotBlank() || filters.maxAmount.isNotBlank()
     val activeFilterChips = buildList {
         filters.categoryId?.let { id ->
             categoryNames[id]?.let { name ->
@@ -258,16 +256,6 @@ fun TransactionsScreen(
                 filters = filters.copy(maxAmount = "")
             })
         }
-        if (filters.reimbursableOnly) {
-            add(MmActiveFilterChip("Reimbursable") {
-                filters = filters.copy(reimbursableOnly = false)
-            })
-        }
-        if (filters.pendingReimbursementOnly) {
-            add(MmActiveFilterChip("Pending reimbursement") {
-                filters = filters.copy(pendingReimbursementOnly = false)
-            })
-        }
     }
 
     // Filtering, sorting, date grouping and reporting over a large ledger can block the first
@@ -281,7 +269,7 @@ fun TransactionsScreen(
             val searched = rows.filter { txn ->
                 txnMatchesQuery(txn, query, searchableCategoryNames, accountSearchNames)
             }
-            val filtered = searched.filter { matchesFilters(it, filters) }
+            val filtered = searched.filter { matchesTransactionFilters(it, filters) }
             // observeAllTransactions already orders by timestamp and id descending. Keep that
             // database order for the default view instead of sorting the full ledger again.
             val sorted = when (activeSort) {
@@ -467,8 +455,8 @@ fun TransactionsScreen(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    // Single horizontal row: keeps all type filters on one line (no awkward
-                    // wrapping/truncation on narrow phones) while still fitting by scroll.
+                    // Single horizontal row: keeps type + reimbursement quick filters on one line
+                    // (no awkward wrapping/truncation on narrow phones) while still fitting by scroll.
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -484,6 +472,16 @@ fun TransactionsScreen(
                                 onClick = { filters = filters.copy(type = option) }
                             )
                         }
+                        MmChip(
+                            label = "Reimbursable",
+                            selected = filters.reimbursableOnly,
+                            onClick = { filters = filters.copy(reimbursableOnly = !filters.reimbursableOnly) }
+                        )
+                        MmChip(
+                            label = "Pending",
+                            selected = filters.pendingReimbursementOnly,
+                            onClick = { filters = filters.copy(pendingReimbursementOnly = !filters.pendingReimbursementOnly) }
+                        )
                     }
                 }
                 AnimatedVisibility(
@@ -781,7 +779,7 @@ private fun TransactionFilterSheet(
         value = withContext(Dispatchers.Default) {
             allRows.count { txn ->
                 txnMatchesQuery(txn, query, categorySearchNames, accountSearchNames) &&
-                    matchesFilters(txn, draft)
+                    matchesTransactionFilters(txn, draft)
             }
         }
     }
@@ -910,22 +908,6 @@ private fun TransactionFilterSheet(
                 }
             }
         }
-
-        Spacer(Modifier.height(MmSpacing.lg))
-        MmFilterSection("Reimbursement") {
-            MmSwitchRow(
-                title = "Reimbursable only",
-                subtitle = "Only transactions marked for reimbursement",
-                checked = draft.reimbursableOnly,
-                onCheckedChange = { draft = draft.copy(reimbursableOnly = it) }
-            )
-            MmSwitchRow(
-                title = "Pending reimbursement only",
-                subtitle = "Marked for reimbursement but not settled yet",
-                checked = draft.pendingReimbursementOnly,
-                onCheckedChange = { draft = draft.copy(pendingReimbursementOnly = it) }
-            )
-        }
         Spacer(Modifier.height(MmSpacing.sm))
     }
 }
@@ -947,7 +929,7 @@ private fun txnMatchesQuery(
         matchesAmountQuery(txn, normalizedQuery)
 }
 
-private fun matchesFilters(txn: TransactionEntity, f: TxnFilters): Boolean {
+internal fun matchesTransactionFilters(txn: TransactionEntity, f: TxnFilters): Boolean {
     val displayClass = TransactionDisplayClassifier.classify(txn)
     when (f.type) {
         TxnTypeFilter.ALL -> Unit

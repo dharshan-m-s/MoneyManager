@@ -350,26 +350,27 @@ object MmType {
 object ModernSystemColors {
     fun background(isLight: Boolean, amoled: Boolean = false): Color = when {
         isLight -> LightBackground
-        amoled -> AmoledBackground
-        else -> DarkBackground
+        // Dark mode is unified to an AMOLED-black canvas.
+        else -> AmoledBackground
     }
 }
 
 @Composable
 fun ModernTheme(
     darkTheme: Boolean = false,
-    amoledEnabled: Boolean = false,
+    // Kept for backward-compatible call sites; dark mode is always the AMOLED-black variant.
+    amoledEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val amoled = darkTheme && amoledEnabled
+    val amoled = darkTheme
     val onPrimary = if (darkTheme) OnBrandDark else OnBrandLight
     val colors: Colors = if (darkTheme) {
         darkColors(
             primary = BrandDark,
             primaryVariant = BrandPressedDark,
             secondary = BrandDark,
-            background = if (amoled) AmoledBackground else DarkBackground,
-            surface = if (amoled) AmoledSurface else DarkSurface,
+            background = AmoledBackground,
+            surface = AmoledSurface,
             error = ExpenseDark,
             onPrimary = onPrimary,
             onSecondary = onPrimary,

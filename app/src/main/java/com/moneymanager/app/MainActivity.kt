@@ -48,7 +48,9 @@ class MainActivity : FragmentActivity() {
 
     private val settingsPrefsName = AccountingRepairPrefs.PREFS_NAME
     private val darkModeKey = "dark_mode"
-    private val amoledKey = AppearancePreferences.KEY_AMOLED_ENABLED
+    // Legacy key kept only so older installs that stored it do not break reads; it no longer
+    // controls appearance. Dark mode is the single AMOLED-black dark appearance.
+    private val legacyAmoledKey = AppearancePreferences.KEY_AMOLED_ENABLED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,30 +70,34 @@ class MainActivity : FragmentActivity() {
             startupMaintenance.run()
         }
 
-        var darkMode by mutableStateOf(prefs.getBoolean(darkModeKey, false))
-        var amoledMode by mutableStateOf(prefs.getBoolean(amoledKey, false))
+        // Migration: unified Dark = old Dark OR old AMOLED-black selection.
+        // (AMOLED used to be applied only on top of dark mode, but preserve either signal.)
+        val storedDark = prefs.getBoolean(darkModeKey, false)
+        val legacyAmoled = prefs.getBoolean(legacyAmoledKey, false)
+        val migratedDark = AppearancePreferences.migratedDarkModeEnabled(storedDark, legacyAmoled)
+        if (migratedDark != storedDark) {
+            prefs.edit().putBoolean(darkModeKey, migratedDark).apply()
+        }
+        var darkMode by mutableStateOf(migratedDark)
         var appearance by mutableStateOf(MmAppearance.MODERN)
         fun applySystemBarAppearance(isDark: Boolean, look: MmAppearance = MmAppearance.MODERN) {
             // Modern UI is the only UI.
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            window.isStatusBarContrastEnforced = false
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            window.isNavigationBarContrastEnforced = false
-        } else {
-            window.navigationBarColor = navigationBarColor(
-                MmAppearance.MODERN, isDark, amoledEnabled = isDark && amoledMode
-            )
-        }
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.isAppearanceLightStatusBars = !isDark
-        controller.isAppearanceLightNavigationBars = !isDark
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isStatusBarContrastEnforced = false
+                window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                window.isNavigationBarContrastEnforced = false
+            } else {
+                window.navigationBarColor = navigationBarColor(MmAppearance.MODERN, isDark)
+            }
+            val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = !isDark
+            controller.isAppearanceLightNavigationBars = !isDark
         }
 
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == darkModeKey || key == amoledKey) {
+            if (key == darkModeKey || key == legacyAmoledKey) {
                 darkMode = prefs.getBoolean(darkModeKey, false)
-                amoledMode = prefs.getBoolean(amoledKey, false)
                 applySystemBarAppearance(darkMode, MmAppearance.MODERN)
             }
         }
@@ -104,17 +110,15 @@ class MainActivity : FragmentActivity() {
             }
             // Modern UI is the only UI.
             val selectedAppearance = MmAppearance.MODERN
-            androidx.compose.runtime.LaunchedEffect(selectedAppearance, darkMode, amoledMode) {
+            androidx.compose.runtime.LaunchedEffect(selectedAppearance, darkMode) {
                 appearance = selectedAppearance
                 applySystemBarAppearance(darkMode, selectedAppearance)
             }
             val glassEnabled by appearancePreferences.glassEnabled.collectAsState()
-            val amoledEnabled by appearancePreferences.amoledEnabled.collectAsState()
             AppRoot(
                 appearance = selectedAppearance,
                 darkTheme = darkMode,
-                glassEnabled = glassEnabled,
-                amoledEnabled = amoledEnabled
+                glassEnabled = glassEnabled
             )
         }
     }

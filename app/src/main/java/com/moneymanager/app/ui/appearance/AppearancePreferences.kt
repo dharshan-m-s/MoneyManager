@@ -52,14 +52,13 @@ class AppearancePreferences @Inject constructor(
         _glassEnabled.value = enabled
     }
 
-    /** AMOLED black is only applied on top of dark mode; the preference persists independently. */
-    private val _amoledEnabled = MutableStateFlow(prefs.getBoolean(KEY_AMOLED_ENABLED, false))
-    val amoledEnabled: StateFlow<Boolean> = _amoledEnabled.asStateFlow()
-
-    fun setAmoledEnabled(enabled: Boolean) {
-        prefs.edit { putBoolean(KEY_AMOLED_ENABLED, enabled) }
-        _amoledEnabled.value = enabled
-    }
+    /**
+     * Legacy compatibility: "AMOLED black" used to be a separate toggle. Dark mode is now the
+     * single AMOLED-black dark appearance, so this flag is no longer user-facing. We keep the
+     * key readable for migration safety but do not expose it as a separate mode.
+     */
+    @Deprecated("Dark mode is unified to AMOLED-black; no separate toggle.")
+    fun legacyAmoledEnabled(): Boolean = prefs.getBoolean(KEY_AMOLED_ENABLED, false)
 
     /** Synchronous read for places that cannot collect (e.g. system-bar tinting at launch). */
     fun current(): MmAppearance = MmAppearance.MODERN
@@ -77,5 +76,10 @@ class AppearancePreferences @Inject constructor(
         const val KEY_APPEARANCE = "appearance_look"
         const val KEY_GLASS_ENABLED = "glass_enabled"
         const val KEY_AMOLED_ENABLED = "amoled_enabled"
+
+        /** Unified Dark means either the old dark flag or the old AMOLED-on-dark flag was enabled. */
+        fun migratedDarkModeEnabled(storedDarkMode: Boolean, legacyAmoledEnabled: Boolean): Boolean {
+            return storedDarkMode || legacyAmoledEnabled
+        }
     }
 }

@@ -611,24 +611,26 @@ fun MmLauncherGridTile(
 ) {
     val (pressed, press) = mmLauncherPress(onClick)
     val minHeight = when {
-        prominent -> 78.dp
-        horizontal -> 58.dp
-        else -> 84.dp
+        prominent -> 74.dp
+        horizontal -> 54.dp
+        else -> 76.dp
     }
+    // Subtle tactile layering: tinted resting surface, slightly deeper pressed state, one hairline rim.
     val fill = when {
-        pressed -> colors.pressed
+        pressed -> if (prominent) tint.copy(alpha = if (colors.dark) 0.20f else 0.12f) else colors.pressed
         selected -> MmColors.selection
-        prominent -> tint.copy(alpha = if (colors.dark) 0.12f else 0.07f)
-        colors.dark -> Color.White.copy(alpha = 0.045f)
-        else -> MmColors.surfaceContainer.copy(alpha = 0.88f)
+        prominent -> tint.copy(alpha = if (colors.dark) 0.13f else 0.08f)
+        colors.dark -> Color.White.copy(alpha = 0.055f)
+        else -> MmColors.surfaceContainer.copy(alpha = 0.94f)
     }
     val borderColor = when {
-        selected -> MmColors.brand.copy(alpha = 0.28f)
-        prominent -> tint.copy(alpha = 0.20f)
-        else -> colors.rim.copy(alpha = 0.72f)
+        selected -> MmColors.brand.copy(alpha = 0.30f)
+        pressed -> tint.copy(alpha = 0.22f)
+        prominent -> tint.copy(alpha = 0.18f)
+        else -> colors.rim.copy(alpha = 0.78f)
     }
-    val iconBox = if (prominent) 40.dp else 32.dp
-    val iconSize = if (prominent) 20.dp else 18.dp
+    val iconBox = if (prominent) 38.dp else 30.dp
+    val iconSize = if (prominent) 20.dp else 17.dp
 
     val tileIcon: @Composable () -> Unit = {
         Box(
@@ -645,13 +647,13 @@ fun MmLauncherGridTile(
     val tileText: @Composable (Modifier) -> Unit = { textModifier ->
         Column(
             modifier = textModifier,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(if (hint == null) 0.dp else 2.dp),
             horizontalAlignment = if (horizontal) Alignment.Start else Alignment.CenterHorizontally
         ) {
             Text(
                 label,
                 fontSize = if (prominent) 15.sp else 13.sp,
-                lineHeight = if (prominent) 20.sp else 17.sp,
+                lineHeight = if (prominent) 19.sp else 17.sp,
                 fontWeight = if (prominent || selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = if (selected) MmColors.brand else colors.label,
                 maxLines = if (horizontal) 1 else 2,
@@ -680,7 +682,7 @@ fun MmLauncherGridTile(
                 .then(press)
                 .clip(shape)
                 .background(fill)
-                .border(if (selected || prominent) 0.8.dp else 0.5.dp, borderColor, shape)
+                .border(0.7.dp, borderColor, shape)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -698,10 +700,10 @@ fun MmLauncherGridTile(
                 .then(press)
                 .clip(shape)
                 .background(fill)
-                .border(if (selected) 0.8.dp else 0.5.dp, borderColor, shape)
-                .padding(horizontal = 10.dp, vertical = 12.dp),
+                .border(0.7.dp, borderColor, shape)
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
         ) {
             tileIcon()
             tileText(Modifier.fillMaxWidth())

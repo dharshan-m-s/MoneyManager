@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.moneymanager.app.ui.components.MmLauncherGridTile
 import com.moneymanager.app.ui.components.MmMenuPanel
@@ -46,27 +45,19 @@ internal fun ModernAddActionSurface(
     actions: List<AddAction>,
     modifier: Modifier = Modifier,
     title: String = "Add",
-    subtitle: String = "Record money in seconds",
     onSelect: (Int) -> Unit
 ) {
     val colors = mmMenuColors()
-    MmMenuPanel(modifier = modifier.widthIn(max = 360.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 340.dp), width = null, colors = colors) {
         Column(
             modifier = Modifier
-                .heightIn(max = 420.dp)
+                .heightIn(max = 400.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
                 Text(title, style = MmType.sectionTitle, color = colors.label)
-                Text(
-                    subtitle,
-                    style = MmType.caption,
-                    color = colors.secondaryLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +88,7 @@ internal fun ModernAddActionSurface(
                     val action = actions.getOrNull(index)
                     MmLauncherGridTile(
                         label = action?.label ?: if (index == 2) "Cash expense" else "Cash income",
-                        hint = "Cash wallet",
+                        hint = null,
                         icon = action?.icon ?: if (index == 2) Icons.AutoMirrored.Filled.TrendingDown else Icons.AutoMirrored.Filled.TrendingUp,
                         tint = action?.tint ?: if (index == 2) MmColors.expense else MmColors.income,
                         onClick = { onSelect(index) },
@@ -111,7 +102,7 @@ internal fun ModernAddActionSurface(
             val transfer = actions.getOrNull(4)
             MmLauncherGridTile(
                 label = transfer?.label ?: "Transfer",
-                hint = "Move between your accounts",
+                hint = "Between accounts",
                 icon = transfer?.icon ?: Icons.Filled.SyncAlt,
                 tint = transfer?.tint ?: MmColors.transfer,
                 onClick = { onSelect(4) },
@@ -127,7 +118,6 @@ internal fun ModernAddActionSurface(
 private data class MoreNavItem(
     val destination: Destination,
     val label: String,
-    val hint: String,
     val tint: Color
 )
 
@@ -143,31 +133,24 @@ internal fun ModernMorePopover(
 ) {
     val colors = mmMenuColors()
     val items = listOf(
-        MoreNavItem(Destination.Bills, "Bills & EMIs", "Recurring payments", MmColors.warning),
-        MoreNavItem(Destination.Categories, "Categories", "Organize spending", MmColors.categoryPalette[6]),
-        MoreNavItem(Destination.Cash, "Cash", "Cash ledger", MmColors.brand),
-        MoreNavItem(Destination.Income, "Income", "Money in", MmColors.income),
-        MoreNavItem(Destination.Reimbursements, "Reimbursements", "Money owed", MmColors.categoryPalette[7]),
-        MoreNavItem(Destination.Settings, "Settings", "App preferences", MmColors.textSecondary)
+        MoreNavItem(Destination.Bills, "Bills & EMIs", MmColors.warning),
+        MoreNavItem(Destination.Categories, "Categories", MmColors.categoryPalette[6]),
+        MoreNavItem(Destination.Cash, "Cash", MmColors.brand),
+        MoreNavItem(Destination.Income, "Income", MmColors.income),
+        MoreNavItem(Destination.Reimbursements, "Reimbursements", MmColors.categoryPalette[7]),
+        MoreNavItem(Destination.Settings, "Settings", MmColors.textSecondary)
     )
 
-    MmMenuPanel(modifier = modifier.widthIn(max = 360.dp), width = null, colors = colors) {
+    MmMenuPanel(modifier = modifier.widthIn(max = 340.dp), width = null, colors = colors) {
         Column(
             modifier = Modifier
-                .heightIn(max = 420.dp)
+                .heightIn(max = 400.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp)) {
                 Text("More", style = MmType.sectionTitle, color = colors.label)
-                Text(
-                    "Tools and preferences",
-                    style = MmType.caption,
-                    color = colors.secondaryLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
 
             items.chunked(2).forEach { rowItems ->
@@ -175,7 +158,7 @@ internal fun ModernMorePopover(
                     rowItems.forEach { item ->
                         MmLauncherGridTile(
                             label = item.label,
-                            hint = item.hint,
+                            hint = null,
                             icon = item.destination.icon,
                             tint = item.tint,
                             onClick = { onSelect(item.destination) },

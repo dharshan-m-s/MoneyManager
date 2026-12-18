@@ -352,41 +352,31 @@ private fun SettingsSwitchRow(
 @Composable
 private fun AppearancePreview(
     darkMode: Boolean,
-    amoledEnabled: Boolean,
     glassEnabled: Boolean,
-    onSelect: (dark: Boolean, amoled: Boolean) -> Unit,
+    onSelectDark: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val preview = when {
-        darkMode && amoledEnabled -> AppearancePreviewPalette(
-            name = "AMOLED black",
+    val preview = if (darkMode) {
+        AppearancePreviewPalette(
+            name = "Dark",
             canvas = Color(0xFF000000),
-            surface = Color(0xFF111216),
-            line = Color(0xFF2A2D33),
-            text = Color(0xFFF4F2EE),
-            sub = Color(0xFF9CA2AA),
-            income = Color(0xFF58C795),
-            expense = Color(0xFFF07C72)
+            surface = Color(0xFF14191A),
+            line = Color(0xFF2A3234),
+            text = Color(0xFFF1F3F2),
+            sub = Color(0xFFA5AEAE),
+            income = Color(0xFF65D39A),
+            expense = Color(0xFFF18B83)
         )
-        darkMode -> AppearancePreviewPalette(
-            name = "Graphite dark",
-            canvas = Color(0xFF15171B),
-            surface = Color(0xFF1E2126),
-            line = Color(0xFF30343B),
-            text = Color(0xFFF2F0EC),
-            sub = Color(0xFFA3A9B1),
-            income = Color(0xFF58C795),
-            expense = Color(0xFFF07C72)
-        )
-        else -> AppearancePreviewPalette(
-            name = "Warm porcelain",
-            canvas = Color(0xFFF6F2EC),
+    } else {
+        AppearancePreviewPalette(
+            name = "Light",
+            canvas = Color(0xFFF5F5F2),
             surface = Color(0xFFFFFFFF),
-            line = Color(0xFFE1DBD1),
-            text = Color(0xFF1D2125),
-            sub = Color(0xFF676D75),
-            income = Color(0xFF2F7A54),
-            expense = Color(0xFFB0483E)
+            line = Color(0xFFDDE1DD),
+            text = Color(0xFF202729),
+            sub = Color(0xFF6C7475),
+            income = Color(0xFF21865B),
+            expense = Color(0xFFB84343)
         )
     }
     val shape = mmSquircle(24.dp)
@@ -447,23 +437,15 @@ private fun AppearancePreview(
                 textColor = preview.text,
                 subColor = preview.sub,
                 modifier = Modifier.weight(1f)
-            ) { onSelect(false, false) }
+            ) { onSelectDark(false) }
             AppearanceChoice(
                 label = "Dark",
-                dot = Color(0xFF1E2126),
-                selected = darkMode && !amoledEnabled,
-                textColor = preview.text,
-                subColor = preview.sub,
-                modifier = Modifier.weight(1f)
-            ) { onSelect(true, false) }
-            AppearanceChoice(
-                label = "Black",
                 dot = Color(0xFF000000),
-                selected = darkMode && amoledEnabled,
+                selected = darkMode,
                 textColor = preview.text,
                 subColor = preview.sub,
                 modifier = Modifier.weight(1f)
-            ) { onSelect(true, true) }
+            ) { onSelectDark(true) }
         }
     }
 }
@@ -549,7 +531,6 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
     }
     var darkMode by remember { mutableStateOf(homePreferences.isDarkMode()) }
     val glassEnabled by appearancePreferences.glassEnabled.collectAsState()
-    val amoledEnabled by appearancePreferences.amoledEnabled.collectAsState()
 
     Column(Modifier.fillMaxSize().background(MmColors.background)) {
         MoneyManagerTopBar(
@@ -571,12 +552,10 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
         ) {
             AppearancePreview(
                 darkMode = darkMode,
-                amoledEnabled = amoledEnabled,
                 glassEnabled = glassEnabled,
-                onSelect = { dark, amoled ->
+                onSelectDark = { dark ->
                     darkMode = dark
                     homePreferences.setDarkMode(dark)
-                    appearancePreferences.setAmoledEnabled(amoled)
                 },
                 modifier = Modifier.padding(top = MmSpacing.md)
             )
@@ -584,25 +563,13 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
             SettingsGroup {
                 SettingsSwitchRow(
                     title = "Dark mode",
-                    subtitle = "Use graphite surfaces and softer contrast at night",
+                    subtitle = "Pure black canvas with graphite surfaces and softer contrast at night",
                     icon = Icons.Filled.DarkMode,
                     checked = darkMode,
                     onCheckedChange = {
                         darkMode = it
                         homePreferences.setDarkMode(it)
                     },
-                    grouped = true
-                )
-                SettingsSwitchRow(
-                    title = "AMOLED black",
-                    subtitle = if (darkMode) {
-                        "Pure black canvas with deeper contrast"
-                    } else {
-                        "Turn on dark mode to see pure black"
-                    },
-                    icon = Icons.Filled.Brightness4,
-                    checked = amoledEnabled,
-                    onCheckedChange = appearancePreferences::setAmoledEnabled,
                     grouped = true,
                     showDivider = false
                 )
@@ -792,7 +759,7 @@ fun SettingsScreen(
                 SettingsGroup {
                     SettingsRow(
                         title = "Appearance",
-                        subtitle = "Dark mode, AMOLED and Liquid Glass",
+                        subtitle = "Light/Dark and Liquid Glass",
                         icon = Icons.Filled.Brightness4,
                         onClick = onAppearance,
                         grouped = true,
