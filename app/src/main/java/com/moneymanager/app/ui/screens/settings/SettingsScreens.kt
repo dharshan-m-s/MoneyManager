@@ -210,7 +210,7 @@ private fun SettingsRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (icon != null) {
-                    MmIconBadge(icon = icon, tint = MmColors.textSecondary, size = 38.dp)
+                    MmIconBadge(icon = icon, tint = MmColors.brand, size = 38.dp, backgroundColor = MmColors.brandSubtle)
                     Spacer(Modifier.width(MmSpacing.md))
                 }
                 Column(Modifier.weight(1f)) {

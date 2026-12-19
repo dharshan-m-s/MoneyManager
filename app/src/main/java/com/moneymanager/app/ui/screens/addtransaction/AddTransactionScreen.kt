@@ -199,7 +199,7 @@ fun AddTransactionScreen(
                         Text(
                             "AMOUNT",
                             style = MmType.caption.copy(
-                                fontSize = 10.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 1.15.sp,
                                 fontWeight = FontWeight.Bold
                             ),
@@ -504,7 +504,7 @@ private fun DirectionTag(
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(13.dp))
         Text(
             label,
-            fontSize = 9.sp,
+            fontSize = 11.sp,
             lineHeight = 12.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.8.sp,

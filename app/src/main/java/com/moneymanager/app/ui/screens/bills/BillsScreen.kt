@@ -769,7 +769,7 @@ private fun BillPaymentCandidateRow(
                     softWrap = false
                 )
                 if (selectedTransactionId == tx.id) {
-                    Text("Selected", color = MmColors.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text("Selected", color = MmColors.accent, style = MmType.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold))
                 }
             }
         }

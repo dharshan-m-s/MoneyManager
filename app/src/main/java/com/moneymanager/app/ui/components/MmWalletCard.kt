@@ -237,7 +237,7 @@ fun MmWalletCard(
                     Text(
                         if (active) "ACCOUNT ACTIVE" else "ACCOUNT INACTIVE",
                         color = Color.White.copy(alpha = 0.66f),
-                        fontSize = 7.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.0.sp,
                         maxLines = 1
@@ -253,7 +253,7 @@ fun MmWalletCard(
                         Text(
                             typeLabel.uppercase(),
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.0.sp,
                             maxLines = 1
@@ -271,7 +271,7 @@ fun MmWalletCard(
                     Text(
                         if (digits.length == 4) numberText else "CARD DETAILS NOT ADDED",
                         color = Color.White.copy(alpha = if (digits.length == 4) 0.96f else 0.68f),
-                        fontSize = if (digits.length == 4) 11.sp else 8.sp,
+                        fontSize = if (digits.length == 4) 11.sp else 10.sp,
                         fontWeight = FontWeight.Medium,
                         letterSpacing = if (digits.length == 4) 0.75.sp else 1.0.sp,
                         maxLines = 1,
@@ -516,7 +516,7 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
                 Text(
                     account.institutionName.ifBlank { "MONEY MANAGER" }.uppercase(),
                     color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.15.sp,
                     maxLines = 1,
@@ -526,13 +526,13 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
                 Text(
                     if (account.active) "ACTIVE" else "PAUSED",
                     color = Color.White.copy(alpha = 0.78f),
-                    fontSize = 8.sp,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 1.sp
                 )
             }
             Spacer(Modifier.weight(1f))
-            Text(label, color = Color.White.copy(alpha = 0.68f), fontSize = 8.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+            Text(label, color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.1.sp)
             Spacer(Modifier.height(5.dp))
             Text(
                 MoneyFormat.rupeesNoDecimals(Money(amount)),
@@ -563,14 +563,14 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
                             else -> "ACCOUNT"
                         },
                         color = Color.White.copy(alpha = 0.60f),
-                        fontSize = 8.sp,
+                        fontSize = 10.sp,
                         letterSpacing = 1.sp
                     )
                 }
                 Text(
                     AccountNumberDisplay.forAccount(account) ?: "ACCOUNT DETAILS PRIVATE",
                     color = Color.White.copy(alpha = 0.70f),
-                    fontSize = 9.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 0.8.sp
                 )
             }

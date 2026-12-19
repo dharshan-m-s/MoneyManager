@@ -150,7 +150,7 @@ fun BillFormScreen(
                 }
                 Spacer(Modifier.width(MmSpacing.md))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (editingBillId == null) "NEW PAYMENT" else "PAYMENT PROFILE", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.1.sp), color = MmColors.warning, fontWeight = FontWeight.Bold)
+                    Text(if (editingBillId == null) "NEW PAYMENT" else "PAYMENT PROFILE", style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold), color = MmColors.warning)
                     Text(state.billerName.ifBlank { "Name this bill" }, style = MmType.sectionTitle, color = MmColors.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(pretty(state.billerType.name) + " · " + com.moneymanager.app.domain.billing.BillSchedule.label(state.billingCycle), style = MmType.caption, color = MmColors.textSecondary)
                 }

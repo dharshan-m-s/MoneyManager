@@ -159,7 +159,7 @@ fun AccountEditScreen(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text("ACCOUNT PROFILE", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.2.sp), color = MmColors.textTertiary, fontWeight = FontWeight.Bold)
+                Text("ACCOUNT PROFILE", style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 1.0.sp, fontWeight = FontWeight.SemiBold), color = MmColors.textTertiary)
                 Text(state.nickname.ifBlank { state.institutionName.ifBlank { "Your account" } }, style = MmType.sectionTitle, color = MmColors.textPrimary)
                 Text("Personalise how this account appears throughout your ledger", style = MmType.caption, color = MmColors.textSecondary)
             }
