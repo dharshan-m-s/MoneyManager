@@ -396,7 +396,7 @@ private fun SpendOverviewCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     "TOTAL SPENT",
-                    style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 1.05.sp),
+                    style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold),
                     color = MmColors.textSecondary,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -519,7 +519,7 @@ private fun SpendDonutChart(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("AREAS", style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 0.8.sp), color = MmColors.textSecondary)
+            Text("AREAS", style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold), color = MmColors.textSecondary)
             Text(
                 positiveRows.size.toString(),
                 style = MmType.amountLarge.copy(fontSize = 22.sp, lineHeight = 26.sp),
@@ -607,7 +607,7 @@ private fun MonthBarGraph(
                 )
                 Text(
                     "${months.size} periods",
-                    style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 0.4.sp),
+                    style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.4.sp, fontWeight = FontWeight.SemiBold),
                     color = MmColors.textTertiary,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -682,7 +682,7 @@ internal fun SummaryMonthBar(
     ) {
         Text(
             if (amount == 0L) "₹0" else if (selected) MoneyFormat.rupeesNoDecimals(Money(amount)) else " ",
-            style = MmType.caption.copy(fontSize = 9.sp, fontWeight = if (selected || amount == 0L) FontWeight.SemiBold else FontWeight.Normal),
+            style = MmType.caption.copy(fontSize = 11.sp, fontWeight = if (selected || amount == 0L) FontWeight.SemiBold else FontWeight.Normal),
             color = if (selected) MmColors.textPrimary else MmColors.textTertiary,
             maxLines = 1,
             softWrap = false
@@ -721,7 +721,7 @@ internal fun SummaryMonthBar(
         Text(
             parsed?.month?.getDisplayName(java.time.format.TextStyle.SHORT, Locale.ENGLISH)
                 ?: month.label.substringBefore(" "),
-            style = MmType.caption.copy(fontSize = 10.sp),
+            style = MmType.caption.copy(fontSize = 11.sp),
             color = if (selected) MmColors.textPrimary else MmColors.textSecondary,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1

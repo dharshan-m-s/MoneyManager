@@ -398,7 +398,7 @@ private fun CashMetric(
         }
         Spacer(Modifier.width(9.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MmType.caption.copy(fontSize = 10.sp), color = MmColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, style = MmType.caption.copy(fontSize = 11.sp), color = MmColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(amount, style = MmType.amountTile.copy(fontSize = 15.sp), color = MmColors.textPrimary, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
         }
     }

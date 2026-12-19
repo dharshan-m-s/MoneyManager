@@ -433,7 +433,7 @@ private fun SpendTrendChart(trend: List<MonthSpend>, budgetMinorUnits: Long, mod
             trend.forEach { month ->
                 Text(
                     month.label,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = MmColors.textSecondary,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1

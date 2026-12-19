@@ -380,7 +380,7 @@ fun MmStatTile(
             overflow = TextOverflow.Ellipsis
         )
         caption?.takeIf { it.isNotBlank() }?.let {
-            Text(it, fontSize = 10.sp, color = MmColors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(it, style = MmType.caption, color = MmColors.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

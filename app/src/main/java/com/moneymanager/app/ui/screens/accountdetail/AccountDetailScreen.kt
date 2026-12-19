@@ -542,7 +542,7 @@ private fun CardBalancePage(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (creditCard) "CARD SUMMARY" else "ACCOUNT SUMMARY",
-                style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.1.sp),
+                style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.9.sp, fontWeight = FontWeight.SemiBold),
                 color = secondaryOnCard,
                 fontWeight = FontWeight.Bold
             )
@@ -550,7 +550,7 @@ private fun CardBalancePage(
             MmPill(if (account.active) "Active" else "Inactive", tint = if (account.active) MmColors.income else MmColors.textSecondary, filled = true)
         }
         Spacer(Modifier.weight(1f))
-        Text(amountLabel, style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.1.sp), color = secondaryOnCard, fontWeight = FontWeight.Bold)
+        Text(amountLabel, style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.9.sp), color = secondaryOnCard, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(5.dp))
         MmAnimatedAmount(
             value = amount,

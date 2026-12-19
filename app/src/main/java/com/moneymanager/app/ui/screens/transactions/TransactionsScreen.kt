@@ -610,7 +610,7 @@ private fun InViewSummary(income: Long, expense: Long, modifier: Modifier = Modi
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     "NET FLOW · ${if (income == 0L && expense == 0L) "NO MOVEMENT" else "VISIBLE"}",
-                    style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+                    style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 0.8.sp, fontWeight = FontWeight.SemiBold),
                     color = MmColors.textTertiary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1

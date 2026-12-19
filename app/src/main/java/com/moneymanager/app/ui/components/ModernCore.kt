@@ -162,7 +162,7 @@ fun MmSpotlightPanel(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 eyebrow.uppercase(),
-                style = MmType.caption.copy(fontSize = 9.sp, letterSpacing = 1.05.sp),
+                style = MmType.caption.copy(fontSize = 11.sp, letterSpacing = 1.0.sp, fontWeight = FontWeight.SemiBold),
                 color = tint,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

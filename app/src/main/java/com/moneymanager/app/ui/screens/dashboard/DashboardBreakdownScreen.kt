@@ -408,7 +408,7 @@ private fun FlowStat(
     ) {
         Text(
             label,
-            style = MmType.caption.copy(fontSize = 9.sp),
+            style = MmType.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
             color = MmColors.textSecondary,
             maxLines = 1
         )
@@ -473,7 +473,7 @@ private fun BalanceCompositionCard(
                             }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("GROSS", style = MmType.caption.copy(fontSize = 9.sp), color = MmColors.textTertiary)
+                            Text("GROSS", style = MmType.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = MmColors.textTertiary)
                             Text(
                                 MoneyFormat.rupeesNoDecimals(Money(total)),
                                 style = MmType.amountTile,
