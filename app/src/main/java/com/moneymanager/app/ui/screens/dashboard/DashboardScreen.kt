@@ -541,7 +541,7 @@ private fun BalanceHeroCard(
                     )
                 )
             )
-            .border(0.8.dp, MmColors.outline.copy(alpha = 0.55f), mmSquircle(32.dp))
+            .border(0.6.dp, MmColors.outline.copy(alpha = 0.28f), mmSquircle(32.dp))
             .pressableClick(onClick = onOpenBreakdown)
             .testTag("dashboard.balance")
     ) {
@@ -582,17 +582,17 @@ private fun BalanceHeroCard(
                 )
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.xl, vertical = MmSpacing.xl)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.xl, vertical = 22.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Total balance",
                     style = MmType.label,
                     color = MmColors.textSecondary
                 )
-                Spacer(Modifier.width(2.dp))
+                Spacer(Modifier.width(4.dp))
                 Box(
                     Modifier
-                        .size(34.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .pressableClick(onClick = onToggleVisibility),
                     contentAlignment = Alignment.Center
@@ -601,7 +601,7 @@ private fun BalanceHeroCard(
                         if (hideAmounts) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
                         tint = MmColors.textSecondary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Spacer(Modifier.weight(1f))

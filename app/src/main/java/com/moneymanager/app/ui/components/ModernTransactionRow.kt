@@ -216,16 +216,18 @@ private fun MmTransactionRowContent(
                     if (grouped) Modifier
                         .clip(shape)
                         .background(MmColors.surfaceContainer)
-                        .border(0.65.dp, MmColors.outline.copy(alpha = 0.32f), shape)
                     else Modifier
                         .clip(mmSquircle(22.dp))
                         .background(MmColors.surfaceContainer)
-                        .border(0.6.dp, MmColors.outline.copy(alpha = 0.28f), mmSquircle(22.dp))
+                )
+                .then(
+                    if (grouped) Modifier.border(0.55.dp, MmColors.outline.copy(alpha = 0.22f), shape)
+                    else Modifier.border(0.55.dp, MmColors.outline.copy(alpha = 0.20f), mmSquircle(22.dp))
                 )
                 .pressableClick(onClick = onClick)
                 .padding(
                     horizontal = if (grouped) MmSpacing.md else MmSpacing.lg,
-                    vertical = 17.dp
+                    vertical = 16.dp
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {

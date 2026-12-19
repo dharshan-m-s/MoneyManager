@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -127,10 +128,10 @@ fun MmRemovableChip(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = modifier,
+        modifier = modifier.heightIn(min = 36.dp),
         shape = RoundedCornerShape(999.dp),
         color = MmColors.selection,
-        border = BorderStroke(0.7.dp, MmColors.brand.copy(alpha = 0.26f)),
+        border = BorderStroke(0.7.dp, MmColors.brand.copy(alpha = 0.22f)),
         elevation = 0.dp
     ) {
         Row(

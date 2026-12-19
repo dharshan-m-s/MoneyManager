@@ -111,11 +111,11 @@ fun MmCard(
         color = backgroundColor,
         // Dark keeps the page black but the card itself is elevated; the hairline makes
         // that elevation explicit instead of relying on a shadow that black cannot show.
-        border = if (!MaterialTheme.colors.isLight) {
-            BorderStroke(0.6.dp, MmColors.cardBorder.copy(alpha = 0.55f))
-        } else {
-            null
-        },
+        border = BorderStroke(
+            0.6.dp,
+            if (!MaterialTheme.colors.isLight) MmColors.cardBorder.copy(alpha = 0.48f)
+            else MmColors.outline.copy(alpha = 0.22f)
+        ),
         elevation = 0.dp
     ) {
         Column(
@@ -530,7 +530,7 @@ fun MmPill(
     text: String = label
 ) {
     val bg = if (filled) tint.copy(alpha = 0.12f) else Color.Transparent
-    val borderColor = if (filled) tint.copy(alpha = 0.22f) else MmColors.outline.copy(alpha = 0.45f)
+    val borderColor = if (filled) tint.copy(alpha = 0.20f) else MmColors.outline.copy(alpha = 0.28f)
     Surface(
         modifier = modifier.then(
             if (onClick != null) Modifier.pressableClick(haptic = true, onClick = onClick) else Modifier
