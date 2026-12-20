@@ -210,16 +210,27 @@ fun TransactionDetailScreen(
 
                         // --- Payment group: only meaningful facts, empty rows never rendered ---
                         DetailCard(title = if (isTransfer) "Transfer" else "Payment", index = 1) {
-                            MmInfoRow("Account", accountName ?: "Account #${txn.accountId}")
-                            MmInfoRow("Category", categoryName)
-                            MmInfoRow("Method", txn.rawPaymentType ?: txn.paymentType.displayLabel())
-                            if (txn.isCreditCardBillPayment) {
-                                MmInfoRow("Credit card bill payment", "Yes")
+                            if (isTransfer && state.transferSourceName != null && state.transferDestinationName != null) {
+                                MmInfoRow("From", state.transferSourceName!!)
+                                MmInfoRow("To", state.transferDestinationName!!)
+                                MmInfoRow("Transferred", state.transferAmount?.let { MoneyFormat.rupeesNoDecimals(it) })
+                                MmInfoRow("Fee", state.transferFee?.takeIf { it.minorUnits != 0L }
+                                    ?.let { amount ->
+                                        listOfNotNull(MoneyFormat.rupeesNoDecimals(amount), state.transferFeeCategoryName).joinToString(" · ")
+                                    })
+                                MmInfoRow("Source debit", state.transferTotalDebit?.let { MoneyFormat.rupeesNoDecimals(it) })
+                            } else {
+                                MmInfoRow("Account", accountName ?: "Account #${txn.accountId}")
+                                MmInfoRow("Category", categoryName)
+                                MmInfoRow("Method", txn.rawPaymentType ?: txn.paymentType.displayLabel())
+                                if (txn.isCreditCardBillPayment) {
+                                    MmInfoRow("Credit card bill payment", "Yes")
+                                }
+                                MmInfoRow(
+                                    "Settles card",
+                                    state.paidOffAccountName
+                                )
                             }
-                            MmInfoRow(
-                                "Settles card",
-                                state.paidOffAccountName
-                            )
                             MmInfoRow("When", whenText)
                         }
 

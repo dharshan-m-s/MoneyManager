@@ -44,6 +44,7 @@ data class DashboardUiState(
     val cashSpend: Money = Money.ZERO,
     val cashWithdrawn: Money = Money.ZERO,
     val recentTransactions: List<TransactionEntity> = emptyList(),
+    val accounts: List<AccountEntity> = emptyList(),
     val topCategoryTotals: List<CategoryTotal> = emptyList(),
     /** Category id → display name, so breakdowns can label rows instead of showing bare amounts. */
     val categoryNames: Map<Long, String> = emptyMap(),
@@ -81,7 +82,9 @@ class DashboardViewModel @Inject constructor(
     val uiState: StateFlow<DashboardUiState?> = combine(
         accountDao.observeAll(),
         transactionDao.observeInRange(monthStart, monthEndExclusive),
-        transactionDao.observeRecent(10),
+        // Fetch twice the visible limit: a linked transfer pair occupies two ledger rows but
+        // collapses into one logical item, so 2x guarantees a full page of logical rows.
+        transactionDao.observeRecent(20),
         billDao.observeUpcomingUnpaid(),
         budgetDao.observeForMonth(month.year, month.monthValue),
         categoryDao.observeAll()
@@ -170,6 +173,7 @@ class DashboardViewModel @Inject constructor(
             cashSpend = Money(cashSpend),
             cashWithdrawn = Money(cashIn),
             recentTransactions = recent,
+            accounts = accounts,
             topCategoryTotals = categoryTotals.take(5),
             categoryNames = categories.associate { it.id to it.name },
             hasAnyData = recent.isNotEmpty() || accounts.any { FinancialSummary.isIncluded(it) } ||

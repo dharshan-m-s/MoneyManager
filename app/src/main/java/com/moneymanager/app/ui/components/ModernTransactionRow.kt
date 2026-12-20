@@ -79,6 +79,39 @@ private fun rowSubtitle(txn: TransactionEntity, inDayGroup: Boolean): String {
     return "$category • $whenText"
 }
 
+private fun rowSubtitleTransfer(txn: TransactionEntity, inDayGroup: Boolean): String {
+    val stamp = Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(rowZone)
+    val whenText = if (inDayGroup) timeFormat.format(stamp) else DateTimeFormatter.ofPattern("dd MMM").format(stamp)
+    return "Transfer • $whenText"
+}
+
+@Composable
+fun MmTransferRow(
+    transfer: com.moneymanager.app.domain.reporting.LogicalTransfer,
+    fromName: String,
+    toName: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    hideAmounts: Boolean = false,
+    groupPosition: MmGroupPosition? = null
+) {
+    val amount = Money(transfer.amountMinorUnits)
+    val stamp = Instant.ofEpochMilli(transfer.occurredAtEpochMillis).atZone(rowZone)
+    val whenText = if (groupPosition != null) timeFormat.format(stamp) else DateTimeFormatter.ofPattern("dd MMM").format(stamp)
+    MmTransactionRowContent(
+        title = "$fromName → $toName",
+        subtitle = "Transfer • $whenText",
+        leading = { MmIconBadge(icon = Icons.Filled.Link, tint = MmColors.transfer, size = 48.dp) },
+        amountText = if (hideAmounts) "••••" else MoneyFormat.rupeesNoDecimals(amount.abs()),
+        amountColor = MmColors.transfer,
+        showRefundGlyph = false,
+        onClick = onClick,
+        modifier = modifier,
+        showDivider = false,
+        groupPosition = groupPosition
+    )
+}
+
 /**
  * THE canonical transaction row for the Modern Look:
  *
@@ -100,7 +133,8 @@ fun MmTransactionRow(
     category: CategoryEntity? = null,
     showDivider: Boolean = true,
     hideAmounts: Boolean = false,
-    groupPosition: MmGroupPosition? = null
+    groupPosition: MmGroupPosition? = null,
+    transferCounterpartName: String? = null
 ) {
     val amount = mmSignedAmount(txn)
     val displayClass = TransactionDisplayClassifier.classify(txn)
@@ -108,15 +142,25 @@ fun MmTransactionRow(
     // A card refund is money in, but it cancels card debt rather than earning income.
     val isRefund = displayClass == TransactionDisplayClass.REFUND
     val isNotSpend = displayClass == TransactionDisplayClass.NOT_A_SPEND
-    val title = mmDisplayTitle(txn)
+    val title = when {
+        isTransfer && !transferCounterpartName.isNullOrBlank() && txn.txnSubType.name == "TRANSFER_OUT" ->
+            "Transfer to $transferCounterpartName"
+        isTransfer && !transferCounterpartName.isNullOrBlank() && txn.txnSubType.name == "TRANSFER_IN" ->
+            "Transfer from $transferCounterpartName"
+        else -> mmDisplayTitle(txn)
+    }
     val tint = category?.let { mmCategoryTint(it.name) } ?: mmCategoryTint(txn.rawCategoryName ?: title)
     val icon = when {
         isTransfer -> Icons.Filled.Link
         else -> categoryIcon(category?.name ?: txn.rawCategoryName ?: title, category?.iconKey.orEmpty())
     }
+    val subtitle = when {
+        isTransfer && !transferCounterpartName.isNullOrBlank() -> rowSubtitleTransfer(txn, inDayGroup = groupPosition != null)
+        else -> rowSubtitle(txn, inDayGroup = groupPosition != null)
+    }
     MmTransactionRowContent(
         title = title,
-        subtitle = rowSubtitle(txn, inDayGroup = groupPosition != null),
+        subtitle = subtitle,
         leading = { MmIconBadge(icon = icon, tint = tint, size = 48.dp) },
         amountText = when {
             hideAmounts -> "••••"

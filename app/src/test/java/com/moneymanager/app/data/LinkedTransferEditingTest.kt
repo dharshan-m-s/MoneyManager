@@ -3,6 +3,8 @@ package com.moneymanager.app.data
 import androidx.room.Room
 import com.moneymanager.app.data.local.db.MoneyManagerDatabase
 import com.moneymanager.app.data.local.entity.AccountEntity
+import com.moneymanager.app.data.local.entity.CategoryEntity
+import com.moneymanager.app.data.local.entity.CategoryKind
 import com.moneymanager.app.data.local.entity.BillEntity
 import com.moneymanager.app.data.local.entity.BillInstanceEntity
 import com.moneymanager.app.data.local.entity.BillerType
@@ -19,6 +21,10 @@ import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.PaymentType
+import com.moneymanager.app.domain.model.TxnKind
+import com.moneymanager.app.domain.model.TxnSubType
+import com.moneymanager.app.domain.model.TxnType
+import com.moneymanager.app.domain.transfer.TransferFeeMetadata
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -290,5 +296,159 @@ class LinkedTransferEditingTest {
         assertEquals(at(19), txn(cardLegId).occurredAtEpochMillis)
         assertEquals(cardLegId, txn(bankLegId).linkedTransferTransactionId)
         assertEquals(bankLegId, txn(cardLegId).linkedTransferTransactionId)
+    }
+
+    private suspend fun insertFeeCategory(name: String): Long = db.categoryDao().insert(
+        CategoryEntity(name = name, kind = CategoryKind.EXPENSE, iconKey = "fee", colorHex = "#A8554C")
+    )
+
+    private suspend fun transferWithFee(
+        source: Long,
+        destination: Long,
+        amount: Long = 10_000L,
+        fee: Long = 500L,
+        categoryId: Long? = null
+    ): Pair<Long, Long> = transactionRepository.createTransfer(
+        at(1), source, destination, Money(amount), "flat move", Money(fee), categoryId
+    )
+
+    @Test
+    fun transferFeeIsASeparateExpenseAndMovesBalancesExactly() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val gst = insertFeeCategory("GST")
+        val (outId, inId) = transferWithFee(a, b, categoryId = gst)
+
+        // Source is debited transfer + fee, destination receives only the transfer.
+        assertEquals(-10_500L, balance(a))
+        assertEquals(10_000L, balance(b))
+        assertEquals(-500L, balance(a) + balance(b))
+        // Transfer legs keep the clean amount.
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+        assertEquals(10_000L, txn(inId).creditMinorUnits)
+        // Fee is a distinct expense on the source account, with its category.
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(500L, fee.debitMinorUnits)
+        assertEquals(0L, fee.creditMinorUnits)
+        assertEquals(a, fee.accountId)
+        assertEquals(TxnSubType.EXPENSE, fee.txnSubType)
+        assertEquals(gst, fee.categoryId)
+        // The association is bidirectional through the existing metadata column.
+        assertEquals(fee.id, TransferFeeMetadata.feeIdOf(txn(outId).metadataJson))
+        assertEquals(outId, TransferFeeMetadata.ownerIdOf(fee.metadataJson))
+    }
+
+    @Test
+    fun editingTheFeeUpdatesTheExpenseInPlaceAndBalancesFollow() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val gst = insertFeeCategory("GST")
+        val other = insertFeeCategory("Convenience fee")
+        val (outId, _) = transferWithFee(a, b, categoryId = gst)
+        val oldFeeId = db.transactionDao().findTransferFeeFor(outId)!!.id
+
+        transactionRepository.updateEditableTransaction(
+            outId,
+            transferFee = Money(700),
+            feeCategoryId = other,
+            updateTransferFee = true
+        )
+
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(oldFeeId, fee.id)
+        assertEquals(700L, fee.debitMinorUnits)
+        assertEquals(other, fee.categoryId)
+        assertEquals(-10_700L, balance(a))
+        assertEquals(10_000L, balance(b))
+        // Still exactly one fee expense, never a duplicate row.
+        assertEquals(1, db.transactionDao().findAllForExport().count { it.txnSubType == TxnSubType.EXPENSE })
+    }
+
+    @Test
+    fun removingTheFeeDeletesTheExpenseAndRestoresTheSourceBalance() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val (outId, _) = transferWithFee(a, b)
+
+        transactionRepository.updateEditableTransaction(
+            outId, transferFee = null, updateTransferFee = true
+        )
+
+        assertNull(db.transactionDao().findTransferFeeFor(outId))
+        assertNull(txn(outId).metadataJson)
+        assertEquals(-10_000L, balance(a))
+        assertEquals(10_000L, balance(b))
+    }
+
+    @Test
+    fun editingTheDateMovesTheFeeWithTheTransfer() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val (outId, inId) = transferWithFee(a, b)
+
+        transactionRepository.updateEditableTransaction(outId, occurredAtEpochMillis = at(7))
+
+        assertEquals(at(7), txn(outId).occurredAtEpochMillis)
+        assertEquals(at(7), txn(inId).occurredAtEpochMillis)
+        assertEquals(at(7), db.transactionDao().findTransferFeeFor(outId)!!.occurredAtEpochMillis)
+    }
+
+    @Test
+    fun deletingEitherLegRemovesTheFeeAndBothBalancesReturnToZero() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val (outId, inId) = transferWithFee(a, b)
+
+        transactionRepository.deleteTransaction(outId)
+
+        assertNull(db.transactionDao().findById(outId))
+        assertNull(db.transactionDao().findById(inId))
+        assertNull(db.transactionDao().findTransferFeeFor(outId))
+        assertEquals(0L, balance(a))
+        assertEquals(0L, balance(b))
+
+        val (outId2, inId2) = transferWithFee(a, b)
+        transactionRepository.deleteTransaction(inId2)
+        assertNull(db.transactionDao().findById(outId2))
+        assertNull(db.transactionDao().findTransferFeeFor(outId2))
+        assertEquals(0L, balance(a))
+        assertEquals(0L, balance(b))
+    }
+
+    @Test
+    fun feeLookupDoesNotConfuseAnOwnerIdWithItsNumericPrefix() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val feeId = db.transactionDao().insert(
+            TransactionEntity(
+                occurredAtEpochMillis = at(1),
+                rawDateString = "",
+                txnType = TxnType.DEBIT_TRANSACTION,
+                txnSubType = TxnSubType.EXPENSE,
+                txnKind = TxnKind.REGULAR,
+                paymentType = PaymentType.ONLINE_TRANSFER,
+                rawPaymentType = PaymentType.ONLINE_TRANSFER.raw,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                merchantReceiverSender = "Transfer fee",
+                categoryId = null,
+                rawCategoryName = "Transfer fee",
+                accountId = a,
+                creditMinorUnits = 0L,
+                debitMinorUnits = 500L,
+                balanceSnapshotMinorUnits = null,
+                outstandingSnapshotMinorUnits = null,
+                availableLimitSnapshotMinorUnits = null,
+                notes = null,
+                reimbursable = false,
+                reimbursed = false,
+                isHistoricalImport = false,
+                dedupeFingerprint = "fee-prefix-test",
+                metadataJson = TransferFeeMetadata.forFee(10L),
+                createdAtEpochMillis = 0L,
+                updatedAtEpochMillis = 0L
+            )
+        )
+
+        assertNull(db.transactionDao().findTransferFeeFor(1L))
+        assertEquals(feeId, db.transactionDao().findTransferFeeFor(10L)?.id)
     }
 }

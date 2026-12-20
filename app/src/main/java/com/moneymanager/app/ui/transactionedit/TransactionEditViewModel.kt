@@ -38,6 +38,10 @@ data class TransactionEditUiState(
     /** Either leg is a credit-card bill payment: its amount belongs to the bill-payment model
      *  (section 3), so the amount field is read-only here and the repository rejects changes. */
     val isBillPaymentPair: Boolean = false,
+    /** Fee-aware transfer: the optional extra charge recorded as a separate expense. */
+    val feeText: String = "",
+    val feeCategoryId: Long? = null,
+    val isFeeAwareTransfer: Boolean = false,
     val isIncome: Boolean = false,
     val originalIsIncome: Boolean = false,
     val amount: String = "",
@@ -126,6 +130,15 @@ class TransactionEditViewModel @Inject constructor(
             val peer = if (isTransfer) txn.linkedTransferTransactionId?.let { transactionDao.findById(it) } else null
             val isBillPaymentPair = txn.isCreditCardBillPayment || txn.paysOffAccountId != null ||
                 peer?.isCreditCardBillPayment == true || (peer != null && peer.paysOffAccountId != null)
+            val outLeg = when {
+                txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
+                peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
+                else -> null
+            }
+            val feeRow = outLeg?.let { transactionDao.findTransferFeeFor(it.id) }
+            val feeText = feeRow?.let {
+                Money(kotlin.math.abs(it.debitMinorUnits - it.creditMinorUnits)).toBigDecimal().stripTrailingZeros().toPlainString()
+            }.orEmpty()
             val isIncome = txn.creditMinorUnits != 0L && txn.debitMinorUnits == 0L
             originalAccount.value = accountDao.findById(txn.accountId)
             _ui.value = TransactionEditUiState(
@@ -145,6 +158,9 @@ class TransactionEditViewModel @Inject constructor(
                 includeInStatistics = txn.includeInStatistics,
                 isTransfer = isTransfer,
                 isBillPaymentPair = isBillPaymentPair,
+                feeText = feeText,
+                feeCategoryId = feeRow?.categoryId,
+                isFeeAwareTransfer = feeRow != null,
                 isIncome = isIncome,
                 originalIsIncome = isIncome,
                 loaded = true
@@ -202,7 +218,10 @@ class TransactionEditViewModel @Inject constructor(
                     occurredAtEpochMillis = s.epochMillis,
                     accountId = if (s.isTransfer) null else s.accountId,
                     paymentType = s.paymentType,
-                    isIncome = if (s.isTransfer || s.isIncome == s.originalIsIncome) null else s.isIncome
+                    isIncome = if (s.isTransfer || s.isIncome == s.originalIsIncome) null else s.isIncome,
+                    transferFee = if (s.isTransfer) runCatching { Money.fromRupees(BigDecimal(s.feeText.trim())) }.getOrNull() else null,
+                    feeCategoryId = if (s.isTransfer) s.feeCategoryId else null,
+                    updateTransferFee = s.isTransfer
                 )
                 _ui.value = _ui.value.copy(saving = false, saved = true)
             } catch (e: Exception) {

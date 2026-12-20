@@ -727,7 +727,7 @@ internal fun SummaryMonthBar(
             maxLines = 1
         )
         Text(parsed?.year?.toString()?.takeLast(2) ?: "",
-            style = MmType.caption.copy(fontSize = 8.sp), color = MmColors.textTertiary, maxLines = 1)
+            style = MmType.caption.copy(fontSize = 10.sp), color = MmColors.textTertiary, maxLines = 1)
     }
 }
 

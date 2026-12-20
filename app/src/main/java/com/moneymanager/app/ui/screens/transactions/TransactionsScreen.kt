@@ -87,6 +87,10 @@ import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.domain.reporting.FinancialSummary
 import com.moneymanager.app.domain.reporting.TransactionDisplayClass
 import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
+import com.moneymanager.app.domain.reporting.TransactionListEntry
+import com.moneymanager.app.domain.reporting.asTransaction
+import com.moneymanager.app.domain.reporting.collapseLinkedTransfers
+import com.moneymanager.app.ui.components.MmTransferRow
 import com.moneymanager.app.ui.components.MmActiveFilterChip
 import com.moneymanager.app.ui.components.MmAmountField
 import com.moneymanager.app.ui.components.MmAnchoredMenu
@@ -170,10 +174,12 @@ internal data class TxnFilters(
 }
 
 private data class TxnPresentation(
-    val rows: List<TransactionEntity> = emptyList(),
+    val entries: List<TransactionListEntry> = emptyList(),
+    /** Total logical items in the ledger, with linked transfer legs already collapsed. */
+    val logicalCount: Int = 0,
     val incomeMinor: Long = 0L,
     val expenseMinor: Long = 0L,
-    val sections: List<Pair<LocalDate, List<TransactionEntity>>> = emptyList(),
+    val sections: List<Pair<LocalDate, List<TransactionListEntry>>> = emptyList(),
     val ready: Boolean = false
 )
 
@@ -266,33 +272,34 @@ fun TransactionsScreen(
         rows, sort, filters, query, searchableCategoryNames, accountSearchNames, accountById
     ) {
         value = withContext(Dispatchers.Default) {
-            val searched = rows.filter { txn ->
-                txnMatchesQuery(txn, query, searchableCategoryNames, accountSearchNames)
+            // Global history shows linked transfer pairs as one logical transfer.
+            val collapsed = collapseLinkedTransfers(rows)
+            val searched = collapsed.filter { entry ->
+                entryMatchesQuery(entry, query, searchableCategoryNames, accountSearchNames, accountById)
             }
-            val filtered = searched.filter { matchesTransactionFilters(it, filters) }
-            // observeAllTransactions already orders by timestamp and id descending. Keep that
-            // database order for the default view instead of sorting the full ledger again.
+            val filtered = searched.filter { matchesEntryFilters(it, filters, accountById) }
             val sorted = when (activeSort) {
                 TxnSort.NEWEST -> filtered
-                TxnSort.OLDEST -> filtered.sortedWith(compareBy<TransactionEntity> { it.occurredAtEpochMillis }.thenBy { it.id })
-                TxnSort.HIGHEST -> filtered.sortedWith(compareByDescending<TransactionEntity> { kotlin.math.abs(it.creditMinorUnits - it.debitMinorUnits) }.thenByDescending { it.occurredAtEpochMillis })
-                TxnSort.LOWEST -> filtered.sortedWith(compareBy<TransactionEntity> { kotlin.math.abs(it.creditMinorUnits - it.debitMinorUnits) }.thenByDescending { it.occurredAtEpochMillis })
-                TxnSort.NAME_AZ -> filtered.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { txn: TransactionEntity -> txn.merchantReceiverSender ?: txn.rawCategoryName ?: "" }.thenByDescending { it.occurredAtEpochMillis })
-                TxnSort.NAME_ZA -> filtered.sortedWith(compareByDescending(String.CASE_INSENSITIVE_ORDER) { txn: TransactionEntity -> txn.merchantReceiverSender ?: txn.rawCategoryName ?: "" }.thenByDescending { it.occurredAtEpochMillis })
+                TxnSort.OLDEST -> filtered.sortedWith(compareBy<TransactionListEntry> { it.occurredAtEpochMillis }.thenBy { it.id })
+                TxnSort.HIGHEST -> filtered.sortedWith(compareByDescending<TransactionListEntry> { entryAmountAbs(it) }.thenByDescending { it.occurredAtEpochMillis })
+                TxnSort.LOWEST -> filtered.sortedWith(compareBy<TransactionListEntry> { entryAmountAbs(it) }.thenByDescending { it.occurredAtEpochMillis })
+                TxnSort.NAME_AZ -> filtered.sortedWith(compareBy<TransactionListEntry, String>(String.CASE_INSENSITIVE_ORDER) { entryTitle(it, accountById) }.thenByDescending { it.occurredAtEpochMillis })
+                TxnSort.NAME_ZA -> filtered.sortedWith(compareByDescending<TransactionListEntry, String>(String.CASE_INSENSITIVE_ORDER) { entryTitle(it, accountById) }.thenByDescending { it.occurredAtEpochMillis })
             }
             var income = 0L
             var expense = 0L
-            sorted.forEach { txn ->
+            sorted.forEach { entry ->
+                val txn = entry.asTransaction()
                 if (FinancialSummary.isIncomeRow(txn, accountById)) income += FinancialSummary.incomeAmountMinor(txn)
                 if (FinancialSummary.isSpendRow(txn, accountById)) expense += FinancialSummary.spendAmountMinor(txn)
             }
             val sections = sorted.groupBy {
                 Instant.ofEpochMilli(it.occurredAtEpochMillis).atZone(txnZone).toLocalDate()
             }.toSortedMap(compareByDescending { it }).map { (date, dayRows) -> date to dayRows }
-            TxnPresentation(sorted, income, expense, sections, ready = true)
+            TxnPresentation(sorted, collapsed.size, income, expense, sections, ready = true)
         }
     }
-    val visibleRows = presentation.rows
+    val visibleEntries = presentation.entries
     val viewTotals = presentation.incomeMinor to presentation.expenseMinor
     val groupedSections = presentation.sections
 
@@ -311,7 +318,7 @@ fun TransactionsScreen(
         // so its live backdrop follows the current ledger without recording itself.
         Box(Modifier.fillMaxSize().layerBackdrop(pageGlassBackdrop)) {
             Box(Modifier.fillMaxSize().mmPageBackdrop())
-            if (presentation.ready && visibleRows.isEmpty()) {
+            if (presentation.ready && visibleEntries.isEmpty()) {
                 MmEmptyState(
                     icon = Icons.Filled.Search,
                     title = if (rows.isEmpty()) "No transactions yet" else "Nothing matches",
@@ -334,7 +341,8 @@ fun TransactionsScreen(
                     items(groupedSections, key = { "day-${it.first}" }) { section ->
                         val (date, list) = section
                         val dayNet = remember(section, accountById) {
-                            list.sumOf { txn ->
+                            list.sumOf { entry ->
+                                val txn = entry.asTransaction()
                                 when {
                                     FinancialSummary.isIncomeRow(txn, accountById) ->
                                         FinancialSummary.incomeAmountMinor(txn)
@@ -346,19 +354,29 @@ fun TransactionsScreen(
                         }
                         Column {
                             DayHeader(date = date, dayNet = dayNet)
-                            list.forEachIndexed { index, txn ->
+                            list.forEachIndexed { index, entry ->
                                 val position = when {
                                     list.size == 1 -> MmGroupPosition.SINGLE
                                     index == 0 -> MmGroupPosition.TOP
                                     index == list.lastIndex -> MmGroupPosition.BOTTOM
                                     else -> MmGroupPosition.MIDDLE
                                 }
-                                MmTransactionRow(
-                                    txn = txn,
-                                    onClick = { onTransactionClick(txn.id) },
-                                    showDivider = false,
-                                    groupPosition = position
-                                )
+                                when (entry) {
+                                    is TransactionListEntry.Single -> MmTransactionRow(
+                                        txn = entry.txn,
+                                        onClick = { onTransactionClick(entry.txn.id) },
+                                        category = null,
+                                        showDivider = false,
+                                        groupPosition = position
+                                    )
+                                    is TransactionListEntry.Transfer -> MmTransferRow(
+                                        transfer = entry.transfer,
+                                        fromName = accountName(entry.transfer.fromAccountId, accountById),
+                                        toName = accountName(entry.transfer.toAccountId, accountById),
+                                        onClick = { onTransactionClick(entry.transfer.canonicalId) },
+                                        groupPosition = position
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(MmSpacing.sm))
                         }
@@ -382,7 +400,7 @@ fun TransactionsScreen(
         ) {
             MoneyManagerTopBar(
             title = "Transactions",
-            subtitle = if (presentation.ready) "${visibleRows.size} of ${rows.size} transactions" else "Preparing ledger",
+            subtitle = if (presentation.ready) "${visibleEntries.size} of ${presentation.logicalCount} transactions" else "Preparing ledger",
             collapseProgress = scrollChrome.progress,
             compact = scrollChrome.collapsed.value,
             keepTitleOnCollapse = true,
@@ -511,7 +529,7 @@ fun TransactionsScreen(
                 }
             }
             )
-            if (visibleRows.isNotEmpty()) {
+            if (visibleEntries.isNotEmpty()) {
                 InViewSummary(
                     income = viewTotals.first,
                     expense = viewTotals.second,
@@ -536,7 +554,7 @@ fun TransactionsScreen(
             query = query,
             categorySearchNames = searchableCategoryNames,
             accountSearchNames = accountSearchNames,
-            appliedCount = visibleRows.size,
+            appliedCount = visibleEntries.size,
             onDismiss = { showFilter = false },
             onApply = { filters = it; showFilter = false }
         )
@@ -909,6 +927,84 @@ private fun TransactionFilterSheet(
             }
         }
         Spacer(Modifier.height(MmSpacing.sm))
+    }
+}
+
+private fun accountName(accountId: Long, accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>): String =
+    accounts[accountId]?.let { it.nickname.ifBlank { it.institutionName } } ?: "Account #$accountId"
+
+private fun entryTitle(entry: TransactionListEntry, accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>): String = when (entry) {
+    is TransactionListEntry.Single -> entry.txn.merchantReceiverSender ?: entry.txn.rawCategoryName ?: ""
+    is TransactionListEntry.Transfer -> {
+        val from = accountName(entry.transfer.fromAccountId, accounts)
+        val to = accountName(entry.transfer.toAccountId, accounts)
+        "$from $to Transfer"
+    }
+}
+
+private fun entryAmountAbs(entry: TransactionListEntry): Long = when (entry) {
+    is TransactionListEntry.Single -> kotlin.math.abs(entry.txn.creditMinorUnits - entry.txn.debitMinorUnits)
+    is TransactionListEntry.Transfer -> kotlin.math.abs(entry.transfer.amountMinorUnits)
+}
+
+private fun entryMatchesQuery(
+    entry: TransactionListEntry,
+    query: String,
+    categorySearchNames: Map<Long, String>,
+    accountSearchNames: Map<Long, String>,
+    accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>
+): Boolean {
+    val q = query.trim()
+    if (q.isBlank()) return true
+    return when (entry) {
+        is TransactionListEntry.Single -> txnMatchesQuery(entry.txn, query, categorySearchNames, accountSearchNames)
+        is TransactionListEntry.Transfer -> {
+            val t = entry.transfer
+            val hay = listOfNotNull(
+                accountSearchNames[t.fromAccountId], accountSearchNames[t.toAccountId],
+                accountName(t.fromAccountId, accounts), accountName(t.toAccountId, accounts),
+                t.notes, t.outgoing.merchantReceiverSender, t.incoming.merchantReceiverSender,
+                t.outgoing.rawCategoryName, t.incoming.rawCategoryName,
+                "transfer"
+            ).joinToString(" ")
+            hay.contains(q, ignoreCase = true) || amountMatchesQueryAmount(t.amountMinorUnits, q)
+        }
+    }
+}
+
+private fun amountMatchesQueryAmount(amountMinorUnits: Long, query: String): Boolean {
+    val cleaned = query.trim().replace("₹", "").replace(",", "").replace(" ", "")
+    if (!cleaned.matches(Regex("\\d+(\\.\\d{1,2})?"))) return false
+    val target = runCatching { (cleaned.toBigDecimal() * java.math.BigDecimal(100)).longValueExact() }.getOrNull() ?: return false
+    val tolerance = (target / 20L).coerceAtLeast(2_500L).coerceAtMost(50_000L)
+    val actual = kotlin.math.abs(amountMinorUnits)
+    return kotlin.math.abs(actual - target) <= tolerance
+}
+
+private fun matchesEntryFilters(
+    entry: TransactionListEntry,
+    filters: TxnFilters,
+    accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>
+): Boolean {
+    return when (entry) {
+        is TransactionListEntry.Single -> matchesTransactionFilters(entry.txn, filters)
+        is TransactionListEntry.Transfer -> {
+            val t = entry.transfer
+            if (filters.accountId != null && t.fromAccountId != filters.accountId && t.toAccountId != filters.accountId) return false
+            if (filters.type != TxnTypeFilter.ALL && filters.type != TxnTypeFilter.TRANSFER) return false
+            val date = Instant.ofEpochMilli(t.occurredAtEpochMillis).atZone(txnZone).toLocalDate()
+            val matchesFrom = filters.fromEpoch?.let { !date.isBefore(Instant.ofEpochMilli(it).atZone(txnZone).toLocalDate()) } ?: true
+            val matchesTo = filters.toEpoch?.let { !date.isAfter(Instant.ofEpochMilli(it).atZone(txnZone).toLocalDate()) } ?: true
+            if (!matchesFrom || !matchesTo) return false
+            val amount = Money(t.amountMinorUnits).toBigDecimal().abs()
+            val min = filters.minAmount.toBigDecimalOrNull()
+            val max = filters.maxAmount.toBigDecimalOrNull()
+            if (min != null && amount < min) return false
+            if (max != null && amount > max) return false
+            if (filters.categoryId != null) return false
+            if (filters.reimbursableOnly || filters.pendingReimbursementOnly) return false
+            true
+        }
     }
 }
 

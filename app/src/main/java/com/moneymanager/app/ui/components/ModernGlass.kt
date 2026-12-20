@@ -240,10 +240,14 @@ fun Modifier.mmFrostTopBar(cornerRadius: Dp = 24.dp): Modifier = liquidGlass(
 private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
 private const val MM_MENU_SATURATION = 1.25f
-/** Dark menus sit on pure black, so the frost needs a deeper, more opaque slab. */
-private const val MM_MENU_DARK_ALPHA = 0.88f
-private val MmMenuFillLight = Color(0xFFF7F7F4)
-private val MmMenuFillDark = Color(0xFF101314)
+/**
+ * Dark menus sit on a pure-black canvas. The slab is near-black and almost opaque so a bright
+ * card or artwork behind it can never wash the panel into a pale grey veil; the small remaining
+ * transparency keeps a hint of the frosted reading without lifting it off the AMOLED canvas.
+ */
+internal const val MM_MENU_DARK_ALPHA = 0.96f
+internal val MmMenuFillLight = Color(0xFFF7F7F4)
+internal val MmMenuFillDark = Color(0xFF0A0C0D)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {
@@ -270,7 +274,9 @@ fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            colorControls(saturation = MM_MENU_SATURATION)
+            // Boosting saturation on a dark page lets a coloured card bleed through as a
+            // tinted veil. Light keeps the reference's gentle lift; Dark stays neutral.
+            colorControls(saturation = if (light) MM_MENU_SATURATION else 1f)
             blur(blurPx)
         },
         highlight = null,

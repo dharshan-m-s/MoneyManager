@@ -65,7 +65,7 @@ class TransferViewModelTest {
             AttachmentRepository(context, db.transactionAttachmentDao()),
             billRepository
         )
-        viewModel = TransferViewModel(db.accountDao(), transactionRepository)
+        viewModel = TransferViewModel(db.accountDao(), db.categoryDao(), transactionRepository)
     }
 
     @After

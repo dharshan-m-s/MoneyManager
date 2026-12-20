@@ -109,7 +109,9 @@ data class MmMenuColors(
 
 private val DarkMenu = MmMenuColors(
     dark = true,
-    fill = Color(0xFF0D1011),
+    // Same near-black slab the frosted menu uses, so a menu that cannot sample the page
+    // backdrop and one that can keep the identical dark material.
+    fill = MmMenuFillDark,
     rim = Color.White.copy(alpha = 0.04f),
     label = Color(0xFFF1F3F2),
     secondaryLabel = Color(0xFFA5AEAE),

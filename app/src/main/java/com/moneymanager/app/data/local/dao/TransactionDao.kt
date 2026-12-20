@@ -123,6 +123,10 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE linkedTransferTransactionId = :transactionId")
     suspend fun findByLinkedTransferId(transactionId: Long): TransactionEntity?
 
+    /** Fee expense linked to a transfer OUT leg through TransferFeeMetadata. */
+    @Query("SELECT * FROM transactions WHERE metadataJson LIKE '%\"transferFeeOwnerTransactionId\":' || :ownerId || '}%' LIMIT 1")
+    suspend fun findTransferFeeFor(ownerId: Long): TransactionEntity?
+
     @Query("SELECT COUNT(*) FROM transactions WHERE accountId = :accountId AND reimbursable = 1 AND reimbursed = 0")
     suspend fun countPendingReimbursementsForAccount(accountId: Long): Int
 

@@ -62,6 +62,7 @@ import com.moneymanager.app.ui.components.MmLoadingState
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmOption
 import com.moneymanager.app.ui.components.MmPickerField
+import com.moneymanager.app.ui.components.MmInlinePickerField
 import com.moneymanager.app.ui.components.MmPickerSheet
 import com.moneymanager.app.ui.components.MmReceiptAttachSection
 import com.moneymanager.app.ui.components.MmSegmentedControl
@@ -219,6 +220,37 @@ fun TransactionEditScreen(
                                     ?: if (state.isTransfer) "Applies to both sides of the transfer" else null
                             )
                         }
+                        }
+                    }
+
+                    if (state.isTransfer && !state.isBillPaymentPair) {
+                        val feeCategories = categories.filter { it.kind.name == "EXPENSE" || it.kind.name == "BOTH" }
+                        MmCard {
+                            Text("Additional fee", style = MmType.label, color = MmColors.textSecondary)
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmAmountField(
+                                value = state.feeText,
+                                onValueChange = { viewModel.onField { copy(feeText = it) } },
+                                label = "Fee (optional)",
+                                supportingText = "Leave empty or 0 to remove the fee"
+                            )
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmInlinePickerField(
+                                label = "Fee category",
+                                value = feeCategories.firstOrNull { it.id == state.feeCategoryId }?.name.orEmpty(),
+                                placeholder = "Choose a category",
+                                options = feeCategories.map { MmOption(it.id, it.name, null) },
+                                selectedId = state.feeCategoryId,
+                                allowNone = true,
+                                noneLabel = "No category",
+                                onSelect = { viewModel.onField { copy(feeCategoryId = it) } }
+                            )
+                            Spacer(Modifier.height(MmSpacing.xs))
+                            Text(
+                                "The fee is a separate expense. Removing it removes only that expense.",
+                                style = MmType.caption,
+                                color = MmColors.textSecondary
+                            )
                         }
                     }
 

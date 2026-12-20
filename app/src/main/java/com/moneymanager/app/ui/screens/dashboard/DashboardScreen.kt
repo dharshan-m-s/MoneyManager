@@ -82,6 +82,9 @@ import com.moneymanager.app.data.local.dao.CategoryTotal
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.reporting.TransactionDisplayClass
 import com.moneymanager.app.domain.reporting.TransactionDisplayClassifier
+import com.moneymanager.app.domain.reporting.TransactionListEntry
+import com.moneymanager.app.domain.reporting.collapseLinkedTransfers
+import com.moneymanager.app.ui.components.MmTransferRow
 import com.moneymanager.app.ui.components.MmPrimaryButton
 import com.moneymanager.app.ui.components.MmTextButton
 import com.moneymanager.app.ui.components.MmAnimatedAmount
@@ -181,31 +184,46 @@ fun DashboardScreen(
     var customDateMode by rememberSaveable { mutableStateOf(false) }
 
     val activeType = RecentTypeFilter.valueOf(typeFilter)
-    val filteredRecent = remember(state.recentTransactions, query, typeFilter, fromEpoch, toEpoch) {
-        state.recentTransactions.filter { txn ->
-            val haystack = listOfNotNull(
-                txn.merchantReceiverSender, txn.rawCategoryName, txn.notes, txn.rawPaymentType
-            ).joinToString(" ")
-            val matchesQuery = query.isBlank() || haystack.contains(query.trim(), ignoreCase = true)
-            val displayClass = TransactionDisplayClassifier.classify(txn)
-            val matchesType = when (activeType) {
-                RecentTypeFilter.ALL -> true
-                RecentTypeFilter.EXPENSE -> TransactionDisplayClassifier.isSpending(displayClass)
-                RecentTypeFilter.INCOME -> TransactionDisplayClassifier.isIncome(displayClass)
-                RecentTypeFilter.NOT_A_SPEND -> displayClass == TransactionDisplayClass.NOT_A_SPEND
-                RecentTypeFilter.TRANSFER -> displayClass == TransactionDisplayClass.TRANSFER
+    val accountNames = remember(state.accounts) { state.accounts.associate { it.id to it.nickname.ifBlank { it.institutionName } } }
+    val filteredRecent = remember(state.recentTransactions, query, typeFilter, fromEpoch, toEpoch, accountNames) {
+        collapseLinkedTransfers(state.recentTransactions).take(10).filter { entry ->
+            when (entry) {
+                is TransactionListEntry.Single -> {
+                    val txn = entry.txn
+                    val haystack = listOfNotNull(
+                        txn.merchantReceiverSender, txn.rawCategoryName, txn.notes, txn.rawPaymentType,
+                        accountNames[txn.accountId]
+                    ).joinToString(" ")
+                    val matchesQuery = query.isBlank() || haystack.contains(query.trim(), ignoreCase = true)
+                    val displayClass = TransactionDisplayClassifier.classify(txn)
+                    val matchesType = when (activeType) {
+                        RecentTypeFilter.ALL -> true
+                        RecentTypeFilter.EXPENSE -> TransactionDisplayClassifier.isSpending(displayClass)
+                        RecentTypeFilter.INCOME -> TransactionDisplayClassifier.isIncome(displayClass)
+                        RecentTypeFilter.NOT_A_SPEND -> displayClass == TransactionDisplayClass.NOT_A_SPEND
+                        RecentTypeFilter.TRANSFER -> displayClass == TransactionDisplayClass.TRANSFER
+                    }
+                    val date = Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(dashboardZone).toLocalDate()
+                    val matchesFrom = fromEpoch?.let { !date.isBefore(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate()) } ?: true
+                    val matchesTo = toEpoch?.let { !date.isAfter(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate()) } ?: true
+                    matchesQuery && matchesType && matchesFrom && matchesTo
+                }
+                is TransactionListEntry.Transfer -> {
+                    val t = entry.transfer
+                    val haystack = listOfNotNull(
+                        accountNames[t.fromAccountId], accountNames[t.toAccountId], t.notes, "transfer"
+                    ).joinToString(" ")
+                    val matchesQuery = query.isBlank() || haystack.contains(query.trim(), ignoreCase = true)
+                    val matchesType = activeType == RecentTypeFilter.ALL || activeType == RecentTypeFilter.TRANSFER
+                    val date = Instant.ofEpochMilli(t.occurredAtEpochMillis).atZone(dashboardZone).toLocalDate()
+                    val matchesFrom = fromEpoch?.let { !date.isBefore(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate()) } ?: true
+                    val matchesTo = toEpoch?.let { !date.isAfter(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate()) } ?: true
+                    matchesQuery && matchesType && matchesFrom && matchesTo
+                }
             }
-            val date = Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(dashboardZone).toLocalDate()
-            val matchesFrom = fromEpoch?.let {
-                !date.isBefore(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate())
-            } ?: true
-            val matchesTo = toEpoch?.let {
-                !date.isAfter(Instant.ofEpochMilli(it).atZone(dashboardZone).toLocalDate())
-            } ?: true
-            matchesQuery && matchesType && matchesFrom && matchesTo
         }
     }
-    val anyFilterActive = query.isNotBlank() || activeType != RecentTypeFilter.ALL || fromEpoch != null || toEpoch != null
+    val anyFilterActive = query.isBlank().not() || activeType != RecentTypeFilter.ALL || fromEpoch != null || toEpoch != null
 
     // The safe top inset (status bar + display cutout) is applied exactly once on this list,
     // so the page background extends edge-to-edge behind the transparent status bar while the
@@ -249,6 +267,39 @@ fun DashboardScreen(
                             actionLabel = "Import statement",
                             onAction = onImportPrompt,
                             compact = true
+                        )
+                    }
+                }
+            }
+
+            item {
+                BudgetCard(
+                    state = state,
+                    onOpenBudget = onOpenBudget,
+                    hideAmounts = hideAmounts,
+                    modifier = Modifier.revealOnAppear(index = 1)
+                )
+            }
+
+            item {
+                SectionBlock(
+                    title = "Spend summary",
+                    subtitle = if (state.monthSpend.minorUnits != 0L)
+                        "This month · ${MoneyFormat.rupeesNoDecimals(state.monthSpend)}" else null,
+                    actionLabel = "See all",
+                    onAction = onSeeAllSpendAreas
+                ) {
+                    if (state.topCategoryTotals.isEmpty()) {
+                        MmEmptyState(
+                            icon = Icons.Filled.PieChart,
+                            title = "No spending this month",
+                            message = "Your category breakdown appears here once you spend."
+                        )
+                    } else {
+                        SpendingBreakdown(
+                            rows = state.topCategoryTotals,
+                            categoryNames = state.categoryNames,
+                            monthSpend = state.monthSpend
                         )
                     }
                 }
@@ -321,47 +372,24 @@ fun DashboardScreen(
                             } else null
                         )
                     } else {
-                        filteredRecent.forEachIndexed { index, txn ->
-                            MmTransactionRow(
-                                txn = txn,
-                                onClick = { onTransactionClick(txn.id) },
-                                showDivider = index != filteredRecent.lastIndex,
-                                hideAmounts = hideAmounts
-                            )
+                        filteredRecent.forEachIndexed { index, entry ->
+                            when (entry) {
+                                is TransactionListEntry.Single -> MmTransactionRow(
+                                    txn = entry.txn,
+                                    onClick = { onTransactionClick(entry.txn.id) },
+                                    showDivider = index != filteredRecent.lastIndex,
+                                    hideAmounts = hideAmounts
+                                )
+                                is TransactionListEntry.Transfer -> MmTransferRow(
+                                    transfer = entry.transfer,
+                                    fromName = accountNames[entry.transfer.fromAccountId] ?: "Account #${entry.transfer.fromAccountId}",
+                                    toName = accountNames[entry.transfer.toAccountId] ?: "Account #${entry.transfer.toAccountId}",
+                                    onClick = { onTransactionClick(entry.transfer.canonicalId) },
+                                    hideAmounts = hideAmounts,
+                                    groupPosition = com.moneymanager.app.ui.components.MmGroupPosition.SINGLE
+                                )
+                            }
                         }
-                    }
-                }
-            }
-
-            item {
-                BudgetCard(
-                    state = state,
-                    onOpenBudget = onOpenBudget,
-                    hideAmounts = hideAmounts,
-                    modifier = Modifier.revealOnAppear(index = 1)
-                )
-            }
-
-            item {
-                SectionBlock(
-                    title = "Spending breakdown",
-                    subtitle = if (state.monthSpend.minorUnits != 0L)
-                        "This month · ${MoneyFormat.rupeesNoDecimals(state.monthSpend)}" else null,
-                    actionLabel = "See all",
-                    onAction = onSeeAllSpendAreas
-                ) {
-                    if (state.topCategoryTotals.isEmpty()) {
-                        MmEmptyState(
-                            icon = Icons.Filled.PieChart,
-                            title = "No spending this month",
-                            message = "Your category breakdown appears here once you spend."
-                        )
-                    } else {
-                        SpendingBreakdown(
-                            rows = state.topCategoryTotals,
-                            categoryNames = state.categoryNames,
-                            monthSpend = state.monthSpend
-                        )
                     }
                 }
             }
@@ -803,6 +831,7 @@ private fun BudgetCard(
                     .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
             ) {
                 Column(Modifier.weight(1f)) {
+                    Text("Monthly budget", style = MmType.caption, color = MmColors.textSecondary)
                     Text("Set a monthly budget", style = MmType.sectionTitle, color = MmColors.textPrimary)
                     Text("Track how much is left to spend", style = MmType.caption, color = MmColors.textSecondary)
                 }
@@ -843,6 +872,7 @@ private fun BudgetCard(
                 }
                 Spacer(Modifier.width(MmSpacing.lg))
                 Column(Modifier.weight(1f)) {
+                    Text("Monthly budget", style = MmType.caption, color = MmColors.textSecondary)
                     Text(
                         when {
                             progress < 0.75f -> "On track"
@@ -937,11 +967,13 @@ private fun SpendingBreakdown(
                         startAngle += fullSweep
                     }
                 }
-                val spentText = MoneyFormat.rupeesNoDecimals(monthSpend)
+                val spentText = if (kotlin.math.abs(monthSpend.minorUnits) >= 10_000_000L)
+                    MoneyFormat.rupeesCompact(monthSpend)
+                else MoneyFormat.rupeesNoDecimals(monthSpend)
                 val amountFontSize = when {
-                    spentText.length <= 6 -> 11.sp
-                    spentText.length <= 9 -> 9.sp
-                    else -> 8.sp
+                    spentText.length <= 7 -> 11.sp
+                    spentText.length <= 10 -> 10.sp
+                    else -> 9.sp
                 }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -949,7 +981,7 @@ private fun SpendingBreakdown(
                 ) {
                     Text(
                         "SPENT",
-                        style = MmType.caption.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
+                        style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 0.6.sp),
                         color = MmColors.textTertiary
                     )
                     Text(

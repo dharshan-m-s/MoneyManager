@@ -12,6 +12,9 @@ import com.moneymanager.app.data.local.entity.TransactionAttachmentEntity
 import com.moneymanager.app.data.local.entity.TransactionEntity
 import com.moneymanager.app.data.repository.AttachmentRepository
 import com.moneymanager.app.data.repository.TransactionRepository
+import com.moneymanager.app.domain.model.Money
+import com.moneymanager.app.domain.transfer.TransferFeeMetadata
+import com.moneymanager.app.domain.model.TxnSubType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +30,13 @@ data class TransactionDetailUiState(
     /** Human-readable name of the account whose outstanding a credit-card bill payment settles. */
     val paidOffAccountName: String? = null,
     val billPaymentMarker: String? = null,
+    /** Shared logical transfer facts resolved from both linked ledger legs. */
+    val transferSourceName: String? = null,
+    val transferDestinationName: String? = null,
+    val transferAmount: Money? = null,
+    val transferFee: Money? = null,
+    val transferFeeCategoryName: String? = null,
+    val transferTotalDebit: Money? = null,
     val loading: Boolean = true,
     val error: String? = null,
     val deleted: Boolean = false
@@ -55,6 +65,23 @@ class TransactionDetailViewModel @Inject constructor(
                     val billMarker = runCatching { billDao.findByPaymentTransactionId(txn.id) }.getOrNull()?.let {
                         "Settles a bill payment"
                     }
+                    val isTransferLeg = txn.txnSubType == TxnSubType.TRANSFER_IN || txn.txnSubType == TxnSubType.TRANSFER_OUT
+                    val peer = if (isTransferLeg) txn.linkedTransferTransactionId?.let { transactionDao.findById(it) } else null
+                    val outLeg = when {
+                        txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
+                        peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
+                        else -> null
+                    }
+                    val inLeg = when {
+                        txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
+                        peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
+                        else -> null
+                    }
+                    val transferAmount = outLeg?.let { Money(kotlin.math.abs(it.debitMinorUnits)) }
+                    val feeRow = outLeg?.let { transactionDao.findTransferFeeFor(it.id) }
+                    val feeAmount = feeRow?.let { Money(kotlin.math.abs(it.debitMinorUnits - it.creditMinorUnits)) }
+                    val feeCategoryName = feeRow?.categoryId?.let { categoryDao.findById(it)?.name }
+                        ?: feeRow?.rawCategoryName?.takeIf { it.isNotBlank() }
                     emit(
                         TransactionDetailUiState(
                             txn = txn,
@@ -62,6 +89,14 @@ class TransactionDetailViewModel @Inject constructor(
                             category = txn.categoryId?.let { categoryDao.findById(it) },
                             paidOffAccountName = paidOffName,
                             billPaymentMarker = billMarker,
+                            transferSourceName = outLeg?.accountId?.let { accountDao.findById(it) }
+                                ?.let { it.nickname.ifBlank { it.institutionName } },
+                            transferDestinationName = inLeg?.accountId?.let { accountDao.findById(it) }
+                                ?.let { it.nickname.ifBlank { it.institutionName } },
+                            transferAmount = transferAmount,
+                            transferFee = feeAmount,
+                            transferFeeCategoryName = feeCategoryName,
+                            transferTotalDebit = transferAmount?.let { amount -> Money(amount.minorUnits + (feeAmount?.minorUnits ?: 0L)) },
                             loading = false
                         )
                     )

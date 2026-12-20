@@ -356,7 +356,7 @@ fun MmBalancePanel(
                 if (compact < 0.72f && !visualLabel.isNullOrBlank()) {
                     Text(
                         visualLabel.uppercase(),
-                        style = MmType.caption.copy(fontSize = 8.sp, letterSpacing = 0.75.sp),
+                        style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 0.75.sp),
                         color = MmColors.textTertiary,
                         maxLines = 1
                     )

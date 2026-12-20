@@ -671,7 +671,7 @@ private fun AccountRow(
                 )
                 Text(
                     if (isCreditCard) "OUTSTANDING" else "BALANCE",
-                    style = MmType.caption.copy(fontSize = 8.sp, letterSpacing = 0.65.sp),
+                    style = MmType.caption.copy(fontSize = 10.sp, letterSpacing = 0.65.sp),
                     color = MmColors.textTertiary,
                     maxLines = 1
                 )

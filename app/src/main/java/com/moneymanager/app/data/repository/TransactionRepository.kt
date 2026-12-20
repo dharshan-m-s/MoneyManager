@@ -165,7 +165,12 @@ class TransactionRepository @Inject constructor(
         paymentType: PaymentType? = null,
         /** Set only when the user explicitly switched this row between income and expense.
          *  Null means "keep the existing direction and sign". Ignored for transfers. */
-        isIncome: Boolean? = null
+        isIncome: Boolean? = null,
+        /** Set by the shared transfer edit flow. Null leaves an existing fee untouched. */
+        transferFee: Money? = null,
+        feeCategoryId: Long? = null,
+        /** True when the caller intentionally changed the fee (including removing it). */
+        updateTransferFee: Boolean = false
     ) {
         database.withTransaction {
             val existing = transactionDao.findById(transactionId)
@@ -310,6 +315,52 @@ class TransactionRepository @Inject constructor(
             // plus the peer's account whenever the peer row changed with it.
             val affected = mutableSetOf(existing.accountId, newAccountId)
             peer?.let { affected.add(it.accountId) }
+
+            // The fee belongs to the logical transfer, not just to the OUT row, so it follows
+            // the transfer's date and source account even on edits that never mentioned it.
+            // `updateTransferFee` only decides whether the caller's value (including an explicit
+            // null to remove the fee) replaces the stored one; otherwise the stored amount and
+            // category are carried forward while derived fields (date, account, fingerprint and
+            // notes) are re-synced in the same database transaction.
+            val feeFollowsTransfer = isTransfer &&
+                (updateTransferFee || occurredAtEpochMillis != null || accountId != null)
+            if (feeFollowsTransfer) {
+                val latestOut = if (existing.txnSubType == TxnSubType.TRANSFER_OUT) {
+                    transactionDao.findById(transactionId) ?: existing
+                } else {
+                    peer?.id?.let { transactionDao.findById(it) }?.takeIf { it.txnSubType == TxnSubType.TRANSFER_OUT }
+                        ?: transactionDao.findById(transactionId) ?: existing
+                }
+                val oldFee = transactionDao.findTransferFeeFor(latestOut.id)
+                oldFee?.let { affected.add(it.accountId) }
+                val effectiveFee = if (updateTransferFee) {
+                    transferFee
+                } else {
+                    oldFee?.let { Money(kotlin.math.abs(it.debitMinorUnits)) }
+                }
+                val effectiveCategoryId = if (updateTransferFee) feeCategoryId else oldFee?.categoryId
+                syncTransferFee(
+                    outLeg = latestOut,
+                    destinationAccountName = peer?.accountId?.let { accountDao.findById(it) }?.let { it.nickname.ifBlank { it.institutionName } },
+                    occurredAtEpochMillis = newDate,
+                    fee = effectiveFee,
+                    feeCategoryId = effectiveCategoryId,
+                    existingFee = oldFee,
+                    now = now
+                )?.let { feeRow ->
+                    affected.add(feeRow.accountId)
+                    transactionDao.update(transactionDao.findById(latestOut.id)!!.copy(
+                        metadataJson = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forOwner(feeRow.id),
+                        updatedAtEpochMillis = now
+                    ))
+                } ?: run {
+                    val outNow = transactionDao.findById(latestOut.id)
+                    if (outNow?.metadataJson != null && oldFee != null) {
+                        transactionDao.update(outNow.copy(metadataJson = null, updatedAtEpochMillis = now))
+                    }
+                }
+            }
+
             accountingService.recalculateAccounts(affected)
         }.also { backupManager.scheduleAfterWrite() }
     }
@@ -324,11 +375,21 @@ class TransactionRepository @Inject constructor(
             val existing = transactionDao.findById(transactionId) ?: return@withTransaction
             val affected = linkedAccountIdsFor(existing)
             val peerIdForAttachments = existing.linkedTransferTransactionId
+            val outLegId = if (existing.txnSubType == TxnSubType.TRANSFER_OUT) existing.id
+                else peerIdForAttachments?.takeIf { id -> transactionDao.findById(id)?.txnSubType == TxnSubType.TRANSFER_OUT }
+            val feeRow = outLegId?.let { transactionDao.findTransferFeeFor(it) }
+                ?: transactionDao.findTransferFeeFor(transactionId)
             val linkedInstanceIds = billRepository.instanceIdsReferencingTransactions(
-                setOfNotNull(transactionId, peerIdForAttachments)
+                setOfNotNull(transactionId, peerIdForAttachments, feeRow?.id)
             )
 
             transactionDao.deleteById(transactionId)
+
+            feeRow?.let { fee ->
+                affected.add(fee.accountId)
+                transactionDao.deleteById(fee.id)
+                attachmentRepository.deleteFilesFor(fee.id)
+            }
 
             // Delete the paired transfer leg too, keeping the linkedTransferTransactionId
             // columns consistent on both sides. A bill may be linked to either leg (a
@@ -353,6 +414,79 @@ class TransactionRepository @Inject constructor(
 
     private suspend fun linkedAccountIdsFor(txn: TransactionEntity): MutableSet<Long> =
         mutableSetOf(txn.accountId)
+
+    /** Creates, updates or removes the one expense row that represents a transfer's extra fee.
+     *  Called inside the enclosing database transaction so the transfer pair and its fee can
+     *  never be left out of step. */
+    private suspend fun syncTransferFee(
+        outLeg: TransactionEntity,
+        destinationAccountName: String?,
+        occurredAtEpochMillis: Long,
+        fee: Money?,
+        feeCategoryId: Long?,
+        existingFee: TransactionEntity?,
+        now: Long
+    ): TransactionEntity? {
+        val amount = fee?.minorUnits?.coerceAtLeast(0L) ?: 0L
+        if (amount == 0L) {
+            existingFee?.let { transactionDao.deleteById(it.id) }
+            return null
+        }
+        val category = feeCategoryId?.let { categoryDao.findById(it) }
+        val notes = listOfNotNull(
+            "Fee for transfer to ${destinationAccountName ?: "account #${outLeg.linkedTransferTransactionId}"}",
+            outLeg.notes?.takeIf { it.isNotBlank() }
+        ).joinToString(" · ")
+        val base = existingFee ?: TransactionEntity(
+            occurredAtEpochMillis = occurredAtEpochMillis,
+            rawDateString = "",
+            txnType = TxnType.DEBIT_TRANSACTION,
+            txnSubType = TxnSubType.EXPENSE,
+            txnKind = TxnKind.REGULAR,
+            paymentType = PaymentType.ONLINE_TRANSFER,
+            rawPaymentType = PaymentType.ONLINE_TRANSFER.raw,
+            businessPersonal = BusinessPersonal.PERSONAL,
+            merchantReceiverSender = "Transfer fee",
+            categoryId = category?.id,
+            rawCategoryName = category?.name ?: "Transfer fee",
+            accountId = outLeg.accountId,
+            creditMinorUnits = 0L,
+            debitMinorUnits = amount,
+            balanceSnapshotMinorUnits = null,
+            outstandingSnapshotMinorUnits = null,
+            availableLimitSnapshotMinorUnits = null,
+            notes = notes,
+            reimbursable = false,
+            reimbursed = false,
+            isHistoricalImport = false,
+            dedupeFingerprint = fingerprint(occurredAtEpochMillis, outLeg.accountId, 0L, amount, "Transfer fee", category?.name),
+            metadataJson = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forFee(outLeg.id),
+            createdAtEpochMillis = now,
+            updatedAtEpochMillis = now
+        )
+        val updated = base.copy(
+            occurredAtEpochMillis = occurredAtEpochMillis,
+            txnType = TxnType.DEBIT_TRANSACTION,
+            txnSubType = TxnSubType.EXPENSE,
+            txnKind = TxnKind.REGULAR,
+            accountId = outLeg.accountId,
+            creditMinorUnits = 0L,
+            debitMinorUnits = amount,
+            categoryId = category?.id ?: base.categoryId,
+            rawCategoryName = category?.name ?: base.rawCategoryName,
+            notes = notes,
+            dedupeFingerprint = fingerprint(occurredAtEpochMillis, outLeg.accountId, 0L, amount, "Transfer fee", category?.name ?: base.rawCategoryName),
+            metadataJson = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forFee(outLeg.id),
+            updatedAtEpochMillis = now
+        )
+        return if (existingFee == null) {
+            val id = transactionDao.insert(updated)
+            updated.copy(id = id)
+        } else {
+            transactionDao.update(updated)
+            updated
+        }
+    }
 
     /** Soft-deletes a credit-card account (keeps the row for audit) and removes any biller
      *  linked to it so no orphan bill keeps referencing the card. Historical transactions stay
@@ -387,7 +521,11 @@ class TransactionRepository @Inject constructor(
         fromAccountId: Long,
         toAccountId: Long,
         amount: Money,
-        notes: String?
+        notes: String?,
+        /** Optional provider charge (GST, convenience fee, service charge, ...). It is recorded
+         *  as a separate expense on the source account; the two transfer legs keep [amount]. */
+        fee: Money? = null,
+        feeCategoryId: Long? = null
     ): Pair<Long, Long> {
         return database.withTransaction {
             val now = System.currentTimeMillis()
@@ -441,11 +579,51 @@ class TransactionRepository @Inject constructor(
             )
             val inId = transactionDao.insert(inEntity)
 
-            // Link the out-side back to the in-side now that its id exists.
-            transactionDao.update(outEntity.copy(id = outId, linkedTransferTransactionId = inId))
+            // Link the out-side back to the in-side now that its id exists. When a fee is
+            // present, the OUT leg remembers the separate expense row id.
+            var outMetadata: String? = null
+            val feeMinor = fee?.minorUnits?.coerceAtLeast(0L) ?: 0L
+            if (feeMinor > 0L) {
+                val feeCategory = feeCategoryId?.let { categoryDao.findById(it) }
+                val feeId = transactionDao.insert(TransactionEntity(
+                    occurredAtEpochMillis = occurredAtEpochMillis,
+                    rawDateString = "",
+                    txnType = TxnType.DEBIT_TRANSACTION,
+                    txnSubType = TxnSubType.EXPENSE,
+                    txnKind = TxnKind.REGULAR,
+                    paymentType = PaymentType.ONLINE_TRANSFER,
+                    rawPaymentType = PaymentType.ONLINE_TRANSFER.raw,
+                    businessPersonal = BusinessPersonal.PERSONAL,
+                    merchantReceiverSender = "Transfer fee",
+                    categoryId = feeCategory?.id,
+                    rawCategoryName = feeCategory?.name ?: "Transfer fee",
+                    accountId = fromAccountId,
+                    creditMinorUnits = 0L,
+                    debitMinorUnits = feeMinor,
+                    balanceSnapshotMinorUnits = null,
+                    outstandingSnapshotMinorUnits = null,
+                    availableLimitSnapshotMinorUnits = null,
+                    notes = listOfNotNull("Fee for transfer to ${destination?.nickname?.ifBlank { destination.institutionName }}", notes?.takeIf { it.isNotBlank() })
+                        .joinToString(" · "),
+                    reimbursable = false,
+                    reimbursed = false,
+                    isHistoricalImport = false,
+                    dedupeFingerprint = fingerprint(occurredAtEpochMillis, fromAccountId, 0, feeMinor, "Transfer fee", feeCategory?.name),
+                    metadataJson = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forFee(outId),
+                    createdAtEpochMillis = now,
+                    updatedAtEpochMillis = now
+                ))
+                outMetadata = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forOwner(feeId)
+            }
+            transactionDao.update(outEntity.copy(
+                id = outId,
+                linkedTransferTransactionId = inId,
+                metadataJson = outMetadata
+            ))
 
-            // A transfer moves money WITHOUT creating or destroying net worth; both accounts
-            // are recalculated by the same engine the importer uses.
+            // A transfer moves money WITHOUT net-worth change; an optional fee is an expense and
+            // reduces net worth by exactly that fee. Both accounts are recalculated by the same
+            // canonical engine the importer uses.
             accountingService.recalculateAccounts(setOf(fromAccountId, toAccountId))
 
             outId to inId

@@ -21,4 +21,18 @@ class ModernGlassCompatibilityTest {
         assertEquals(8f, mmGlassBlurRadiusDp(), 0.001f)
         assertEquals(24f, mmGlassRefractionAmountDp(), 0.001f)
     }
+
+    @Test fun darkMenuSlabCannotWashIntoAPaleVeil() {
+        val brightest = maxOf(MmMenuFillDark.red, MmMenuFillDark.green, MmMenuFillDark.blue)
+        assertTrue("dark menu fill must be near-black", brightest <= 0.08f)
+        // Composited over the brightest possible backdrop, the slab must still read dark.
+        // This is what keeps the Add/More popovers AMOLED-black instead of pale grey.
+        val worstCase = (1f - MM_MENU_DARK_ALPHA) + brightest * MM_MENU_DARK_ALPHA
+        assertTrue("dark menu must not lift into a white veil", worstCase <= 0.12f)
+    }
+
+    @Test fun lightMenuFillStaysCleanWhite() {
+        val darkest = minOf(MmMenuFillLight.red, MmMenuFillLight.green, MmMenuFillLight.blue)
+        assertTrue("light menu fill must stay clean white", darkest >= 0.95f)
+    }
 }
