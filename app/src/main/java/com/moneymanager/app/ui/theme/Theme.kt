@@ -42,30 +42,30 @@ internal val LightSwitchTrackOff = Color(0xFFD8DCD9)
 // Dark foregrounds for Material's own text roles. Surfaces come from the pure-black ladder below.
 // ---------------------------------------------------------------------------------------------
 internal val DarkTextPrimary = Color(0xFFF1F3F2)
-internal val DarkTextSecondary = Color(0xFFA5AEAE)
+internal val DarkTextSecondary = Color(0xFFB7C2C1)
 
 // ---------------------------------------------------------------------------------------------
 // Dark: genuine pure-black canvas with a three-step near-black surface ladder. Borders stay
 // visible but quiet so cards do not disappear into the black page.
 // ---------------------------------------------------------------------------------------------
 internal val AmoledBackground = Color(0xFF000000)
-internal val AmoledSurface = Color(0xFF0D1011)
-internal val AmoledSurfaceContainer = Color(0xFF131718)
-internal val AmoledSurfaceContainerHigh = Color(0xFF1A2022)
-internal val AmoledOutline = Color(0xFF2E3638)
-internal val AmoledOutlineVariant = Color(0xFF242B2D)
-internal val AmoledDisabled = Color(0xFF747E7F)
+internal val AmoledSurface = Color(0xFF111718)
+internal val AmoledSurfaceContainer = Color(0xFF192122)
+internal val AmoledSurfaceContainerHigh = Color(0xFF222C2D)
+internal val AmoledOutline = Color(0xFF3B494A)
+internal val AmoledOutlineVariant = Color(0xFF303B3C)
+internal val AmoledDisabled = Color(0xFF879392)
 internal val AmoledSwitchTrackOff = Color(0xFF2A3234)
 
 // ---------------------------------------------------------------------------------------------
 // Brand + semantic colours (fixed; never user-selectable)
 // ---------------------------------------------------------------------------------------------
-internal val BrandLight = Color(0xFF315C6B)
-internal val BrandDark = Color(0xFF8FBAC3)
-internal val BrandPressedLight = Color(0xFF274B58)
-internal val BrandPressedDark = Color(0xFFA2C8CF)
-internal val BrandSubtleLight = Color(0xFFE7EFF0)
-internal val BrandSubtleAmoled = Color(0xFF182A2F)
+internal val BrandLight = Color(0xFF176B65)
+internal val BrandDark = Color(0xFF67DCC3)
+internal val BrandPressedLight = Color(0xFF12564F)
+internal val BrandPressedDark = Color(0xFF8CEBD7)
+internal val BrandSubtleLight = Color(0xFFDDF2EC)
+internal val BrandSubtleAmoled = Color(0xFF183A35)
 
 /** Foregrounds that sit on a filled brand/semantic surface. Dark mode uses ink on light slate. */
 internal val OnBrandLight = Color(0xFFFFFFFF)
@@ -88,12 +88,12 @@ internal val SwitchEnabledDark = Color(0xFF30D158)
  * still reading as the same slate-petrol family.
  */
 internal val AddOrbFillLight = BrandLight
-internal val AddOrbFillAmoled = Color(0xFF33535E)
+internal val AddOrbFillAmoled = Color(0xFF285D54)
 internal val OnAddOrb = Color(0xFFFFFFFF)
 
 /** Neutral single-series chart colour, so a timeline is not painted in the action slate. */
 internal val ChartSeriesLight = Color(0xFF5B8499)
-internal val ChartSeriesDark = Color(0xFF8FB6CF)
+internal val ChartSeriesDark = Color(0xFF8BDCCB)
 
 // ---------------------------------------------------------------------------------------------
 // Category palette: coordinated, muted and distinct. The brand slate is one hue among twelve,
@@ -191,7 +191,7 @@ object MmColors {
     val brandGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF3B6B7A), Color(0xFF315C6B), Color(0xFF244954))
     } else {
-        listOf(Color(0xFF254652), Color(0xFF1B3640), Color(0xFF12262C))
+        listOf(Color(0xFF285B52), Color(0xFF1D443E), Color(0xFF142F2C))
     }
     val glassChromeGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFFF8F8F5), Color(0xFFF0F1EE), Color(0xFFE7E9E6))

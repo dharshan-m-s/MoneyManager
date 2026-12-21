@@ -638,11 +638,12 @@ private fun AccountRow(
                 .padding(horizontal = MmSpacing.sm, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (account.accountType == AccountType.BANK) {
-                MmBankLogo(issuer, Modifier.size(42.dp))
-            } else {
-                MmIconBadge(icon = modernTypeIcon(account.accountType), tint = tint, size = 42.dp)
-            }
+            MmBankLogo(
+                bankName = issuer,
+                modifier = Modifier.size(42.dp),
+                fallbackIcon = modernTypeIcon(account.accountType),
+                fallbackTint = tint
+            )
             Spacer(Modifier.width(MmSpacing.md))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
