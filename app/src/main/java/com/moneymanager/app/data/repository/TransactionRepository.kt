@@ -14,6 +14,7 @@ import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnKind
 import com.moneymanager.app.domain.model.TxnSubType
 import com.moneymanager.app.domain.model.TxnType
+import com.moneymanager.app.domain.transfer.TransferFeeMetadata
 import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -162,6 +163,10 @@ class TransactionRepository @Inject constructor(
         categoryId: Long? = null,
         occurredAtEpochMillis: Long? = null,
         accountId: Long? = null,
+        /** Shared transfer edit: re-point the OUT and/or IN leg of a linked pair. Null means
+         *  that endpoint is unchanged. Both sides are checked and written inside this transaction. */
+        transferFromAccountId: Long? = null,
+        transferToAccountId: Long? = null,
         paymentType: PaymentType? = null,
         /** Set only when the user explicitly switched this row between income and expense.
          *  Null means "keep the existing direction and sign". Ignored for transfers. */
@@ -169,6 +174,8 @@ class TransactionRepository @Inject constructor(
         /** Set by the shared transfer edit flow. Null leaves an existing fee untouched. */
         transferFee: Money? = null,
         feeCategoryId: Long? = null,
+        /** True when the user deliberately chose "No category" for an existing fee. */
+        clearFeeCategory: Boolean = false,
         /** True when the caller intentionally changed the fee (including removing it). */
         updateTransferFee: Boolean = false
     ) {
@@ -186,11 +193,36 @@ class TransactionRepository @Inject constructor(
                 setOfNotNull(existing.id, peer?.id)
             )
             if (linkedBillInstances.isNotEmpty()) {
-                require(amount == null && accountId == null && isIncome == null) {
-                    "This transaction is allocated to a bill. Amount, direction and account cannot be changed here; correct the bill payment allocation first."
+                require(
+                    amount == null && accountId == null && isIncome == null &&
+                        transferFromAccountId == null && transferToAccountId == null
+                ) {
+                    "This transaction is allocated to a bill. Amount, direction and transfer accounts cannot be changed here; correct the bill payment allocation first."
                 }
             }
 
+            // Shared transfer edit may re-point either endpoint. Resolve the OUT/IN legs up front
+            // so both sides can be validated and written atomically.
+            val outLegForEdit = when {
+                existing.txnSubType == TxnSubType.TRANSFER_OUT -> existing
+                peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
+                else -> null
+            }
+            val inLegForEdit = when {
+                existing.txnSubType == TxnSubType.TRANSFER_IN -> existing
+                peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
+                else -> null
+            }
+            val effectiveFromAccountId = transferFromAccountId ?: outLegForEdit?.accountId
+            val effectiveToAccountId = transferToAccountId ?: inLegForEdit?.accountId
+            val transferAccountsChanging = transferFromAccountId != null || transferToAccountId != null
+            if (transferAccountsChanging && effectiveFromAccountId != null && effectiveToAccountId != null &&
+                effectiveFromAccountId == effectiveToAccountId
+            ) {
+                throw IllegalArgumentException(
+                    "A transfer cannot move into the account that receives its other side"
+                )
+            }
             if (accountId != null && peer != null && accountId == peer.accountId) {
                 throw IllegalArgumentException(
                     "A transfer cannot move into the account that receives its other side"
@@ -200,7 +232,8 @@ class TransactionRepository @Inject constructor(
             // card it pays, so it is refused outright rather than silently half-applied.
             // A card payment that was never linked to a bill may still be moved - the card's
             // outstanding is restored by the re-derivation below.
-            if (accountId != null && isBillPaymentPair) {
+            val accountChanging = accountId != null || transferFromAccountId != null || transferToAccountId != null
+            if (accountChanging && isBillPaymentPair) {
                 val settlesBill = billRepository.instanceIdsReferencingTransactions(
                     setOfNotNull(existing.id, peer?.id)
                 ).isNotEmpty()
@@ -245,19 +278,42 @@ class TransactionRepository @Inject constructor(
             }
             val newCategoryId = if (categoryId == null && existing.categoryId != null) existing.categoryId else categoryId
             val categoryName = newCategoryId?.let { categoryDao.findById(it)?.name } ?: existing.rawCategoryName
-            val newAccountId = accountId ?: existing.accountId
+            if (transferAccountsChanging) {
+                require(isTransfer && peer != null && outLegForEdit != null && inLegForEdit != null) {
+                    "Transfer accounts can only be changed on a linked transfer"
+                }
+                require(effectiveFromAccountId != null && effectiveToAccountId != null) {
+                    "Choose both a source and a destination account"
+                }
+                require(accountDao.findById(effectiveFromAccountId) != null && accountDao.findById(effectiveToAccountId) != null) {
+                    "Choose an account that still exists"
+                }
+            }
+            val newAccountId = when {
+                transferAccountsChanging && existing.id == outLegForEdit?.id -> effectiveFromAccountId!!
+                transferAccountsChanging && existing.id == inLegForEdit?.id -> effectiveToAccountId!!
+                else -> accountId ?: existing.accountId
+            }
+            val peerNewAccountId = when {
+                !transferAccountsChanging || peer == null -> null
+                peer.id == outLegForEdit?.id -> effectiveFromAccountId!!
+                else -> effectiveToAccountId!!
+            }
             val newDate = occurredAtEpochMillis ?: existing.occurredAtEpochMillis
             val newPaymentType = paymentType ?: existing.paymentType
-            // Card semantics belong to the ACCOUNT the leg lives on, not to the row: a leg
-            // re-pointed onto a card becomes a card payment, and a card leg moved to a bank
-            // stops being one. Re-deriving here keeps the card's outstanding correct even
-            // though the edit UI does not (yet) expose re-pointing.
+            // Card semantics belong to the ACCOUNT the leg lives on, not to the row: money
+            // arriving on a card settles debt, money leaving a card is a cash advance, and a
+            // leg moved off a card stops being a card payment. Re-deriving on both legs keeps
+            // every affected card's outstanding correct in the same database transaction.
             val cardSemantics = if (isTransfer && newAccountId != existing.accountId) {
                 deriveCardSemantics(newAccountId, newTxnSubType)
             } else null
             if (cardSemantics != null) {
                 newTxnKind = cardSemantics.txnKind
             }
+            val peerCardSemantics = if (peer != null && peerNewAccountId != null && peerNewAccountId != peer.accountId) {
+                deriveCardSemantics(peerNewAccountId, peer.txnSubType)
+            } else null
             val isCardBillPayment = cardSemantics?.isCreditCardBillPayment ?: existing.isCreditCardBillPayment
             val paysOffAccountId = cardSemantics?.paysOffAccountId
                 ?: if (cardSemantics == null) existing.paysOffAccountId else null
@@ -286,7 +342,7 @@ class TransactionRepository @Inject constructor(
 
             // Pair-level mirror: the other leg follows the amount and the date together with
             // this one, keeping its own credit/debit placement, inside the same transaction.
-            if (peer != null && (amount != null || occurredAtEpochMillis != null)) {
+            if (peer != null && (amount != null || occurredAtEpochMillis != null || peerNewAccountId != null)) {
                 val peerDate = if (occurredAtEpochMillis != null) newDate else peer.occurredAtEpochMillis
                 val peerMagnitude = if (amount != null) magnitude else if (peer.creditMinorUnits != 0L) {
                     kotlin.math.abs(peer.creditMinorUnits)
@@ -299,22 +355,37 @@ class TransactionRepository @Inject constructor(
                 val peerDebit = if (peer.debitMinorUnits != 0L) {
                     if (peer.debitMinorUnits < 0L) -peerMagnitude else peerMagnitude
                 } else 0L
+                val peerAccountId = peerNewAccountId ?: peer.accountId
+                val peerIsCardPayment = peerCardSemantics?.isCreditCardBillPayment
+                    ?: if (peerCardSemantics == null) peer.isCreditCardBillPayment else false
+                val peerPaysOffAccountId = peerCardSemantics?.paysOffAccountId
+                    ?: if (peerCardSemantics == null) peer.paysOffAccountId else null
                 transactionDao.update(peer.copy(
                     occurredAtEpochMillis = peerDate,
+                    accountId = peerAccountId,
+                    txnKind = peerCardSemantics?.txnKind ?: peer.txnKind,
+                    isCreditCardBillPayment = peerIsCardPayment,
+                    paysOffAccountId = peerPaysOffAccountId,
                     creditMinorUnits = peerCredit,
                     debitMinorUnits = peerDebit,
                     dedupeFingerprint = fingerprint(
-                        peerDate, peer.accountId, peerCredit, peerDebit,
+                        peerDate, peerAccountId, peerCredit, peerDebit,
                         peer.merchantReceiverSender, peer.rawCategoryName
                     ),
                     updatedAtEpochMillis = now
                 ))
             }
 
-            // Recalculate every account either leg touched: old and new account of this leg,
-            // plus the peer's account whenever the peer row changed with it.
+            // Recalculate every account either leg touched: old and new source/destination,
+            // plus the old fee account when the fee follows a re-pointed source.
             val affected = mutableSetOf(existing.accountId, newAccountId)
             peer?.let { affected.add(it.accountId) }
+            if (transferAccountsChanging) {
+                outLegForEdit?.let { affected.add(it.accountId) }
+                inLegForEdit?.let { affected.add(it.accountId) }
+                effectiveFromAccountId?.let { affected.add(it) }
+                effectiveToAccountId?.let { affected.add(it) }
+            }
 
             // The fee belongs to the logical transfer, not just to the OUT row, so it follows
             // the transfer's date and source account even on edits that never mentioned it.
@@ -323,7 +394,7 @@ class TransactionRepository @Inject constructor(
             // category are carried forward while derived fields (date, account, fingerprint and
             // notes) are re-synced in the same database transaction.
             val feeFollowsTransfer = isTransfer &&
-                (updateTransferFee || occurredAtEpochMillis != null || accountId != null)
+                (updateTransferFee || occurredAtEpochMillis != null || accountId != null || transferAccountsChanging)
             if (feeFollowsTransfer) {
                 val latestOut = if (existing.txnSubType == TxnSubType.TRANSFER_OUT) {
                     transactionDao.findById(transactionId) ?: existing
@@ -338,13 +409,20 @@ class TransactionRepository @Inject constructor(
                 } else {
                     oldFee?.let { Money(kotlin.math.abs(it.debitMinorUnits)) }
                 }
-                val effectiveCategoryId = if (updateTransferFee) feeCategoryId else oldFee?.categoryId
+                val effectiveCategoryId = when {
+                    clearFeeCategory -> null
+                    updateTransferFee -> feeCategoryId
+                    else -> oldFee?.categoryId
+                }
+                val currentDestination = peer?.id?.let { transactionDao.findById(it) } ?: peer
                 syncTransferFee(
                     outLeg = latestOut,
-                    destinationAccountName = peer?.accountId?.let { accountDao.findById(it) }?.let { it.nickname.ifBlank { it.institutionName } },
+                    destinationAccountName = currentDestination?.accountId?.let { accountDao.findById(it) }
+                        ?.let { it.nickname.ifBlank { it.institutionName } },
                     occurredAtEpochMillis = newDate,
                     fee = effectiveFee,
                     feeCategoryId = effectiveCategoryId,
+                    clearCategory = clearFeeCategory,
                     existingFee = oldFee,
                     now = now
                 )?.let { feeRow ->
@@ -355,8 +433,13 @@ class TransactionRepository @Inject constructor(
                     ))
                 } ?: run {
                     val outNow = transactionDao.findById(latestOut.id)
-                    if (outNow?.metadataJson != null && oldFee != null) {
-                        transactionDao.update(outNow.copy(metadataJson = null, updatedAtEpochMillis = now))
+                    if (outNow != null && oldFee != null &&
+                        TransferFeeMetadata.feeIdOf(outNow.metadataJson) == oldFee.id
+                    ) {
+                        transactionDao.update(outNow.copy(
+                            metadataJson = TransferFeeMetadata.withoutFeeId(outNow.metadataJson),
+                            updatedAtEpochMillis = now
+                        ))
                     }
                 }
             }
@@ -379,6 +462,10 @@ class TransactionRepository @Inject constructor(
                 else peerIdForAttachments?.takeIf { id -> transactionDao.findById(id)?.txnSubType == TxnSubType.TRANSFER_OUT }
             val feeRow = outLegId?.let { transactionDao.findTransferFeeFor(it) }
                 ?: transactionDao.findTransferFeeFor(transactionId)
+            // Deleting the separate fee expense from history must leave its transfer leg without
+            // a dangling pointer, or a later edit could think the fee still exists.
+            val feeOwner = TransferFeeMetadata.ownerIdOf(existing.metadataJson)
+                ?.let { transactionDao.findById(it) }
             val linkedInstanceIds = billRepository.instanceIdsReferencingTransactions(
                 setOfNotNull(transactionId, peerIdForAttachments, feeRow?.id)
             )
@@ -389,6 +476,16 @@ class TransactionRepository @Inject constructor(
                 affected.add(fee.accountId)
                 transactionDao.deleteById(fee.id)
                 attachmentRepository.deleteFilesFor(fee.id)
+            }
+
+            feeOwner?.takeIf { owner ->
+                TransferFeeMetadata.feeIdOf(owner.metadataJson) == existing.id
+            }?.let { owner ->
+                affected.add(owner.accountId)
+                transactionDao.update(owner.copy(
+                    metadataJson = TransferFeeMetadata.withoutFeeId(owner.metadataJson),
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                ))
             }
 
             // Delete the paired transfer leg too, keeping the linkedTransferTransactionId
@@ -425,7 +522,8 @@ class TransactionRepository @Inject constructor(
         fee: Money?,
         feeCategoryId: Long?,
         existingFee: TransactionEntity?,
-        now: Long
+        now: Long,
+        clearCategory: Boolean = false
     ): TransactionEntity? {
         val amount = fee?.minorUnits?.coerceAtLeast(0L) ?: 0L
         if (amount == 0L) {
@@ -464,6 +562,18 @@ class TransactionRepository @Inject constructor(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
+        // An untouched category keeps the stored value; an explicit "No category" clears it;
+        // a chosen category replaces it. Null alone cannot express the middle case.
+        val resolvedCategoryId = when {
+            clearCategory -> null
+            feeCategoryId != null -> category?.id
+            else -> base.categoryId
+        }
+        val resolvedCategoryName = when {
+            clearCategory -> "Transfer fee"
+            feeCategoryId != null -> category?.name ?: base.rawCategoryName
+            else -> base.rawCategoryName
+        }
         val updated = base.copy(
             occurredAtEpochMillis = occurredAtEpochMillis,
             txnType = TxnType.DEBIT_TRANSACTION,
@@ -472,10 +582,10 @@ class TransactionRepository @Inject constructor(
             accountId = outLeg.accountId,
             creditMinorUnits = 0L,
             debitMinorUnits = amount,
-            categoryId = category?.id ?: base.categoryId,
-            rawCategoryName = category?.name ?: base.rawCategoryName,
+            categoryId = resolvedCategoryId,
+            rawCategoryName = resolvedCategoryName,
             notes = notes,
-            dedupeFingerprint = fingerprint(occurredAtEpochMillis, outLeg.accountId, 0L, amount, "Transfer fee", category?.name ?: base.rawCategoryName),
+            dedupeFingerprint = fingerprint(occurredAtEpochMillis, outLeg.accountId, 0L, amount, "Transfer fee", resolvedCategoryName),
             metadataJson = com.moneymanager.app.domain.transfer.TransferFeeMetadata.forFee(outLeg.id),
             updatedAtEpochMillis = now
         )

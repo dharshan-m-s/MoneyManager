@@ -18,6 +18,16 @@ object TransferFeeMetadata {
 
     fun ownerIdOf(raw: String?): Long? = extract(raw, OWNER_ID)
 
+    /** Removes only the fee pointer, preserving any other metadata keys on the transfer leg. */
+    fun withoutFeeId(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val stripped = raw.replace(Regex("\"$FEE_ID\"\\s*:\\s*\\d+"), "")
+            .replace(Regex(",\\s*\\}"), "}")
+            .replace(Regex("\\{\\s*,"), "{")
+            .trim()
+        return stripped.takeIf { it.isNotBlank() && it != "{}" }
+    }
+
     private fun extract(raw: String?, key: String): Long? {
         if (raw.isNullOrBlank()) return null
         val marker = "\"$key\""

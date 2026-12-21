@@ -105,7 +105,12 @@ fun TransactionEditScreen(
     val scope = rememberCoroutineScope()
 
     var accountSheet by remember { mutableStateOf(false) }
+    var sourceAccountSheet by remember { mutableStateOf(false) }
+    var destinationAccountSheet by remember { mutableStateOf(false) }
     var paymentSheet by remember { mutableStateOf(false) }
+    fun accountLabel(accountId: Long): String = accounts.firstOrNull { it.id == accountId }
+        ?.let { it.nickname.ifBlank { it.institutionName } }
+        ?: "Account #$accountId"
     var headerHeightPx by remember { mutableIntStateOf(0) }
     val headerInset = with(LocalDensity.current) {
         if (headerHeightPx > 0) headerHeightPx.toDp() else 100.dp
@@ -163,16 +168,32 @@ fun TransactionEditScreen(
                                     "Both sides of this credit-card payment stay linked. The amount " +
                                         "belongs to the bill payment, so it is shown read-only here - " +
                                         "edit the bill payment to change what was paid. The date applies " +
-                                        "to both sides; merchant, payment method and notes stay per side."
+                                        "to both sides; merchant, payment method and notes stay per side. " +
+                                        "Accounts cannot be changed while this payment is allocated to a bill."
                                 } else {
                                     "Both sides of this transfer stay linked. Amount and date apply to " +
-                                        "both sides together. Category, direction and account are managed " +
-                                        "from the transfer itself; merchant, payment method and notes " +
-                                        "stay per side."
+                                        "both sides together. Change either account below and the pair " +
+                                        "moves together; any fee follows the source account."
                                 },
                                 style = MmType.caption,
                                 color = MmColors.textSecondary
                             )
+                            Spacer(Modifier.height(MmSpacing.md))
+                            MmPickerField(
+                                label = "From account",
+                                value = accountLabel(state.sourceAccountId),
+                                onClick = { sourceAccountSheet = true }
+                            )
+                            Spacer(Modifier.height(MmSpacing.sm))
+                            MmPickerField(
+                                label = "To account",
+                                value = accountLabel(state.destinationAccountId),
+                                onClick = { destinationAccountSheet = true }
+                            )
+                            if (state.accountError != null) {
+                                Spacer(Modifier.height(MmSpacing.xs))
+                                Text(state.accountError!!, style = MmType.caption, color = MmColors.expense)
+                            }
                         }
                     }
 
@@ -223,7 +244,9 @@ fun TransactionEditScreen(
                         }
                     }
 
-                    if (state.isTransfer && !state.isBillPaymentPair) {
+                    if (state.isTransfer) {
+                        // The principal amount can be bill-owned, but the optional fee is always
+                        // an independent expense and must stay editable/removable here.
                         val feeCategories = categories.filter { it.kind.name == "EXPENSE" || it.kind.name == "BOTH" }
                         MmCard {
                             Text("Additional fee", style = MmType.label, color = MmColors.textSecondary)
@@ -247,7 +270,12 @@ fun TransactionEditScreen(
                             )
                             Spacer(Modifier.height(MmSpacing.xs))
                             Text(
-                                "The fee is a separate expense. Removing it removes only that expense.",
+                                if (state.isBillPaymentPair) {
+                                    "The fee is separate from the bill payment principal. Editing or " +
+                                        "removing it never changes the amount paid or its bill allocation."
+                                } else {
+                                    "The fee is a separate expense. Removing it removes only that expense."
+                                },
                                 style = MmType.caption,
                                 color = MmColors.textSecondary
                             )
@@ -392,6 +420,34 @@ fun TransactionEditScreen(
                 accountSheet = false
             },
             onDismiss = { accountSheet = false },
+            hideAmounts = hideAmounts
+        )
+    }
+
+    if (sourceAccountSheet) {
+        MmAccountPickerSheet(
+            title = "Transfer from",
+            accounts = accounts.filter { !it.deleted && it.id != state.destinationAccountId },
+            selectedAccountId = state.sourceAccountId,
+            onSelect = {
+                viewModel.onField { copy(sourceAccountId = it) }
+                sourceAccountSheet = false
+            },
+            onDismiss = { sourceAccountSheet = false },
+            hideAmounts = hideAmounts
+        )
+    }
+
+    if (destinationAccountSheet) {
+        MmAccountPickerSheet(
+            title = "Transfer to",
+            accounts = accounts.filter { !it.deleted && it.id != state.sourceAccountId },
+            selectedAccountId = state.destinationAccountId,
+            onSelect = {
+                viewModel.onField { copy(destinationAccountId = it) }
+                destinationAccountSheet = false
+            },
+            onDismiss = { destinationAccountSheet = false },
             hideAmounts = hideAmounts
         )
     }

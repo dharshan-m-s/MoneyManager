@@ -17,6 +17,7 @@ import com.moneymanager.app.data.repository.BillRepository
 import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
+import com.moneymanager.app.domain.reporting.collapseLinkedTransfers
 import com.moneymanager.app.domain.model.AccountType
 import com.moneymanager.app.domain.model.BusinessPersonal
 import com.moneymanager.app.domain.model.Money
@@ -28,6 +29,8 @@ import com.moneymanager.app.domain.transfer.TransferFeeMetadata
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -121,6 +124,9 @@ class LinkedTransferEditingTest {
 
     private suspend fun balance(accountId: Long): Long =
         db.accountDao().findById(accountId)!!.currentBalanceMinorUnits
+
+    private suspend fun outstanding(accountId: Long): Long? =
+        db.accountDao().findById(accountId)!!.outstandingMinorUnits
 
     private suspend fun txn(id: Long): TransactionEntity =
         db.transactionDao().findById(id)!!
@@ -339,6 +345,36 @@ class LinkedTransferEditingTest {
     }
 
     @Test
+    fun exampleTransferShowsOneGlobalTransferAndOneFeeButDirectionalAccountRows() = runBlocking {
+        val source = insertAccount(AccountType.BANK)
+        val destination = insertAccount(AccountType.BANK)
+        val (outId, inId) = transferWithFee(source, destination, amount = 10_000L, fee = 500L)
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+
+        assertEquals(-10_500L, balance(source))
+        assertEquals(10_000L, balance(destination))
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+        assertEquals(10_000L, txn(inId).creditMinorUnits)
+        assertEquals(500L, fee.debitMinorUnits)
+
+        val allRows = db.transactionDao().findAllForExport()
+        val global = collapseLinkedTransfers(allRows)
+        // One ₹100 transfer plus one ₹5 fee globally; account histories keep their own legs.
+        assertEquals(2, global.size)
+        assertEquals(1, global.count { it is com.moneymanager.app.domain.reporting.TransactionListEntry.Transfer })
+        assertEquals(1, global.count {
+            it is com.moneymanager.app.domain.reporting.TransactionListEntry.Single && it.txn.id == fee.id
+        })
+        val transferEntry = global.filterIsInstance<com.moneymanager.app.domain.reporting.TransactionListEntry.Transfer>().single()
+        assertEquals(10_000L, transferEntry.transfer.amountMinorUnits)
+        // Shared detail resolves these same stored facts into ₹100 transferred, ₹5 fee and
+        // ₹105 total source debit.
+        assertEquals(10_500L, txn(outId).debitMinorUnits + fee.debitMinorUnits)
+        assertEquals(2, db.transactionDao().findByAccount(source).size)
+        assertEquals(1, db.transactionDao().findByAccount(destination).size)
+    }
+
+    @Test
     fun editingTheFeeUpdatesTheExpenseInPlaceAndBalancesFollow() = runBlocking {
         val a = insertAccount(AccountType.BANK)
         val b = insertAccount(AccountType.BANK)
@@ -450,5 +486,183 @@ class LinkedTransferEditingTest {
 
         assertNull(db.transactionDao().findTransferFeeFor(1L))
         assertEquals(feeId, db.transactionDao().findTransferFeeFor(10L)?.id)
+    }
+
+    @Test
+    fun billPaymentTransferFeeCanBeEditedClearedRemovedAndDeletedWithoutTouchingThePrincipal() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 5_000)
+        val gst = insertFeeCategory("GST")
+        val convenience = insertFeeCategory("Convenience fee")
+        val initialOutstanding = outstanding(cardId)
+        val (outId, inId) = transferWithFee(bankId, cardId, fee = 500L, categoryId = gst)
+        val outstandingAfterTransfer = outstanding(cardId)
+
+        assertTrue(txn(inId).isCreditCardBillPayment)
+        assertEquals(cardId, txn(inId).paysOffAccountId)
+        assertEquals(-10_500L, balance(bankId))
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+
+        // Fee edit is independent: the bill-owned principal, its card semantics and the
+        // card's outstanding all stay exactly where they were.
+        transactionRepository.updateEditableTransaction(
+            outId, transferFee = Money(700), feeCategoryId = convenience, updateTransferFee = true
+        )
+        assertEquals(700L, db.transactionDao().findTransferFeeFor(outId)!!.debitMinorUnits)
+        assertEquals(convenience, db.transactionDao().findTransferFeeFor(outId)!!.categoryId)
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+        assertEquals(10_000L, txn(inId).creditMinorUnits)
+        assertEquals(outstandingAfterTransfer, outstanding(cardId))
+        assertEquals(bankId, db.transactionDao().findTransferFeeFor(outId)!!.accountId)
+
+        // An explicit "No category" must clear the expense's category, not retain the old one.
+        transactionRepository.updateEditableTransaction(
+            outId, transferFee = Money(700), feeCategoryId = null,
+            clearFeeCategory = true, updateTransferFee = true
+        )
+        val cleared = db.transactionDao().findTransferFeeFor(outId)!!
+        assertNull(cleared.categoryId)
+        assertEquals("Transfer fee", cleared.rawCategoryName)
+
+        transactionRepository.updateEditableTransaction(
+            outId, transferFee = null, updateTransferFee = true
+        )
+        assertNull(db.transactionDao().findTransferFeeFor(outId))
+        assertNull(txn(outId).metadataJson)
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+        assertEquals(-10_000L, balance(bankId))
+
+        transactionRepository.deleteTransaction(outId)
+        assertNull(db.transactionDao().findById(outId))
+        assertNull(db.transactionDao().findById(inId))
+        assertEquals(0L, balance(bankId))
+        assertEquals(initialOutstanding, outstanding(cardId))
+    }
+
+    @Test
+    fun changingBothTransferAccountsMovesTheFeeAndUpdatesCardSemantics() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val c = insertAccount(AccountType.BANK)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 4_000)
+        val initialOutstanding = outstanding(cardId)
+        val (outId, inId) = transferWithFee(a, b)
+        val feeId = db.transactionDao().findTransferFeeFor(outId)!!.id
+
+        transactionRepository.updateEditableTransaction(
+            outId, transferFromAccountId = c, transferToAccountId = cardId
+        )
+
+        assertEquals(c, txn(outId).accountId)
+        assertEquals(cardId, txn(inId).accountId)
+        assertEquals(inId, txn(outId).linkedTransferTransactionId)
+        assertEquals(outId, txn(inId).linkedTransferTransactionId)
+        assertTrue(txn(inId).isCreditCardBillPayment)
+        assertEquals(cardId, txn(inId).paysOffAccountId)
+        assertEquals(TxnKind.CC_BILL_PAYMENT, txn(inId).txnKind)
+        assertFalse(txn(outId).isCreditCardBillPayment)
+        assertEquals(10_000L, txn(outId).debitMinorUnits)
+        assertEquals(10_000L, txn(inId).creditMinorUnits)
+        // Same expense row, moved to the new source and pointed at the new destination.
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(feeId, fee.id)
+        assertEquals(c, fee.accountId)
+        assertTrue(fee.notes!!.contains("CREDIT_CARD"))
+        assertEquals(-10_500L, balance(c))
+        assertEquals(0L, balance(a))
+        assertEquals(0L, balance(b))
+        assertTrue("moving onto a card must recalculate its outstanding", outstanding(cardId) != initialOutstanding)
+    }
+
+    @Test
+    fun changingOnlyTheDestinationKeepsTheSourceFeeAndChangingOnlyTheSourceMovesIt() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val c = insertAccount(AccountType.BANK)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 2_000)
+        val (outId, inId) = transferWithFee(a, b)
+
+        transactionRepository.updateEditableTransaction(outId, transferToAccountId = cardId)
+
+        assertEquals(a, txn(outId).accountId)
+        assertEquals(cardId, txn(inId).accountId)
+        assertTrue(txn(inId).isCreditCardBillPayment)
+        val feeAfterDestination = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(a, feeAfterDestination.accountId)
+        assertTrue(feeAfterDestination.notes!!.contains("CREDIT_CARD"))
+        assertEquals(-10_500L, balance(a))
+        assertEquals(0L, balance(b))
+
+        transactionRepository.updateEditableTransaction(inId, transferFromAccountId = c)
+
+        assertEquals(c, txn(outId).accountId)
+        assertEquals(cardId, txn(inId).accountId)
+        assertEquals(c, db.transactionDao().findTransferFeeFor(outId)!!.accountId)
+        assertEquals(0L, balance(a))
+        assertEquals(-10_500L, balance(c))
+    }
+
+    @Test
+    fun transferAccountsCannotBeMovedWhenThePaymentSettlesABill() = runBlocking {
+        val bankId = insertAccount(AccountType.BANK)
+        val otherBank = insertAccount(AccountType.BANK)
+        val cardId = insertAccount(AccountType.CREDIT_CARD, outstanding = 5_000)
+        val billId = db.billDao().insert(
+            BillEntity(
+                billerName = "HDFC Card", billerType = BillerType.CREDIT_CARD,
+                accountReferenceId = "1234", nickname = "Card", linkedAccountId = cardId,
+                billingCycle = BillingCycle.MONTHLY, nextDueDateEpochMillis = at(20),
+                scheduleAnchorDay = 20, estimatedAmountMinorUnits = 5_000,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                createdAtEpochMillis = 0, updatedAtEpochMillis = 0
+            )
+        )
+        val instanceId = db.billDao().insertInstance(
+            BillInstanceEntity(billId = billId, dueDateEpochMillis = at(20), amountDueMinorUnits = 5_000)
+        )
+        val cardLegId = billRepository.recordCreditCardBillPayment(
+            instanceId = instanceId, sourceAccountId = bankId,
+            amountMinorUnits = 5_000, occurredAtEpochMillis = at(18)
+        )
+        val bankLegId = txn(cardLegId).linkedTransferTransactionId!!
+
+        expectIllegalArgument("an allocated bill payment cannot be re-pointed") {
+            runBlocking {
+                transactionRepository.updateEditableTransaction(
+                    bankLegId, transferFromAccountId = otherBank
+                )
+            }
+        }
+
+        assertEquals(bankId, txn(bankLegId).accountId)
+        assertEquals(cardId, txn(cardLegId).accountId)
+        assertEquals(1, db.billDao().findAllocationsForInstance(instanceId).size)
+        assertEquals(5_000L, db.billDao().findInstanceById(instanceId)!!.paidAmountMinorUnits)
+    }
+
+    @Test
+    fun deletingTheFeeDirectlyClearsTheTransferMetadataAndDoesNotResurrectOnEdit() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val (outId, inId) = transferWithFee(a, b)
+        val feeId = db.transactionDao().findTransferFeeFor(outId)!!.id
+
+        transactionRepository.deleteTransaction(feeId)
+
+        assertNull(db.transactionDao().findById(feeId))
+        assertNotNull(db.transactionDao().findById(outId))
+        assertNotNull(db.transactionDao().findById(inId))
+        assertNull(TransferFeeMetadata.feeIdOf(txn(outId).metadataJson))
+        assertNull(db.transactionDao().findTransferFeeFor(outId))
+        assertEquals(-10_000L, balance(a))
+        assertEquals(10_000L, balance(b))
+
+        transactionRepository.updateEditableTransaction(outId, occurredAtEpochMillis = at(9))
+
+        assertNull(db.transactionDao().findTransferFeeFor(outId))
+        assertNull(TransferFeeMetadata.feeIdOf(txn(outId).metadataJson))
+        assertEquals(at(9), txn(inId).occurredAtEpochMillis)
+        assertEquals(-10_000L, balance(a))
+        assertEquals(10_000L, balance(b))
     }
 }

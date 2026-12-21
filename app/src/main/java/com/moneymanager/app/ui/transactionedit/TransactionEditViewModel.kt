@@ -41,7 +41,14 @@ data class TransactionEditUiState(
     /** Fee-aware transfer: the optional extra charge recorded as a separate expense. */
     val feeText: String = "",
     val feeCategoryId: Long? = null,
+    /** Loaded fee category, used to tell an untouched value from an explicit "No category". */
+    val originalFeeCategoryId: Long? = null,
     val isFeeAwareTransfer: Boolean = false,
+    /** Shared transfer endpoints. Both legs stay linked; changing either re-points the pair. */
+    val sourceAccountId: Long = -1,
+    val destinationAccountId: Long = -1,
+    val originalSourceAccountId: Long = -1,
+    val originalDestinationAccountId: Long = -1,
     val isIncome: Boolean = false,
     val originalIsIncome: Boolean = false,
     val amount: String = "",
@@ -135,10 +142,17 @@ class TransactionEditViewModel @Inject constructor(
                 peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
                 else -> null
             }
+            val inLeg = when {
+                txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
+                peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
+                else -> null
+            }
             val feeRow = outLeg?.let { transactionDao.findTransferFeeFor(it.id) }
             val feeText = feeRow?.let {
                 Money(kotlin.math.abs(it.debitMinorUnits - it.creditMinorUnits)).toBigDecimal().stripTrailingZeros().toPlainString()
             }.orEmpty()
+            val sourceAccountId = outLeg?.accountId ?: txn.accountId
+            val destinationAccountId = inLeg?.accountId ?: peer?.accountId ?: txn.accountId
             val isIncome = txn.creditMinorUnits != 0L && txn.debitMinorUnits == 0L
             originalAccount.value = accountDao.findById(txn.accountId)
             _ui.value = TransactionEditUiState(
@@ -160,7 +174,12 @@ class TransactionEditViewModel @Inject constructor(
                 isBillPaymentPair = isBillPaymentPair,
                 feeText = feeText,
                 feeCategoryId = feeRow?.categoryId,
+                originalFeeCategoryId = feeRow?.categoryId,
                 isFeeAwareTransfer = feeRow != null,
+                sourceAccountId = sourceAccountId,
+                destinationAccountId = destinationAccountId,
+                originalSourceAccountId = sourceAccountId,
+                originalDestinationAccountId = destinationAccountId,
                 isIncome = isIncome,
                 originalIsIncome = isIncome,
                 loaded = true
@@ -190,7 +209,12 @@ class TransactionEditViewModel @Inject constructor(
             else -> null
         }
         val dateError = if (s.epochMillis == null) "Choose a date" else null
-        val accountError = if (!s.isTransfer && s.accountId < 0) "Choose an account" else null
+        val accountError = when {
+            !s.isTransfer -> if (s.accountId < 0) "Choose an account" else null
+            s.sourceAccountId < 0 || s.destinationAccountId < 0 -> "Choose both a source and a destination account"
+            s.sourceAccountId == s.destinationAccountId -> "Source and destination must be different accounts"
+            else -> null
+        }
         val notLoadedError = if (!s.loaded || s.transactionId <= 0L) "Transaction is not ready to save yet" else null
         if (amountError != null || dateError != null || accountError != null || notLoadedError != null) {
             _ui.value = s.copy(
@@ -217,10 +241,14 @@ class TransactionEditViewModel @Inject constructor(
                     categoryId = if (s.isTransfer) null else s.categoryId,
                     occurredAtEpochMillis = s.epochMillis,
                     accountId = if (s.isTransfer) null else s.accountId,
+                    transferFromAccountId = if (s.isTransfer && s.sourceAccountId != s.originalSourceAccountId) s.sourceAccountId else null,
+                    transferToAccountId = if (s.isTransfer && s.destinationAccountId != s.originalDestinationAccountId) s.destinationAccountId else null,
                     paymentType = s.paymentType,
                     isIncome = if (s.isTransfer || s.isIncome == s.originalIsIncome) null else s.isIncome,
                     transferFee = if (s.isTransfer) runCatching { Money.fromRupees(BigDecimal(s.feeText.trim())) }.getOrNull() else null,
                     feeCategoryId = if (s.isTransfer) s.feeCategoryId else null,
+                    // A cleared picker is a real edit; an untouched null was never a category.
+                    clearFeeCategory = s.isTransfer && s.originalFeeCategoryId != null && s.feeCategoryId == null,
                     updateTransferFee = s.isTransfer
                 )
                 _ui.value = _ui.value.copy(saving = false, saved = true)

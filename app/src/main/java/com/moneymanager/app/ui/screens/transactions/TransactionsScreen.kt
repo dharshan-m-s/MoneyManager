@@ -555,6 +555,7 @@ fun TransactionsScreen(
             categorySearchNames = searchableCategoryNames,
             accountSearchNames = accountSearchNames,
             appliedCount = visibleEntries.size,
+            accountDetails = accountById,
             onDismiss = { showFilter = false },
             onApply = { filters = it; showFilter = false }
         )
@@ -780,6 +781,8 @@ private fun TransactionFilterSheet(
     categorySearchNames: Map<Long, String>,
     accountSearchNames: Map<Long, String>,
     appliedCount: Int,
+    /** Account records behind the names, needed to resolve both sides of a logical transfer. */
+    accountDetails: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>,
     onDismiss: () -> Unit,
     onApply: (TxnFilters) -> Unit
 ) {
@@ -792,13 +795,19 @@ private fun TransactionFilterSheet(
     // changing a control gives immediate feedback before Apply is pressed.
     val draftCount by produceState(
         initialValue = appliedCount,
-        draft, allRows, query, categorySearchNames, accountSearchNames
+        draft, allRows, query, categorySearchNames, accountSearchNames, accountDetails
     ) {
         value = withContext(Dispatchers.Default) {
-            allRows.count { txn ->
-                txnMatchesQuery(txn, query, categorySearchNames, accountSearchNames) &&
-                    matchesTransactionFilters(txn, draft)
-            }
+            // The preview must answer the same question as the screen: how many user-visible
+            // items match? A linked OUT/IN pair is one transfer; its fee is another expense.
+            logicalTransactionPreviewCount(
+                rows = allRows,
+                filters = draft,
+                query = query,
+                categorySearchNames = categorySearchNames,
+                accountSearchNames = accountSearchNames,
+                accounts = accountDetails
+            )
         }
     }
 
@@ -947,7 +956,20 @@ private fun entryAmountAbs(entry: TransactionListEntry): Long = when (entry) {
     is TransactionListEntry.Transfer -> kotlin.math.abs(entry.transfer.amountMinorUnits)
 }
 
-private fun entryMatchesQuery(
+/** Shared by the global list and its filter sheet so both count one logical transfer. */
+internal fun logicalTransactionPreviewCount(
+    rows: List<TransactionEntity>,
+    filters: TxnFilters,
+    query: String,
+    categorySearchNames: Map<Long, String>,
+    accountSearchNames: Map<Long, String>,
+    accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>
+): Int = collapseLinkedTransfers(rows).count { entry ->
+    entryMatchesQuery(entry, query, categorySearchNames, accountSearchNames, accounts) &&
+        matchesEntryFilters(entry, filters, accounts)
+}
+
+internal fun entryMatchesQuery(
     entry: TransactionListEntry,
     query: String,
     categorySearchNames: Map<Long, String>,
@@ -981,7 +1003,7 @@ private fun amountMatchesQueryAmount(amountMinorUnits: Long, query: String): Boo
     return kotlin.math.abs(actual - target) <= tolerance
 }
 
-private fun matchesEntryFilters(
+internal fun matchesEntryFilters(
     entry: TransactionListEntry,
     filters: TxnFilters,
     accounts: Map<Long, com.moneymanager.app.data.local.entity.AccountEntity>
