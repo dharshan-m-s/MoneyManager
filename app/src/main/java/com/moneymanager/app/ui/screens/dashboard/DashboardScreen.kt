@@ -385,8 +385,7 @@ fun DashboardScreen(
                                     fromName = accountNames[entry.transfer.fromAccountId] ?: "Account #${entry.transfer.fromAccountId}",
                                     toName = accountNames[entry.transfer.toAccountId] ?: "Account #${entry.transfer.toAccountId}",
                                     onClick = { onTransactionClick(entry.transfer.canonicalId) },
-                                    hideAmounts = hideAmounts,
-                                    groupPosition = com.moneymanager.app.ui.components.MmGroupPosition.SINGLE
+                                    hideAmounts = hideAmounts
                                 )
                             }
                         }
