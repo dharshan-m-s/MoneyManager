@@ -47,8 +47,6 @@ import com.moneymanager.app.ui.components.MmSegmentedControl
 import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.MoneyManagerTopBar
 import com.moneymanager.app.ui.theme.MmColors
-import com.moneymanager.app.ui.theme.MmPaletteLightIncome
-import com.moneymanager.app.ui.theme.MmPaletteDarkIncome
 import com.moneymanager.app.ui.theme.MMWhite
 import com.moneymanager.app.ui.theme.MmSpacing
 import com.moneymanager.app.ui.theme.MmType
@@ -79,7 +77,7 @@ fun CategoryEditorScreen(
     var name by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf(CategoryKind.EXPENSE) }
     var iconKey by remember { mutableStateOf("store") }
-    var colorHex by remember { mutableStateOf(CategoryEntity.COLOR_PALETTE[1]) }
+    var colorHex by remember { mutableStateOf(categoryColorHexForIcon("store")) }
     var imageUri by remember { mutableStateOf<String?>(null) }
     var active by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
@@ -252,16 +250,10 @@ fun CategoryEditorScreen(
                 CategoryIconPicker(
                     selectedKey = iconKey,
                     accent = categorySwatch(colorHex),
-                    onSelect = { iconKey = it.key }
-                )
-            }
-
-            MmCard {
-                Text("Colour", style = MmType.label, color = MmColors.textSecondary)
-                Spacer(Modifier.height(MmSpacing.sm))
-                CategoryColorPicker(
-                    selectedHex = colorHex,
-                    onSelect = { colorHex = it }
+                    onSelect = { option ->
+                        iconKey = option.key
+                        colorHex = categoryColorHexForIcon(option.key, name)
+                    }
                 )
             }
 
@@ -363,4 +355,4 @@ fun CategoryEditorScreen(
 }
 
 private fun categorySwatch(hex: String): Color =
-    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(MmPaletteLightIncome)
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFFD45D43))

@@ -74,8 +74,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.moneymanager.app.data.local.entity.CategoryEntity
 import com.moneymanager.app.ui.theme.MmColors
-import com.moneymanager.app.ui.theme.MmPaletteLightIncome
-import com.moneymanager.app.ui.theme.MmPaletteDarkIncome
 
 @Composable
 fun CategoryVisual(
@@ -89,15 +87,7 @@ fun CategoryVisual(
             .size(size)
             .shadow(6.dp, RoundedCornerShape(18.dp), clip = false, ambientColor = MmColors.surfaceMuted, spotColor = MmColors.surfaceMuted)
             .clip(RoundedCornerShape(18.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = .14f),
-                        parseColor(category.colorHex).copy(alpha = .97f),
-                        parseColor(category.colorHex).copy(alpha = .78f)
-                    )
-                )
-            ),
+            .background(Brush.linearGradient(categoryGradient(category))),
         contentAlignment = Alignment.Center
     ) {
         if (image != null) {
@@ -117,6 +107,91 @@ fun CategoryVisual(
             )
             GlossHighlight()
         }
+    }
+}
+
+/**
+ * The selected icon determines the category's automatic visual identity. The middle colour is
+ * persisted too, keeping charts and category labels aligned with the icon-driven gradient.
+ */
+fun categoryColorHexForIcon(iconKey: String, categoryName: String = ""): String =
+    when (iconKey.trim().lowercase()) {
+        "store" -> "#D45D43"
+        "shopping" -> "#D6537E"
+        "grocery" -> "#318C68"
+        "food" -> "#DE6844"
+        "dinner" -> "#D95666"
+        "coffee" -> "#A96B43"
+        "nightlife" -> "#B34E70"
+        "bills" -> "#D08A26"
+        "rent" -> "#B98432"
+        "car" -> "#2878B7"
+        "bike" -> "#278A9D"
+        "bus" -> "#258CA5"
+        "flight" -> "#327BC2"
+        "travel" -> "#258C9E"
+        "medical" -> "#1D8D74"
+        "education" -> "#527DBB"
+        "books" -> "#4D8BA5"
+        "entertainment" -> "#D36452"
+        "music" -> "#238FA0"
+        "self" -> "#3A9A7C"
+        "beauty" -> "#BE5C80"
+        "salary" -> "#16845F"
+        "investment" -> "#168797"
+        "loan" -> "#AD7627"
+        "insurance" -> "#477D9C"
+        "transfer" -> "#2679B4"
+        "cash" -> "#2D9469"
+        "donation" -> "#BC5D7D"
+        "business" -> "#4779A6"
+        "electronic" -> "#31869D"
+        else -> when {
+            "food" in categoryName.lowercase() || "dining" in categoryName.lowercase() -> "#DE6844"
+            "travel" in categoryName.lowercase() || "transport" in categoryName.lowercase() -> "#2878B7"
+            "health" in categoryName.lowercase() -> "#1D8D74"
+            "shop" in categoryName.lowercase() -> "#D6537E"
+            else -> "#D45D43"
+        }
+    }
+
+@Composable
+private fun categoryGradient(category: CategoryEntity): List<Color> {
+    val light = MaterialTheme.colors.isLight
+    val key = category.iconKey.trim().lowercase().ifBlank {
+        when {
+            "food" in category.name.lowercase() || "dining" in category.name.lowercase() -> "food"
+            "shop" in category.name.lowercase() || "grocery" in category.name.lowercase() -> "shopping"
+            "travel" in category.name.lowercase() || "transport" in category.name.lowercase() -> "car"
+            "bill" in category.name.lowercase() || "rent" in category.name.lowercase() -> "bills"
+            "health" in category.name.lowercase() || "medical" in category.name.lowercase() -> "medical"
+            "education" in category.name.lowercase() || "book" in category.name.lowercase() -> "education"
+            "salary" in category.name.lowercase() || "income" in category.name.lowercase() -> "salary"
+            "music" in category.name.lowercase() || "entertain" in category.name.lowercase() -> "music"
+            else -> "store"
+        }
+    }
+    return when (key) {
+        "food", "dinner", "coffee" -> if (light) listOf(Color(0xFFAA432C), Color(0xFFDE6844), Color(0xFFF3A06B))
+            else listOf(Color(0xFF6B2B20), Color(0xFFD96A4A), Color(0xFFFFA477))
+        "shopping", "store", "grocery", "donation", "beauty", "nightlife" -> if (light) listOf(Color(0xFF963052), Color(0xFFD6537E), Color(0xFFEF91AC))
+            else listOf(Color(0xFF65213D), Color(0xFFC94F7B), Color(0xFFF39AB9))
+        "car", "bike", "bus", "flight", "travel" -> if (light) listOf(Color(0xFF15558E), Color(0xFF287DB7), Color(0xFF59BDD0))
+            else listOf(Color(0xFF12375F), Color(0xFF287DB7), Color(0xFF6BCDE0))
+        "bills", "rent", "loan" -> if (light) listOf(Color(0xFF8E580E), Color(0xFFD08A26), Color(0xFFF0BE5D))
+            else listOf(Color(0xFF5E3C0D), Color(0xFFD18C2F), Color(0xFFFFD16E))
+        "medical", "self" -> if (light) listOf(Color(0xFF0F6254), Color(0xFF1D8D74), Color(0xFF65C9A5))
+            else listOf(Color(0xFF10463C), Color(0xFF2BA88B), Color(0xFF7BDBB7))
+        "education", "books", "business", "insurance" -> if (light) listOf(Color(0xFF31558F), Color(0xFF527DBB), Color(0xFF87B5DE))
+            else listOf(Color(0xFF243D6B), Color(0xFF648ED0), Color(0xFFA7C9EF))
+        "entertainment", "music", "electronic" -> if (light) listOf(Color(0xFF176B7A), Color(0xFF238FA0), Color(0xFF62C6D0))
+            else listOf(Color(0xFF124B5A), Color(0xFF2A9DAE), Color(0xFF77D8E0))
+        "salary", "cash", "investment" -> if (light) listOf(Color(0xFF0D634A), Color(0xFF16845F), Color(0xFF62C99A))
+            else listOf(Color(0xFF0D4938), Color(0xFF2CA879), Color(0xFF7CE0B2))
+        "transfer" -> if (light) listOf(Color(0xFF174F82), Color(0xFF2679B4), Color(0xFF62B6D8))
+            else listOf(Color(0xFF12365D), Color(0xFF348BC3), Color(0xFF7ACDE8))
+        else -> if (light) listOf(Color(0xFFAA432C), Color(0xFFD45D43), Color(0xFFF3A06B))
+            else listOf(Color(0xFF6B2B20), Color(0xFFD96A4A), Color(0xFFFFA477))
     }
 }
 
@@ -216,4 +291,4 @@ fun categoryIcon(name: String, key: String = ""): androidx.compose.ui.graphics.v
 }
 
 private fun parseColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }
-    .getOrDefault(MmPaletteLightIncome.copy(alpha = 0.85f))
+    .getOrDefault(Color(0xFFD45D43))
