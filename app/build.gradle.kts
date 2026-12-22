@@ -106,6 +106,34 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+// Fetch Robolectric's android-all jars through Gradle so unit tests run offline and do not
+// depend on a runtime Maven download that can fail on CI with a transient IOException.
+val robolectricSdk33 = configurations.create("robolectricSdk33") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+val robolectricSdk23 = configurations.create("robolectricSdk23") {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+}
+
+dependencies {
+    robolectricSdk33("org.robolectric:android-all-instrumented:13-robolectric-9030017-i7")
+    robolectricSdk23("org.robolectric:android-all-instrumented:6.0.1_r3-robolectric-r1-i7")
+}
+
+val prepareRobolectricDeps = tasks.register<Sync>("prepareRobolectricDeps") {
+    from(robolectricSdk33)
+    from(robolectricSdk23)
+    into(layout.buildDirectory.dir("robolectric-deps"))
+}
+
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricDeps)
+    systemProperty("robolectric.offline", "true")
+    systemProperty("robolectric.dependency.dir", layout.buildDirectory.dir("robolectric-deps").get().asFile.absolutePath)
+}
+
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.documentfile:documentfile:1.0.1")
