@@ -13,12 +13,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
 import com.moneymanager.app.data.local.entity.CategoryEntity
 import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.mmSquircle
@@ -69,6 +75,11 @@ fun CategorySelectionGrid(
         categories.firstOrNull { it.id == selectedCategoryId }
     }
     val selectedIsInactive = selectedCategory != null && !selectedCategory.active
+    val searchBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(imeVisible) {
+        if (imeVisible) searchBringIntoViewRequester.bringIntoView()
+    }
     var query by rememberSaveable { mutableStateOf("") }
     val filteredCategories = remember(activeCategories, query) {
         val q = query.trim()
@@ -144,7 +155,12 @@ fun CategorySelectionGrid(
         }
 
         Spacer(Modifier.height(MmSpacing.md))
-        Box(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MmSpacing.card)
+                .bringIntoViewRequester(searchBringIntoViewRequester)
+        ) {
             MmTextField(
                 value = query,
                 onValueChange = { query = it },
