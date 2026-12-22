@@ -220,7 +220,7 @@ fun AccountsScreen(
                         end = MmSpacing.screen,
                         bottom = LocalDockContentPadding.current.takeIf { it > 0.dp } ?: MmSpacing.xl
                     ),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (shown.isEmpty() && tab != AccountsTab.ALL) {
                         item(key = "accounts-empty") {
@@ -277,7 +277,6 @@ fun AccountsScreen(
                                 modifier = Modifier,
                                 isCreditCard = account.accountType == AccountType.CREDIT_CARD,
                                 editMode = editMode,
-                                showTopDivider = index > 0,
                                 onClick = { onAccountClick(account.id) },
                                 onEdit = {
                                     if (account.accountType == AccountType.CREDIT_CARD) onEditCreditCard(account.id)
@@ -592,7 +591,6 @@ private fun AccountRow(
     account: AccountEntity,
     isCreditCard: Boolean,
     editMode: Boolean,
-    showTopDivider: Boolean = false,
     onClick: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier
@@ -626,19 +624,16 @@ private fun AccountRow(
         else -> MmColors.textSecondary
     }
 
-    Column(modifier.fillMaxWidth()) {
-        if (showTopDivider) {
-            Divider(
-                modifier = Modifier.padding(start = 58.dp, end = MmSpacing.screen),
-                color = MmColors.outline.copy(alpha = 0.28f),
-                thickness = 0.65.dp
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth()
-                .clip(mmSquircle(16.dp))
+    // Each account is its own compact raised tile: a neutral charcoal surface with a restrained
+    // rim in dark mode, a clean white tile on the warm canvas in light mode. The account-type
+    // colour stays on the fallback icon badge only, never on the whole tile.
+    Row(
+            modifier = modifier.fillMaxWidth()
+                .clip(mmSquircle(20.dp))
+                .background(MmColors.accountTile)
+                .border(0.8.dp, MmColors.accountTileBorder, mmSquircle(20.dp))
                 .pressableClick(onClick = if (editMode) onEdit else onClick)
-                .padding(horizontal = MmSpacing.sm, vertical = 13.dp),
+                .padding(horizontal = MmSpacing.md, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MmBankLogo(
@@ -689,7 +684,6 @@ private fun AccountRow(
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Open account", tint = MmColors.textTertiary, modifier = Modifier.size(18.dp))
             }
         }
-    }
 }
 
 @Composable

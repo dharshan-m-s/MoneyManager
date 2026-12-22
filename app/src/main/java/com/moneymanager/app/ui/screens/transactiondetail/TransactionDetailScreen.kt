@@ -143,7 +143,7 @@ fun TransactionDetailScreen(
                         ?: txn.rawCategoryName?.takeIf { it.isNotBlank() }
                         ?: "Transaction"
                     val categoryName = state.category?.name ?: txn.rawCategoryName?.takeIf { it.isNotBlank() }
-                    val tint = mmCategoryTint(categoryName ?: title)
+                    val tint = mmCategoryTint(categoryName ?: title, state.category?.colorHex)
                     val whenText = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy • hh:mm a")
                         .format(Instant.ofEpochMilli(txn.occurredAtEpochMillis).atZone(ZoneId.of("Asia/Kolkata")))
                     val accountName = state.account?.let { it.nickname.ifBlank { it.institutionName } }
@@ -177,7 +177,13 @@ fun TransactionDetailScreen(
                             },
                             categoryVisual = state.category,
                             fallbackIcon = categoryIcon(categoryName ?: title, state.category?.iconKey.orEmpty()),
-                            tint = tint
+                            tint = tint,
+                            heroGradient = when (displayClass) {
+                                TransactionDisplayClass.INCOME -> MmColors.heroIncomeGradient
+                                TransactionDisplayClass.EXPENSE -> MmColors.heroExpenseGradient
+                                TransactionDisplayClass.TRANSFER, TransactionDisplayClass.REFUND -> MmColors.heroTransferGradient
+                                TransactionDisplayClass.NOT_A_SPEND -> MmColors.heroNeutralGradient
+                            }
                         )
 
                         val showStatusPills = txn.reimbursable ||
@@ -360,18 +366,19 @@ private fun DetailHero(
     statusTint: Color,
     categoryVisual: com.moneymanager.app.data.local.entity.CategoryEntity?,
     fallbackIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: Color
+    tint: Color,
+    heroGradient: List<Color>
 ) {
+    // The hero carries the transaction identity: a deep semantic gradient (teal income, rose
+    // expense, ocean transfer/refund, warm graphite not-a-spend) with white content. Supporting
+    // cards below stay neutral and readable.
+    val heroShape = mmSquircle(32.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(horizontal = MmSpacing.screen, vertical = MmSpacing.md)
-            .background(
-                Brush.verticalGradient(listOf(MmColors.surfaceElevated, MmColors.surfaceContainer)),
-                mmSquircle(32.dp)
-            )
-            .clip(mmSquircle(32.dp))
-            .border(1.dp, tint.copy(alpha = 0.30f), mmSquircle(32.dp))
+            .clip(heroShape)
+            .background(Brush.linearGradient(heroGradient))
             .revealOnAppear(index = 0)
             .padding(horizontal = MmSpacing.xl, vertical = MmSpacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -379,35 +386,46 @@ private fun DetailHero(
         if (categoryVisual != null) {
             CategoryVisual(categoryVisual, size = 60.dp)
         } else {
-            MmIconBadge(icon = fallbackIcon, tint = tint, size = 60.dp)
+            MmIconBadge(
+                icon = fallbackIcon,
+                tint = Color.White,
+                backgroundColor = Color.White.copy(alpha = 0.18f),
+                size = 60.dp
+            )
         }
         Spacer(Modifier.height(MmSpacing.md))
         Text(
             title,
             style = MmType.screenTitle,
-            color = MmColors.textPrimary,
+            color = Color.White,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
         categoryName?.takeIf { it.isNotBlank() }?.let {
             Spacer(Modifier.height(2.dp))
-            Text(it, style = MmType.caption, color = MmColors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                it,
+                style = MmType.caption,
+                color = Color.White.copy(alpha = 0.86f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         Spacer(Modifier.height(MmSpacing.lg))
         MmAnimatedAmount(
             value = amount.abs().minorUnits,
             formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
             style = MmType.amountHero,
-            color = amountColor
+            color = Color.White
         )
         Spacer(Modifier.height(MmSpacing.sm))
-        MmPill(statusLabel, tint = statusTint, filled = true)
+        MmPill(statusLabel, tint = Color.White, filled = true)
         Spacer(Modifier.height(MmSpacing.md))
         Text(
             whenText,
             style = MmType.caption,
-            color = MmColors.textSecondary,
+            color = Color.White.copy(alpha = 0.86f),
             textAlign = TextAlign.Center
         )
     }

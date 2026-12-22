@@ -138,8 +138,11 @@ fun AddTransactionScreen(
         state.isIncome -> "MONEY IN"
         else -> "MONEY OUT"
     }
+    // Refunds follow the same ocean-blue identity as the transaction row and detail hero; they
+    // are money back on a card, never ordinary income.
     val directionTint = when {
-        isCardRefund || state.isIncome -> MmColors.income
+        isCardRefund -> MmColors.transfer
+        state.isIncome -> MmColors.income
         else -> MmColors.expense
     }
     val directionIcon = if (isCardRefund || state.isIncome) {
@@ -291,7 +294,7 @@ fun AddTransactionScreen(
                             .fillMaxWidth()
                             .clip(mmSquircle(20.dp))
                             .background(if (isCardRefund) {
-                                MmColors.income.copy(alpha = 0.07f)
+                                MmColors.transferContainer
                             } else {
                                 MmColors.surfaceContainer
                             })
@@ -300,7 +303,7 @@ fun AddTransactionScreen(
                     ) {
                         MmIconBadge(
                             icon = Icons.Filled.CreditCard,
-                            tint = if (isCardRefund) MmColors.income else MmColors.expense,
+                            tint = if (isCardRefund) MmColors.transfer else MmColors.expense,
                             size = 38.dp
                         )
                         Spacer(Modifier.width(MmSpacing.md))

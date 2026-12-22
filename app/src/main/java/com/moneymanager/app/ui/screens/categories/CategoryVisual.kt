@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.moneymanager.app.data.local.entity.CategoryEntity
+import com.moneymanager.app.ui.components.mmCategoryTint
 import com.moneymanager.app.ui.theme.MmColors
 
 @Composable
@@ -82,16 +83,21 @@ fun CategoryVisual(
     size: Dp = 52.dp,
 ) {
     val image = rememberImageBitmap(category.imageUri)
-    val tint = parseColor(category.colorHex)
+    // One stable colour per category: stored palette hex (or name hash), mapped per mode.
+    val tint = mmCategoryTint(category.name, category.colorHex)
     val shape = mmSquircle(18.dp)
     val isLight = MaterialTheme.colors.isLight
+    // Balanced two-mode treatment. Light: soft tinted surface with a deeper same-hue icon.
+    // Dark: richer tonal surface (not a fully saturated neon block) with the bright hue as icon.
+    val surface = if (isLight) tint.copy(alpha = MmColors.categorySurfaceAlpha)
+        else androidx.compose.ui.graphics.lerp(MmColors.surfaceContainerHigh, tint, MmColors.categorySurfaceAlpha)
+    val iconTint = if (isLight) androidx.compose.ui.graphics.lerp(tint, Color.Black, 0.28f) else tint
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            // Light: pleasant tinted pastel-like tile; Dark: rich saturated jewel-tone tile.
-            .background(if (isLight) tint.copy(alpha = 0.22f) else tint)
-            .border(1.dp, if (isLight) tint.copy(alpha = 0.28f) else Color.Transparent, shape),
+            .background(surface)
+            .border(1.dp, tint.copy(alpha = MmColors.categoryBorderAlpha), shape),
         contentAlignment = Alignment.Center
     ) {
         if (image != null) {
@@ -105,8 +111,7 @@ fun CategoryVisual(
             Icon(
                 imageVector = categoryIcon(category.name, category.iconKey),
                 contentDescription = category.name,
-                // Crisp tinted icon on light pastel; crisp white icon on dark jewel/tinted tile.
-                tint = if (isLight) tint else Color.White,
+                tint = iconTint,
                 modifier = Modifier.size(size * .48f)
             )
         }
@@ -196,4 +201,3 @@ fun categoryIcon(name: String, key: String = ""): androidx.compose.ui.graphics.v
     }
 }
 
-private fun parseColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(Color(0xFF8C7355))

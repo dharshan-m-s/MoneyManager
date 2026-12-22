@@ -44,14 +44,42 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Stable category tint, derived from the name so the same category keeps its colour everywhere.
+ * Stable category tint. A stored palette colour wins; otherwise the name selects a palette slot.
+ * The same category therefore gets the same colour in the picker, the transaction row, the
+ * summary and the detail screen, and the light palette maps to its dark counterpart in dark mode.
  */
 @Composable
-fun mmCategoryTint(seed: String?): Color {
+fun mmCategoryTint(seed: String?, colorHex: String? = null): Color {
+    val parsed = parseCategoryHex(colorHex)
+    if (parsed != null) return mmModeCategoryColor(parsed)
     val palette = MmColors.categoryPalette
     val key = seed.orEmpty().ifBlank { "transaction" }
     val index = (key.lowercase().hashCode().let { if (it < 0) -it else it }) % palette.size
     return palette[index]
+}
+
+/** Category colour from a stored hex value, mapped into the active mode's palette. */
+@Composable
+fun mmCategoryColorFromHex(hex: String?): Color {
+    val parsed = parseCategoryHex(hex)
+    return if (parsed != null) mmModeCategoryColor(parsed) else mmCategoryTint(null)
+}
+
+private fun parseCategoryHex(hex: String?): Color? = runCatching {
+    hex?.takeIf { it.isNotBlank() }?.let { Color(android.graphics.Color.parseColor(it.trim())) }
+}.getOrNull()
+
+/** Pairs each light palette value with its dark counterpart so a category keeps its hue. */
+@Composable
+internal fun mmModeCategoryColor(color: Color): Color {
+    val light = androidx.compose.material.MaterialTheme.colors.isLight
+    val lightIndex = com.moneymanager.app.ui.theme.CategoryLight.indexOf(color)
+    val darkIndex = com.moneymanager.app.ui.theme.CategoryDark.indexOf(color)
+    return when {
+        light && darkIndex >= 0 -> com.moneymanager.app.ui.theme.CategoryLight[darkIndex]
+        !light && lightIndex >= 0 -> com.moneymanager.app.ui.theme.CategoryDark[lightIndex]
+        else -> color
+    }
 }
 
 internal fun mmDisplayTitle(txn: TransactionEntity): String =
@@ -149,7 +177,7 @@ fun MmTransactionRow(
             "Transfer from $transferCounterpartName"
         else -> mmDisplayTitle(txn)
     }
-    val tint = category?.let { mmCategoryTint(it.name) } ?: mmCategoryTint(txn.rawCategoryName ?: title)
+    val tint = mmCategoryTint(category?.name ?: txn.rawCategoryName ?: title, category?.colorHex)
     val icon = when {
         isTransfer -> Icons.Filled.Link
         else -> categoryIcon(category?.name ?: txn.rawCategoryName ?: title, category?.iconKey.orEmpty())

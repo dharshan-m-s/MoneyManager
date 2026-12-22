@@ -113,20 +113,20 @@ private val DarkMenu = MmMenuColors(
     // backdrop and one that can keep the identical dark material.
     fill = MmMenuFillDark,
     rim = Color.White.copy(alpha = 0.04f),
-    label = Color(0xFFF7F3EE),
-    secondaryLabel = Color(0xFFBDB5AB),
-    separator = Color(0xFF373330),
+    label = com.moneymanager.app.ui.theme.DarkTextPrimary,
+    secondaryLabel = com.moneymanager.app.ui.theme.DarkTextSecondary,
+    separator = com.moneymanager.app.ui.theme.AmoledOutline,
     pressed = Color.White.copy(alpha = 0.06f),
 )
 
 private val LightMenu = MmMenuColors(
     dark = false,
-    fill = Color(0xFFFFFFFF),
+    fill = com.moneymanager.app.ui.theme.LightSurface,
     rim = Color.Black.copy(alpha = 0.07f),
-    label = Color(0xFF201B16),
-    secondaryLabel = Color(0xFF6D635A),
-    separator = Color(0xFFF0E9E0),
-    pressed = Color(0xFFF3EEE6),
+    label = com.moneymanager.app.ui.theme.LightTextPrimary,
+    secondaryLabel = com.moneymanager.app.ui.theme.LightTextSecondary,
+    separator = com.moneymanager.app.ui.theme.LightOutlineVariant,
+    pressed = com.moneymanager.app.ui.theme.LightSurfaceContainer,
 )
 
 @Composable

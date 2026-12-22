@@ -380,5 +380,6 @@ fun CategoryEditorScreen(
     }
 }
 
+@Composable
 private fun categorySwatch(hex: String): Color =
-    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF8C7355))
+    com.moneymanager.app.ui.components.mmCategoryColorFromHex(hex)

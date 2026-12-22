@@ -260,7 +260,8 @@ fun MmPrimaryButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val view = LocalView.current
-    val glow = MmColors.accentFill
+    // Second gradient stop: the theme's fill-end emerald, white-text safe in both modes.
+    val glow = MmColors.brandFillEnd
     Box(
         modifier = modifier
             .pressScale(interactionSource, enabled = enabled)

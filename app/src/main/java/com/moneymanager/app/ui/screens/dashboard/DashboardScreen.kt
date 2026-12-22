@@ -821,7 +821,7 @@ private fun BudgetCard(
                     .fillMaxWidth()
                     .clip(mmSquircle(MmSpacing.radiusRow))
                     // Warm amber wash: budgets keep one distinct colour identity everywhere.
-                    .background(MmColors.budget.copy(alpha = if (isLight) 0.10f else 0.18f))
+                    .background(MmColors.budgetContainer)
                     .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
             ) {
                 Column(Modifier.weight(1f)) {

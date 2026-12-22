@@ -116,10 +116,12 @@ fun BudgetScreen(
         ) {
             MmCard(
                 contentPadding = PaddingValues(MmSpacing.xl),
-                backgroundColor = MmColors.surfaceElevated
+                // Soft amber wash carries the budget feature identity; progress states below use
+                // their own semantic colours (teal on track, amber near limit, rose over).
+                backgroundColor = MmColors.budgetContainer
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    MmIconBadge(icon = Icons.Filled.MonetizationOn, tint = statusColor, size = 46.dp)
+                    MmIconBadge(icon = Icons.Filled.MonetizationOn, tint = MmColors.budget, size = 46.dp)
                     Spacer(Modifier.width(MmSpacing.md))
                     Column(Modifier.weight(1f)) {
                         Text(

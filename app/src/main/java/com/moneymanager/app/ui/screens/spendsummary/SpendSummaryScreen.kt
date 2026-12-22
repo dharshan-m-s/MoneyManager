@@ -492,7 +492,7 @@ private fun SpendDonutChart(
 ) {
     val positiveRows = rows.filter { it.total > 0L }
     val ringTotal = positiveRows.sumOf { it.total }.coerceAtLeast(1L)
-    val rowColors = positiveRows.map { parseColor(it.colorHex) }
+    val rowColors = positiveRows.map { categoryColor(it.colorHex) }
     val reveal = remember(rows, total) { Animatable(0f) }
 
     LaunchedEffect(rows, total) {
@@ -770,7 +770,7 @@ private fun SpendCategoryRowCompact(
     fraction: Float,
     onClick: () -> Unit
 ) {
-    val color = parseColor(row.colorHex)
+    val color = categoryColor(row.colorHex)
     val isCredit = row.total < 0L
     Row(
         Modifier
@@ -841,9 +841,7 @@ private fun SpendCategoryRowCompact(
     }
 }
 
+/** Same category colour as the picker, row and detail screen, mapped for the active mode. */
 @Composable
-private fun parseColor(hex: String): Color = try {
-    Color(android.graphics.Color.parseColor(hex))
-} catch (_: Exception) {
-    MmColors.outline
-}
+private fun categoryColor(hex: String): Color =
+    com.moneymanager.app.ui.components.mmCategoryColorFromHex(hex)

@@ -113,7 +113,11 @@ internal fun mmGlassRefractionAmountDp(): Float = LENS_AMOUNT * LENS_MAX_DP
  * dark tints stay close to the page and let the blurred backdrop carry the material.
  */
 @Composable
-internal fun glassThemeTint(): Color = if (MaterialTheme.colors.isLight) Color(0xFFF4F6FA) else Color(0xFF080A0F)
+internal fun glassThemeTint(): Color = if (MaterialTheme.colors.isLight) {
+    com.moneymanager.app.ui.theme.LightBackground
+} else {
+    com.moneymanager.app.ui.theme.AmoledBackground
+}
 
 /**
  * A white sheen is what sells glass in light mode but washes a dark page out. Dark and AMOLED
