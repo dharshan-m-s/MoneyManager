@@ -623,28 +623,12 @@ private fun AccountRow(
         AccountType.LOAN -> MmColors.rose
         else -> MmColors.textSecondary
     }
-    val isBankAccount = account.accountType == AccountType.BANK
-
-    Column(
-        modifier = if (isBankAccount) {
-            modifier.fillMaxWidth().background(MmColors.background)
-        } else {
-            modifier.fillMaxWidth()
-                .clip(mmSquircle(20.dp))
-                .background(MmColors.accountTile)
-                .border(0.8.dp, MmColors.accountTileBorder, mmSquircle(20.dp))
-                .pressableClick(onClick = if (editMode) onEdit else onClick)
-                .padding(horizontal = MmSpacing.md, vertical = 12.dp)
-        }
-    ) {
+    // All account types share one flat, line-separated row treatment.
+    Column(modifier.fillMaxWidth()) {
         Row(
-            modifier = if (isBankAccount) {
-                Modifier.fillMaxWidth()
-                    .pressableClick(onClick = if (editMode) onEdit else onClick)
-                    .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md)
-            } else {
-                Modifier.fillMaxWidth()
-            },
+            modifier = Modifier.fillMaxWidth()
+                .pressableClick(onClick = if (editMode) onEdit else onClick)
+                .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             MmBankLogo(
@@ -695,7 +679,7 @@ private fun AccountRow(
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Open account", tint = MmColors.textTertiary, modifier = Modifier.size(18.dp))
             }
         }
-        if (isBankAccount && showDivider) {
+        if (showDivider) {
             Box(
                 Modifier.fillMaxWidth()
                     .padding(start = 58.dp, end = MmSpacing.lg)
