@@ -15,11 +15,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneymanager.app.ui.components.MmSquircleShape
 
-// Balanced multicolour finance identity: warm neutral foundations, green primary action, and a
-// coordinated accent family (amber, coral, teal, ocean blue, mint, cyan, rose) where each feature
-// keeps its own identity. Semantic financial colours (income/expense/transfer/investment/warning) stay
-// fixed and separate from the decorative palette. Tokens are intentional per mode, never
-// mechanical inversions: light is warm and airy, dark is AMOLED-rich and saturated.
+// Multi-colour finance identity, rebuilt for true AMOLED black:
+//  - Canvas: pure #000000 in dark mode, with warm charcoal surfaces layered above it.
+//  - Brand/action: cobalt, reserved for primary controls, focus and active selection. Green is no
+//    longer the default accent; it carries positive meaning only (income, success, savings).
+//  - Supporting accents (amber, coral, teal, ocean, cyan, mint, rose) each keep a distinct feature
+//    role, and financial semantics stay fixed across every screen.
+//  - Light mode is a separate warm, airy design, not an inversion of dark.
 
 // ---------------------------------------------------------------------------------------------
 // Light mode
@@ -33,107 +35,110 @@ internal val LightOutlineVariant = Color(0xFFF0E9E0)
 internal val LightTextPrimary = Color(0xFF201B16)
 internal val LightTextSecondary = Color(0xFF6D635A)
 internal val LightTextTertiary = Color(0xFF73695E)        // 4.9:1 on the warm canvas
-internal val LightSelected = Color(0xFFE3F2E9)            // green wash for selected states
+internal val LightSelected = Color(0xFFE4EAFA)            // cobalt wash for selected states
 internal val LightDisabled = Color(0xFFA79E93)
 internal val LightSwitchTrackOff = Color(0xFFDED5C9)
 internal val LightAccountTile = Color(0xFFFFFFFF)          // compact account tile (white on warm canvas)
 internal val LightAccountTileBorder = Color(0xFFE6DCD0)
 
 // ---------------------------------------------------------------------------------------------
-// Dark mode (AMOLED charcoal foundation + vivid accents)
+// Dark mode (true AMOLED black canvas + warm charcoal hierarchy)
 // ---------------------------------------------------------------------------------------------
-internal val AmoledBackground = Color(0xFF080708)        // main canvas (true near-black)
-internal val AmoledSurface = Color(0xFF161311)           // primary surface (warm charcoal)
-internal val AmoledSurfaceContainer = Color(0xFF1D1917)  // between primary/elevated
-internal val AmoledSurfaceContainerHigh = Color(0xFF26211E) // elevated surface
-internal val AmoledOutline = Color(0xFF373330)            // border
-internal val AmoledOutlineVariant = Color(0xFF2A2624)
-// Compact account tile: a subtle step above the primary surface, with a restrained rim.
-internal val AmoledAccountTile = Color(0xFF191614)
-internal val AmoledAccountTileBorder = Color(0xFF2C2825)
-internal val AmoledDisabled = Color(0xFF8C847C)
-internal val AmoledSwitchTrackOff = Color(0xFF413B37)
-internal val DarkTextPrimary = Color(0xFFF7F3EE)
-internal val DarkTextSecondary = Color(0xFFBDB5AB)
+internal val AmoledBackground = Color(0xFF000000)        // main canvas: pure AMOLED black
+internal val AmoledSurface = Color(0xFF141310)           // primary card / surface
+internal val AmoledSurfaceContainer = Color(0xFF1C1A16)  // standard raised surface
+internal val AmoledSurfaceContainerHigh = Color(0xFF25221D) // higher elevated surface
+internal val AmoledSurfaceStrong = Color(0xFF2B2721)     // strongest neutral container
+internal val AmoledOutline = Color(0xFF38332C)            // subtle border
+internal val AmoledOutlineVariant = Color(0xFF29251F)     // very subtle border
+// Compact account tile: one quiet step above the canvas, with a restrained rim.
+internal val AmoledAccountTile = Color(0xFF181613)
+internal val AmoledAccountTileBorder = Color(0xFF29251F)
+internal val AmoledDisabled = Color(0xFFA39B90)
+internal val AmoledSwitchTrackOff = Color(0xFF3A352F)
+internal val DarkTextPrimary = Color(0xFFF4F0E9)
+internal val DarkTextSecondary = Color(0xFFC4BCB2)
 
 // ---------------------------------------------------------------------------------------------
-// Brand + supporting accents (fixed; never user-selectable)
+// Brand/action + supporting accents (fixed; never user-selectable)
 // ---------------------------------------------------------------------------------------------
-internal val BrandLight = Color(0xFF137A4B)              // emerald green foreground (5.4:1 on white)
-internal val BrandDark = Color(0xFF4ADE80)               // vivid green foreground (10.6:1 on charcoal)
-// Filled primary control: in dark mode a deep emerald carries white text comfortably, so the
-// bright accent stays reserved for text, icons and strokes instead of a harsh neon block.
-internal val BrandFillLight = BrandLight
-internal val BrandFillDark = Color(0xFF0E7A4C)           // 5.4:1 with white text
-internal val BrandFillDarkEnd = Color(0xFF12855C)        // gradient end, 4.6:1 with white text
-internal val BrandSecondaryLight = Color(0xFFB87510)      // deep amber companion
+// Cobalt is the primary action identity. It only paints controls that need primary emphasis
+// (buttons, FAB, switch, focus, active selection), never charts, categories or feature cards.
+internal val BrandLight = Color(0xFF2B4BC8)              // cobalt foreground
+internal val BrandDark = Color(0xFF8AA8FF)               // bright cobalt foreground on charcoal
+internal val BrandFillLight = Color(0xFF2B4BC8)         // filled primary control start
+internal val BrandFillEndLight = Color(0xFF1F3EA8)       // filled primary control end
+internal val BrandFillDark = Color(0xFF1D3F9E)           // deep cobalt fill start, white-text safe
+internal val BrandFillDarkEnd = Color(0xFF2650BC)        // deep cobalt fill end, white-text safe
+internal val BrandSecondaryLight = Color(0xFFB87510)     // warm companion for secondary highlights
 internal val BrandSecondaryDark = Color(0xFFFFC05A)
-internal val BrandPressedLight = Color(0xFF0F5F3A)
-internal val BrandPressedDark = Color(0xFF6FEB9C)
-internal val BrandSubtleLight = Color(0xFFE3F2E9)
-internal val BrandSubtleAmoled = Color(0xFF12301F)
+internal val BrandPressedLight = Color(0xFF1C388F)
+internal val BrandPressedDark = Color(0xFFA9BFFF)
+internal val BrandSubtleLight = Color(0xFFE5EAFA)        // cobalt wash
+internal val BrandSubtleAmoled = Color(0xFF131E3A)       // deep cobalt wash on black
 
 // Light accent foregrounds are chosen to stay text-safe (>= 4.5:1 on white) so the same token
 // can carry an icon, a label or a chart mark without a separate text variant.
-internal val CoralLight = Color(0xFFC04932)              // 5.0:1 on white
-internal val CoralDark = Color(0xFFFF795F)
-internal val AmberLight = Color(0xFF9E640A)              // budget accent, 4.9:1 on white
+internal val CoralLight = Color(0xFFC04932)
+internal val CoralDark = Color(0xFFFF826A)
+internal val AmberLight = Color(0xFF9E640A)              // budget/gold accent
 internal val AmberDark = Color(0xFFFFC05A)
-internal val TealLight = Color(0xFF157568)               // 5.6:1 on white
-internal val TealDark = Color(0xFF32C6A4)
-internal val OceanLight = Color(0xFF2F6FD0)              // 4.9:1 on white
-internal val OceanDark = Color(0xFF559AFF)
-internal val CyanLight = Color(0xFF15738C)               // 5.4:1 on white
-internal val CyanDark = Color(0xFF48C9E5)
-internal val MintLight = Color(0xFF1E7F54)               // 5.0:1 on white
-internal val MintDark = Color(0xFF65D99C)
+internal val TealLight = Color(0xFF157568)
+internal val TealDark = Color(0xFF3DD4B0)
+internal val OceanLight = Color(0xFF1479B8)              // ocean blue, distinct from cobalt
+internal val OceanDark = Color(0xFF4FB6F0)
+internal val CyanLight = Color(0xFF15738C)
+internal val CyanDark = Color(0xFF52D3EA)
+internal val MintLight = Color(0xFF1E7F54)
+internal val MintDark = Color(0xFF6ADDA2)
 internal val RoseLight = Color(0xFFC2476F)
-internal val RoseDark = Color(0xFFF07EAA)
+internal val RoseDark = Color(0xFFF582AB)
 
 /** Foregrounds on filled brand/semantic surfaces. Both modes fill primary controls deep. */
 internal val OnBrandLight = Color(0xFFFFFFFF)
 internal val OnBrandDark = Color(0xFFFFFFFF)
 
 // Financial semantics (consistent meaning across the app)
-internal val IncomeLight = Color(0xFF0F766E)             // teal for money in (never the brand)
-internal val IncomeDark = Color(0xFF48D9A8)
-internal val ExpenseLight = Color(0xFFC2476F)            // rose for money out (never the brand)
-internal val ExpenseDark = Color(0xFFF07EAA)
-internal val TransferLight = Color(0xFF2F6FD0)           // ocean blue for transfers
-internal val TransferDark = Color(0xFF559AFF)
-internal val WarningLight = Color(0xFF9A5D06)            // amber, text-safe on light surfaces (5.3:1)
+internal val IncomeLight = Color(0xFF0E7C66)             // teal-emerald: money in, success
+internal val IncomeDark = Color(0xFF3FD9A6)
+internal val ExpenseLight = Color(0xFFC2476F)            // rose/coral: money out
+internal val ExpenseDark = Color(0xFFF582AB)
+internal val TransferLight = Color(0xFF1479B8)           // ocean blue: transfers and refunds
+internal val TransferDark = Color(0xFF4FB6F0)
+internal val WarningLight = Color(0xFF9A5D06)            // amber: caution, nearing a limit
 internal val WarningDark = Color(0xFFFFC05A)
-internal val InvestmentLight = Color(0xFF176E85)         // deep cyan for investments
-internal val InvestmentDark = Color(0xFF48C9E5)
+internal val InvestmentLight = Color(0xFF15738C)         // cyan: investments
+internal val InvestmentDark = Color(0xFF52D3EA)
+internal val DestructiveLight = Color(0xFFB3261E)        // red: critical / destructive actions only
+internal val DestructiveDark = Color(0xFFFF7A70)
 
 // Selected-chip / active-navigation wash in dark mode.
 internal val AmoledSelected = BrandSubtleAmoled
 
 // Budget feature container (soft amber wash behind budget summary cards).
 internal val BudgetContainerLight = Color(0xFFFBF3E4)
-internal val BudgetContainerDark = Color(0xFF241C10)
+internal val BudgetContainerDark = Color(0xFF221A0D)
 
 internal val SwitchEnabledLight = BrandLight
 internal val SwitchEnabledDark = BrandDark
 
-// The floating Add orb keeps a deep cobalt fill (white glyph stays legible).
-internal val AddOrbFillLight = BrandLight
-// Deep emerald rather than the bright dark-mode accent: the orb keeps a white glyph.
-internal val AddOrbFillAmoled = Color(0xFF15794F)
+// The floating Add orb keeps the deep cobalt fill (white glyph stays legible).
+internal val AddOrbFillLight = BrandFillLight
+internal val AddOrbFillAmoled = Color(0xFF1D3F9E)
 internal val OnAddOrb = Color(0xFFFFFFFF)
 
 /** Non-composable fallbacks for issuerless institution card artwork. */
-internal val BankArtworkFallback = listOf(Color(0xFF1B4494), OceanLight, Color(0xFF12306B))
-internal val BankWalletFallback = listOf(Color(0xFF0E6A5D), TealLight, Color(0xFF0A4C43))
+internal val BankArtworkFallback = listOf(Color(0xFF0F3A6E), OceanLight, Color(0xFF0A2850))
+internal val BankWalletFallback = listOf(Color(0xFF0B5568), CyanLight, Color(0xFF083D4C))
 
-/** Chart series palette (deliberate multi-series, distinct in both modes). */
+/** Chart series palette: varied and distinguishable in both modes, never green-dominated. */
 internal val ChartSeriesLight = OceanLight
 internal val ChartSeriesDark = OceanDark
 internal val ChartPaletteLight = listOf(
-    OceanLight, CoralLight, AmberLight, TealLight, CyanLight, RoseLight, MintLight
+    OceanLight, CoralLight, AmberLight, CyanLight, RoseLight, MintLight, TealLight
 )
 internal val ChartPaletteDark = listOf(
-    OceanDark, CoralDark, AmberDark, TealDark, CyanDark, RoseDark, MintDark
+    OceanDark, CoralDark, AmberDark, CyanDark, RoseDark, MintDark, TealDark
 )
 
 // ---------------------------------------------------------------------------------------------
@@ -171,7 +176,7 @@ internal val CategoryDark = listOf(
 
 // Legacy alias: old top bars paint this and then draw white glyphs on it. Kept a deep warm
 // charcoal so white content stays readable in both modes.
-val MMGreenDark: Color = Color(0xFF2B211C)
+val MMGreenDark: Color = Color(0xFF2B2721)
 val MMWhite: Color = Color(0xFFFFFFFF)
 
 object MmColors {
@@ -189,6 +194,7 @@ object MmColors {
     val surface: Color @Composable get() = if (light) LightSurface else AmoledSurface
     val surfaceContainer: Color @Composable get() = if (light) LightSurfaceContainer else AmoledSurfaceContainer
     val surfaceContainerHigh: Color @Composable get() = if (light) LightSurfaceContainerHigh else AmoledSurfaceContainerHigh
+    val surfaceStrong: Color @Composable get() = if (light) LightSurfaceContainerHigh else AmoledSurfaceStrong
     val surfaceMuted: Color @Composable get() = surfaceContainer
     val surfaceElevated: Color @Composable get() = surfaceContainerHigh
 
@@ -213,8 +219,8 @@ object MmColors {
     val brandSubtle: Color @Composable get() = if (light) BrandSubtleLight else BrandSubtleAmoled
     /** Filled primary control fill start. */
     val brandFill: Color @Composable get() = if (light) BrandFillLight else BrandFillDark
-    /** Filled primary control gradient end (lighter emerald, still white-text safe). */
-    val brandFillEnd: Color @Composable get() = if (light) BrandPressedLight else BrandFillDarkEnd
+    /** Filled primary control gradient end (slightly deeper cobalt, still white-text safe). */
+    val brandFillEnd: Color @Composable get() = if (light) BrandFillEndLight else BrandFillDarkEnd
     val onBrand: Color @Composable get() = if (light) OnBrandLight else OnBrandDark
     val selection: Color @Composable get() = brandSubtle
     val onBrandContainer: Color @Composable get() = brand
@@ -247,7 +253,8 @@ object MmColors {
     val positive: Color @Composable get() = income
     val negative: Color @Composable get() = expense
     val success: Color @Composable get() = income
-    val destructive: Color @Composable get() = expense
+    /** Red for destructive and critical actions only, never ordinary spending decoration. */
+    val destructive: Color @Composable get() = if (light) DestructiveLight else DestructiveDark
     val switchEnabled: Color @Composable get() = if (light) SwitchEnabledLight else SwitchEnabledDark
     val switchTrackOff: Color @Composable get() = if (light) LightSwitchTrackOff else AmoledSwitchTrackOff
     val addOrbFill: Color @Composable get() = if (light) AddOrbFillLight else AddOrbFillAmoled
@@ -261,6 +268,7 @@ object MmColors {
     val warningContainer: Color @Composable get() = warning.copy(alpha = if (light) 0.10f else 0.16f)
     val investmentContainer: Color @Composable get() = investment.copy(alpha = if (light) 0.09f else 0.16f)
     val budgetContainer: Color @Composable get() = if (light) BudgetContainerLight else BudgetContainerDark
+    val destructiveContainer: Color @Composable get() = destructive.copy(alpha = if (light) 0.09f else 0.16f)
     val notSpendContainer: Color @Composable get() = surfaceContainer
 
     // ---- Account list tiles -----------------------------------------------------------------
@@ -269,85 +277,106 @@ object MmColors {
 
     // ---- Category visuals -------------------------------------------------------------------
     /** Wash strength for category tiles: soft in light, richer tonal surface in dark. */
-    val categorySurfaceAlpha: Float @Composable get() = if (light) 0.16f else 0.24f
+    val categorySurfaceAlpha: Float @Composable get() = if (light) 0.16f else 0.26f
     /** Category tile edge strength; light draws a tinted hairline, dark a faint luminous rim. */
-    val categoryBorderAlpha: Float @Composable get() = if (light) 0.30f else 0.34f
+    val categoryBorderAlpha: Float @Composable get() = if (light) 0.30f else 0.38f
 
     // ---- Charts -----------------------------------------------------------------------------
     val chartSeries: Color @Composable get() = if (light) ChartSeriesLight else ChartSeriesDark
     val chartPalette: List<Color> @Composable get() = if (light) ChartPaletteLight else ChartPaletteDark
 
     // ---- Gradients --------------------------------------------------------------------------
-    /** Hero: green to teal to deep ocean, white-text safe in both modes. */
-    // Dark hero stays deep emerald-to-teal: rich, not a bright luminous block on AMOLED.
+    // Each gradient has one visual purpose and its own stops. No alias collapses them together.
+    /** Dashboard balance hero: deep ocean to blue to cyan-teal, white-text safe in both modes. */
     val heroGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0A5C39), Color(0xFF0F7A56), Color(0xFF0C5F73))
+        listOf(Color(0xFF0A3466), Color(0xFF0E5A86), Color(0xFF0C6B75))
     } else {
-        listOf(Color(0xFF0A5335), Color(0xFF0E6B4A), Color(0xFF0A5364))
+        listOf(Color(0xFF08284C), Color(0xFF0B4563), Color(0xFF0A5C63))
     }
     /** Transaction-detail heroes: one deep gradient per financial class, white-text safe. */
     val heroIncomeGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0B5F55), Color(0xFF0F7A6C), Color(0xFF0A4F4C))
+        listOf(Color(0xFF0A5A50), Color(0xFF0E7668), Color(0xFF084A45))
     } else {
-        listOf(Color(0xFF0C6B5F), Color(0xFF11877A), Color(0xFF0A5750))
+        listOf(Color(0xFF0A5A50), Color(0xFF0F7264), Color(0xFF074641))
     }
     val heroExpenseGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF8E2C48), Color(0xFFB23A5C), Color(0xFF7A2339))
+        listOf(Color(0xFF8A2B46), Color(0xFFB2395C), Color(0xFF781F36))
     } else {
-        listOf(Color(0xFF9E3352), Color(0xFFBE4468), Color(0xFF832944))
+        listOf(Color(0xFF8E2E4B), Color(0xFFB43E64), Color(0xFF751F3B))
     }
     val heroTransferGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF1B3F86), Color(0xFF2A5FBF), Color(0xFF16326B))
+        listOf(Color(0xFF124B7E), Color(0xFF196A9E), Color(0xFF0E3A66))
     } else {
-        listOf(Color(0xFF224C9E), Color(0xFF326CD4), Color(0xFF1A3C7D))
+        listOf(Color(0xFF123F68), Color(0xFF1A6A9A), Color(0xFF0D2E50))
     }
     val heroNeutralGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF3E3833), Color(0xFF4E463F), Color(0xFF35302C))
     } else {
-        listOf(Color(0xFF3A3430), Color(0xFF49413B), Color(0xFF2E2925))
+        listOf(Color(0xFF2A2725), Color(0xFF3A3632), Color(0xFF201E1C))
     }
-    /** Savings / "safe to spend" identity: warm amber to coral, white-text safe in both modes. */
+    /** Savings / goal / safe-to-spend identity: warm amber to coral, white-text safe. */
     val secondaryGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFFA85B0E), Color(0xFFC25526), Color(0xFF8E3A1B))
     } else {
-        listOf(Color(0xFFB5651A), Color(0xFFC25526), Color(0xFF8E3A1B))
+        listOf(Color(0xFFA85414), Color(0xFFBF5324), Color(0xFF7E3216))
     }
-    val brandGradient: List<Color> @Composable get() = heroGradient
-    val glassHeroGradient: List<Color> @Composable get() = heroGradient
-    val cardHeaderGradient: List<Color> @Composable get() = heroGradient
+    /** Primary brand statement surfaces (cobalt), separate from the dashboard hero. */
+    val brandGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF1C3A96), Color(0xFF2B4BC8), Color(0xFF162E7A))
+    } else {
+        listOf(Color(0xFF152C78), Color(0xFF2242B0), Color(0xFF101F55))
+    }
+    /** Glass hero: cooler ocean-cyan tint for glass panels that carry a hero amount. */
+    val glassHeroGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF0C2F5E), Color(0xFF114F78), Color(0xFF0D6570))
+    } else {
+        listOf(Color(0xFF071F3E), Color(0xFF0A3A56), Color(0xFF0A545C))
+    }
+    /** Card detail header: deep slate-cobalt, quieter than the balance hero. */
+    val cardHeaderGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF1A2F63), Color(0xFF24468E), Color(0xFF152449))
+    } else {
+        listOf(Color(0xFF14244C), Color(0xFF1D3B78), Color(0xFF0F1A38))
+    }
     val glassChromeGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFFFFFFFF), LightSurfaceContainer, LightSurfaceContainerHigh)
     } else {
         listOf(AmoledSurfaceContainerHigh, AmoledSurface, AmoledSurfaceContainer)
     }
-    /** Distinct account-type card identities: ocean credit, teal debit, warm prepaid. */
+    /** Distinct account-type card identities: ocean credit, teal debit, amber prepaid. */
     val creditCardGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF1B4494), Color(0xFF2F6FD0), Color(0xFF12306B))
+        listOf(Color(0xFF163D82), Color(0xFF1C5AA6), Color(0xFF102C60))
     } else {
-        listOf(Color(0xFF20488F), Color(0xFF3A78D8), Color(0xFF122E5F))
+        listOf(Color(0xFF16356B), Color(0xFF1F5BA8), Color(0xFF0E2348))
     }
     val debitCardGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0E6A5D), Color(0xFF1F8F80), Color(0xFF0A4C43))
+        listOf(Color(0xFF0D5F55), Color(0xFF136E63), Color(0xFF0A473F))
     } else {
-        listOf(Color(0xFF116E60), Color(0xFF27A795), Color(0xFF0A4C43))
+        listOf(Color(0xFF0F5C52), Color(0xFF177869), Color(0xFF083B35))
     }
     val prepaidCardGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFFB93B24), Color(0xFFC25526), Color(0xFF8E4E1B))
+        listOf(Color(0xFFA6420E), Color(0xFFB34E18), Color(0xFF7E3A12))
     } else {
-        listOf(Color(0xFFC2492C), Color(0xFFD26A2C), Color(0xFF8E4E1B))
+        listOf(Color(0xFF9C4212), Color(0xFFB04E18), Color(0xFF743410))
     }
-    val walletArtworkGradient: List<Color> @Composable get() = debitCardGradient
-    val investmentArtworkGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0C6B4C), Color(0xFF2E9E6B), Color(0xFF07472F))
+    /** Wallet artwork: cyan, keeping it distinct from the teal debit card. */
+    val walletArtworkGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF0B5568), Color(0xFF15768C), Color(0xFF083D4C))
     } else {
-        listOf(Color(0xFF0F7050), Color(0xFF34A878), Color(0xFF07472F))
+        listOf(Color(0xFF0C4A5C), Color(0xFF146A7F), Color(0xFF073542))
+    }
+    /** Investment artwork: mint-green growth identity. */
+    val investmentArtworkGradient: List<Color> @Composable get() = if (light) {
+        listOf(Color(0xFF0D5F45), Color(0xFF16705A), Color(0xFF083F2E))
+    } else {
+        listOf(Color(0xFF0E5B43), Color(0xFF197A5E), Color(0xFF073829))
     }
     val loanArtworkGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF8A5A12), Color(0xFFA66A0E), Color(0xFF5F3D08))
+        listOf(Color(0xFF8A5A12), Color(0xFF9A600C), Color(0xFF5F3D08))
     } else {
-        listOf(Color(0xFF9A6514), Color(0xFFB87B12), Color(0xFF5F3D08))
+        listOf(Color(0xFF9A6514), Color(0xFF9E670F), Color(0xFF5F3D08))
     }
-    /** Neutral fallback for issuerless bank artwork, kept inside the cobalt/navy identity. */
+    /** Fallback for issuerless bank artwork, inside the ocean identity. */
     val bankArtworkFallbackGradient: List<Color> @Composable get() = BankArtworkFallback
     val bankWalletFallbackGradient: List<Color> @Composable get() = BankWalletFallback
 

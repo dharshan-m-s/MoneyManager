@@ -88,6 +88,7 @@ class DashboardSnapshotStore private constructor(
             recentTransactions = parseTransactions(snapshot.recentTransactionsJson),
             topCategoryTotals = parseCategoryTotals(snapshot.topCategoryTotalsJson),
             categoryNames = parseCategoryNames(snapshot.categoryNamesJson),
+            categoryColors = parseCategoryColors(snapshot.categoryColorsJson),
             hasAnyData = snapshot.hasAnyData
         )
     }.onFailure { Timber.w(it, "Could not restore dashboard snapshot") }.getOrNull()
@@ -118,6 +119,9 @@ class DashboardSnapshotStore private constructor(
                 topCategoryTotalsJson = gson.toJson(state.topCategoryTotals),
                 categoryNamesJson = JsonObject().apply {
                     state.categoryNames.forEach { (id, name) -> addProperty(id.toString(), name) }
+                }.toString(),
+                categoryColorsJson = JsonObject().apply {
+                    state.categoryColors.forEach { (id, hex) -> addProperty(id.toString(), hex) }
                 }.toString(),
                 hasAnyData = state.hasAnyData
             )
@@ -151,6 +155,12 @@ class DashboardSnapshotStore private constructor(
         }
     }.onFailure { Timber.w(it, "Could not parse cached category names") }.getOrDefault(emptyMap())
 
+    private fun parseCategoryColors(json: String?): Map<Long, String> = runCatching {
+        gson.fromJson(json, JsonObject::class.java).entrySet().associate { entry ->
+            entry.key.toLong() to entry.value.asString
+        }
+    }.onFailure { Timber.w(it, "Could not parse cached category colors") }.getOrDefault(emptyMap())
+
     private data class Snapshot(
         val version: Int = VERSION,
         val periodKey: String = "",
@@ -171,6 +181,7 @@ class DashboardSnapshotStore private constructor(
         val recentTransactionsJson: String? = null,
         val topCategoryTotalsJson: String? = null,
         val categoryNamesJson: String? = null,
+        val categoryColorsJson: String? = null,
         val hasAnyData: Boolean = false
     )
 

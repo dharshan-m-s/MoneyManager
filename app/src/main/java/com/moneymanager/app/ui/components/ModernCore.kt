@@ -763,8 +763,8 @@ fun MmErrorState(
     ) {
         MmIconBadge(
             icon = Icons.Filled.Close,
-            tint = MmColors.expense,
-            backgroundColor = MmColors.expense.copy(alpha = MmColors.badgeSurfaceAlpha),
+            tint = MmColors.destructive,
+            backgroundColor = MmColors.destructive.copy(alpha = MmColors.badgeSurfaceAlpha),
             size = 52.dp
         )
         Text(message, style = MmType.body, color = MmColors.textSecondary, textAlign = TextAlign.Center)

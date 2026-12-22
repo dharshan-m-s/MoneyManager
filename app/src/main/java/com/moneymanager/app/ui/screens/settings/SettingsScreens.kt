@@ -366,7 +366,7 @@ private fun AppearancePreview(
             sub = com.moneymanager.app.ui.theme.DarkTextSecondary,
             income = com.moneymanager.app.ui.theme.IncomeDark,
             expense = com.moneymanager.app.ui.theme.ExpenseDark,
-            brand = com.moneymanager.app.ui.theme.BrandDark
+            transfer = com.moneymanager.app.ui.theme.TransferDark
         )
     } else {
         AppearancePreviewPalette(
@@ -378,7 +378,7 @@ private fun AppearancePreview(
             sub = com.moneymanager.app.ui.theme.LightTextSecondary,
             income = com.moneymanager.app.ui.theme.IncomeLight,
             expense = com.moneymanager.app.ui.theme.ExpenseLight,
-            brand = com.moneymanager.app.ui.theme.BrandLight
+            transfer = com.moneymanager.app.ui.theme.TransferLight
         )
     }
     val shape = mmSquircle(24.dp)
@@ -427,7 +427,7 @@ private fun AppearancePreview(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PreviewAmountChip("Income", preview.income)
                 PreviewAmountChip("Spent", preview.expense)
-                PreviewAmountChip("Transfer", preview.brand)
+                PreviewAmountChip("Transfer", preview.transfer)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -461,7 +461,7 @@ private data class AppearancePreviewPalette(
     val sub: Color,
     val income: Color,
     val expense: Color,
-    val brand: Color
+    val transfer: Color
 )
 
 @Composable
@@ -981,7 +981,7 @@ fun SettingsScreen(
                     Text(
                         "Backup files are unencrypted. Anyone with access to the folder can read your financial data.",
                         style = MmType.caption,
-                        color = MmColors.expense
+                        color = MmColors.warning
                     )
                 }
 

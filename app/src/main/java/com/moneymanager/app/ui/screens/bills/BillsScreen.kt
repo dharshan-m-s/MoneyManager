@@ -820,7 +820,7 @@ private fun BillCard(
         statusColor = MmColors.income
     } else if (partial) {
         statusText = "Partly paid"
-        statusColor = if (overdue) MmColors.expense else MmColors.warning
+        statusColor = if (overdue) MmColors.destructive else MmColors.warning
     } else if (next != null) {
         statusText = when {
             overdue -> if (daysUntilDue == -1L) "Overdue by 1 day" else "Overdue by ${-daysUntilDue} days"
@@ -828,7 +828,7 @@ private fun BillCard(
             daysUntilDue == 1L -> "Due tomorrow"
             else -> "Due in $daysUntilDue days"
         }
-        statusColor = if (overdue) MmColors.expense else MmColors.warning
+        statusColor = if (overdue) MmColors.destructive else MmColors.warning
     } else {
         statusText = "No bill due"
         statusColor = MmColors.textSecondary
@@ -861,7 +861,7 @@ private fun BillCard(
             .then(
                 if (overdue) Modifier.border(
                     width = 1.5.dp,
-                    color = MmColors.expense.copy(alpha = 0.45f),
+                    color = MmColors.destructive.copy(alpha = 0.45f),
                     shape = mmSquircle(MmSpacing.radiusCard)
                 ) else Modifier
             ),
@@ -871,7 +871,7 @@ private fun BillCard(
             com.moneymanager.app.ui.components.FinanceArtwork(
                 kind = "bill_${row.bill.billerType.name.lowercase()}",
                 tint = when {
-                    overdue -> MmColors.expense
+                    overdue -> MmColors.destructive
                     paid -> MmColors.income
                     else -> MmColors.warning
                 },
@@ -929,7 +929,7 @@ private fun BillCard(
                     MoneyFormat.rupeesNoDecimals(Money(amountRemainingMinor)),
                     style = MmType.amountRow,
                     color = when {
-                        overdue -> MmColors.expense
+                        overdue -> MmColors.destructive
                         paid -> MmColors.income
                         else -> MmColors.textPrimary
                     }
@@ -965,7 +965,7 @@ private fun BillCard(
                 com.moneymanager.app.ui.components.FinanceArtwork(
                     kind = "bill_${row.bill.billerType.name.lowercase()}",
                     tint = when {
-                        overdue -> MmColors.expense
+                        overdue -> MmColors.destructive
                         paid -> MmColors.income
                         else -> MmColors.warning
                     },
@@ -994,7 +994,7 @@ private fun BillCard(
                         MoneyFormat.rupeesNoDecimals(Money(amountRemainingMinor)),
                         style = MmType.amountRow,
                         color = when {
-                            overdue -> MmColors.expense
+                            overdue -> MmColors.destructive
                             paid -> MmColors.income
                             else -> MmColors.textPrimary
                         }

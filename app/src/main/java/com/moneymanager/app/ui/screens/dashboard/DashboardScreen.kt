@@ -299,6 +299,7 @@ fun DashboardScreen(
                         SpendingBreakdown(
                             rows = state.topCategoryTotals,
                             categoryNames = state.categoryNames,
+                            categoryColors = state.categoryColors,
                             monthSpend = state.monthSpend
                         )
                     }
@@ -537,10 +538,10 @@ private fun CircleAction(
 }
 
 /**
- * The balance hero: a rich green-to-teal brand card carrying the only number that matters at a
- * glance, with the balance-visibility control and the real breakdown affordance. White text and
- * icons stay readable on the deep gradient in both modes. The decorative card art is a pure
- * Canvas illustration (no data).
+ * The balance hero: a deep ocean-to-blue-to-cyan gradient card carrying the one number that
+ * matters at a glance, with the balance-visibility control and the real breakdown affordance.
+ * White text and icons stay readable on every stop in both modes. The decorative card art is a
+ * pure Canvas illustration (no data).
  */
 @Composable
 private fun BalanceHeroCard(
@@ -905,11 +906,12 @@ private fun BudgetCard(
 private fun SpendingBreakdown(
     rows: List<CategoryTotal>,
     categoryNames: Map<Long, String>,
+    categoryColors: Map<Long, String> = emptyMap(),
     monthSpend: Money
 ) {
     val segments = rows.map { row ->
         val name = categoryNames[row.categoryId] ?: "Uncategorised"
-        Triple(mmCategoryTint(name), row.total, name)
+        Triple(mmCategoryTint(name, categoryColors[row.categoryId]), row.total, name)
     }
     val positiveSegments = segments.filter { it.second > 0L }
     val categoryTotal = positiveSegments.sumOf { it.second }

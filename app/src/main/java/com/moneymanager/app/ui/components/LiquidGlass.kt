@@ -116,7 +116,8 @@ internal fun mmGlassRefractionAmountDp(): Float = LENS_AMOUNT * LENS_MAX_DP
 internal fun glassThemeTint(): Color = if (MaterialTheme.colors.isLight) {
     com.moneymanager.app.ui.theme.LightBackground
 } else {
-    com.moneymanager.app.ui.theme.AmoledBackground
+    // A warm charcoal tint keeps glass panels visible as layered surfaces on pure black.
+    com.moneymanager.app.ui.theme.AmoledSurfaceContainer
 }
 
 /**

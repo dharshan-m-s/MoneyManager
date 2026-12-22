@@ -48,6 +48,8 @@ data class DashboardUiState(
     val topCategoryTotals: List<CategoryTotal> = emptyList(),
     /** Category id → display name, so breakdowns can label rows instead of showing bare amounts. */
     val categoryNames: Map<Long, String> = emptyMap(),
+    /** Category id → stored palette hex, so the dashboard donut matches the category tile. */
+    val categoryColors: Map<Long, String> = emptyMap(),
     val hasAnyData: Boolean = false
 )
 
@@ -176,6 +178,7 @@ class DashboardViewModel @Inject constructor(
             accounts = accounts,
             topCategoryTotals = categoryTotals.take(5),
             categoryNames = categories.associate { it.id to it.name },
+            categoryColors = categories.associate { it.id to it.colorHex },
             hasAnyData = recent.isNotEmpty() || accounts.any { FinancialSummary.isIncluded(it) } ||
                 loanBalance != 0L
         )

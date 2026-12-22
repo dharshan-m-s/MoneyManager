@@ -130,7 +130,7 @@ fun MmDialog(
                     if (icon != null) {
                         MmIconBadge(
                             icon = icon,
-                            tint = if (destructive) MmColors.expense else MmColors.accent,
+                            tint = if (destructive) MmColors.destructive else MmColors.accent,
                             size = 44.dp
                         )
                         Spacer(Modifier.height(MmSpacing.md))
@@ -184,7 +184,7 @@ private fun DialogAction(
     loading: Boolean = false
 ) {
     val fill = when {
-        destructive -> MmColors.expense
+        destructive -> MmColors.destructive
         primary -> MmColors.accentFill
         else -> Color.Transparent
     }

@@ -277,7 +277,7 @@ fun TransactionDetailScreen(
                             text = "Delete transaction",
                             onClick = { showDeleteConfirm = true },
                             modifier = Modifier.fillMaxWidth(),
-                            contentColor = MmColors.expense
+                            contentColor = MmColors.destructive
                         )
                     }
                 }
