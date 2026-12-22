@@ -277,6 +277,7 @@ fun AccountsScreen(
                                 modifier = Modifier,
                                 isCreditCard = account.accountType == AccountType.CREDIT_CARD,
                                 editMode = editMode,
+                                showDivider = index < shown.lastIndex,
                                 onClick = { onAccountClick(account.id) },
                                 onEdit = {
                                     if (account.accountType == AccountType.CREDIT_CARD) onEditCreditCard(account.id)
@@ -593,7 +594,8 @@ private fun AccountRow(
     editMode: Boolean,
     onClick: () -> Unit,
     onEdit: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDivider: Boolean = true
 ) {
     val amount = if (isCreditCard) account.outstandingMinorUnits ?: 0L else account.currentBalanceMinorUnits
     val subtitle = when {
@@ -611,8 +613,6 @@ private fun AccountRow(
         masked?.takeIf { it.isNotBlank() },
         subtitle
     ).joinToString(" · ")
-    // Account-type identity stays consistent everywhere: ocean bank, coral credit, teal debit,
-    // amber prepaid, cyan cash/wallet, mint investment, rose loan.
     val tint = when (account.accountType) {
         AccountType.BANK -> MmColors.ocean
         AccountType.CREDIT_CARD -> MmColors.coral
@@ -623,17 +623,28 @@ private fun AccountRow(
         AccountType.LOAN -> MmColors.rose
         else -> MmColors.textSecondary
     }
+    val isBankAccount = account.accountType == AccountType.BANK
 
-    // Each account is its own compact raised tile: a neutral charcoal surface with a restrained
-    // rim in dark mode, a clean white tile on the warm canvas in light mode. The account-type
-    // colour stays on the fallback icon badge only, never on the whole tile.
-    Row(
-            modifier = modifier.fillMaxWidth()
+    Column(
+        modifier = if (isBankAccount) {
+            modifier.fillMaxWidth().background(MmColors.background)
+        } else {
+            modifier.fillMaxWidth()
                 .clip(mmSquircle(20.dp))
                 .background(MmColors.accountTile)
                 .border(0.8.dp, MmColors.accountTileBorder, mmSquircle(20.dp))
                 .pressableClick(onClick = if (editMode) onEdit else onClick)
-                .padding(horizontal = MmSpacing.md, vertical = 12.dp),
+                .padding(horizontal = MmSpacing.md, vertical = 12.dp)
+        }
+    ) {
+        Row(
+            modifier = if (isBankAccount) {
+                Modifier.fillMaxWidth()
+                    .pressableClick(onClick = if (editMode) onEdit else onClick)
+                    .padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md)
+            } else {
+                Modifier.fillMaxWidth()
+            },
             verticalAlignment = Alignment.CenterVertically
         ) {
             MmBankLogo(
@@ -684,6 +695,15 @@ private fun AccountRow(
                 Icon(Icons.Filled.ChevronRight, contentDescription = "Open account", tint = MmColors.textTertiary, modifier = Modifier.size(18.dp))
             }
         }
+        if (isBankAccount && showDivider) {
+            Box(
+                Modifier.fillMaxWidth()
+                    .padding(start = 58.dp, end = MmSpacing.lg)
+                    .height(1.dp)
+                    .background(MmColors.divider)
+            )
+        }
+    }
 }
 
 @Composable
