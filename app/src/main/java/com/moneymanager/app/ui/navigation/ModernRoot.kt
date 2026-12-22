@@ -65,6 +65,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.moneymanager.app.ui.navigation.Destination
@@ -544,7 +545,7 @@ fun ModernRoot() {
                         return@ModernMorePopover
                     }
                     navController.navigate(destination.route) {
-                        popUpTo(Destination.Dashboard.route) { saveState = true }
+                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
@@ -627,7 +628,7 @@ fun ModernRoot() {
                         return@ModernDock
                     }
                     navController.navigate(route) {
-                        popUpTo(Destination.Dashboard.route) {
+                        popUpTo(navController.graph.findStartDestination().id) {
                             saveState = true
                         }
                         launchSingleTop = true
