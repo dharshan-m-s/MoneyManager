@@ -13,12 +13,13 @@ import com.moneymanager.app.domain.model.TxnSubType
  * agree without loading account context.
  *
  * Rules, in order:
- *  1. A linked/card-bill/transfer-in/transfer-out row is a [TRANSFER] — never spending or income.
- *  2. A row explicitly excluded from statistics is [NOT_A_SPEND] — rendered in the ordinary theme
+ *  1. Principal movements are single-account balance events, not user-to-user transfers.
+ *  2. Genuine linked/card-bill/transfer rows are [TRANSFER] — never spending or income.
+ *  3. A row explicitly excluded from statistics is [NOT_A_SPEND] — rendered in the ordinary theme
  *     foreground and counted as neither spending nor income.
- *  3. Refund/reversal kinds are [REFUND] — money returning, not income.
- *  4. Explicit income/expense subtypes and kinds decide the money direction.
- *  5. Reimbursements, cash-forward reconciliation markers and unknown source values are
+ *  4. Refund/reversal kinds are [REFUND] — money returning, not income.
+ *  5. Explicit income/expense subtypes and kinds decide the money direction.
+ *  6. Reimbursements, cash-forward reconciliation markers and unknown source values are
  *     [NOT_A_SPEND]. They preserve their imported fields but do not distort totals.
  *
  * The classifier never changes txnSubType/txnKind/amounts/balances. It is a presentation and
@@ -51,15 +52,21 @@ object TransactionDisplayClassifier {
         linkedTransfer: Boolean = false,
         reportingClassOverride: String? = null
     ): TransactionDisplayClass {
-        if (linkedTransfer ||
-            subType == TxnSubType.TRANSFER_IN ||
-            subType == TxnSubType.TRANSFER_OUT ||
-            kind == TxnKind.CC_BILL_PAYMENT ||
-            kind == TxnKind.LOAN_DISBURSEMENT ||
+        // These use TRANSFER_IN/OUT only to express their ledger balance effect. They are
+        // single-account principal movements, not transfers between two user accounts.
+        if (kind == TxnKind.LOAN_DISBURSEMENT ||
             kind == TxnKind.LOAN_REPAYMENT ||
             kind == TxnKind.INVESTMENT_CONTRIBUTION ||
             kind == TxnKind.INVESTMENT_WITHDRAWAL ||
             kind == TxnKind.STORED_VALUE_TOPUP
+        ) {
+            return TransactionDisplayClass.NOT_A_SPEND
+        }
+
+        if (linkedTransfer ||
+            subType == TxnSubType.TRANSFER_IN ||
+            subType == TxnSubType.TRANSFER_OUT ||
+            kind == TxnKind.CC_BILL_PAYMENT
         ) {
             return TransactionDisplayClass.TRANSFER
         }

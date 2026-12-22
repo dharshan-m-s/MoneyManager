@@ -91,6 +91,18 @@ object ImportClassifier {
             return ok(ImportClassification.REFUND)
         }
 
+        // Investment/loan principal and stored-value top-ups are single-account balance
+        // movements. Their transfer subtype is a ledger implementation detail, not a transfer
+        // classification for the import preview or statistics.
+        if (kind == TxnKind.LOAN_DISBURSEMENT ||
+            kind == TxnKind.LOAN_REPAYMENT ||
+            kind == TxnKind.INVESTMENT_CONTRIBUTION ||
+            kind == TxnKind.INVESTMENT_WITHDRAWAL ||
+            kind == TxnKind.STORED_VALUE_TOPUP
+        ) {
+            return ok(ImportClassification.NOT_A_SPEND)
+        }
+
         // A bill payment is an explicit transfer between the paying account and the card, even
         // when the source labels the subtype as an ordinary expense.
         if (kind == TxnKind.CC_BILL_PAYMENT) {
@@ -165,12 +177,12 @@ object ImportClassifier {
         TxnKind.EMI_INSTALLMENT -> ImportClassification.EXPENSE
         TxnKind.CASH_INCOME,
         TxnKind.INTEREST -> ImportClassification.INCOME
-        TxnKind.CC_BILL_PAYMENT,
+        TxnKind.CC_BILL_PAYMENT -> ImportClassification.TRANSFER
         TxnKind.LOAN_DISBURSEMENT,
         TxnKind.LOAN_REPAYMENT,
         TxnKind.INVESTMENT_CONTRIBUTION,
         TxnKind.INVESTMENT_WITHDRAWAL,
-        TxnKind.STORED_VALUE_TOPUP -> ImportClassification.TRANSFER
+        TxnKind.STORED_VALUE_TOPUP -> ImportClassification.NOT_A_SPEND
         TxnKind.CASH_FORWARD,
         TxnKind.RD -> ImportClassification.NOT_A_SPEND
         TxnKind.REFUND_REVERSAL,

@@ -90,10 +90,19 @@ jobs:
               OBJECT_SHA="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${OBJECT_SHA}" --jq '.object.sha')"
             fi
             if [ "$OBJECT_SHA" != "$GITHUB_SHA" ]; then
-              echo "Tag ${TAG} already exists on ${OBJECT_SHA}, not ${GITHUB_SHA}"
-              exit 1
+              # A manually dispatched release may reuse a tag created by an earlier failed
+              # attempt. Move it only when no published release exists; never retarget a
+              # published release or replace its signed assets.
+              if gh release view "$TAG" >/dev/null 2>&1; then
+                echo "Tag ${TAG} belongs to a published release on ${OBJECT_SHA}; refusing to move it"
+                exit 1
+              fi
+              gh api --method PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
+                -f "sha=${GITHUB_SHA}" -F force=true >/dev/null
+              echo "Moved unpublished tag ${TAG} from ${OBJECT_SHA} to ${GITHUB_SHA}"
+            else
+              echo "Using existing tag ${TAG}"
             fi
-            echo "Using existing tag ${TAG}"
           else
             gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
               -f "ref=refs/tags/${TAG}" \

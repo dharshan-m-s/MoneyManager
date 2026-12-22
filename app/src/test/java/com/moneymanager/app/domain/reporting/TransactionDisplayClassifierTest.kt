@@ -39,6 +39,26 @@ class TransactionDisplayClassifierTest {
             TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_OUT, TxnKind.REGULAR)
         )
         assertEquals(
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_IN, TxnKind.INVESTMENT_CONTRIBUTION)
+        )
+        assertEquals(
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_OUT, TxnKind.INVESTMENT_WITHDRAWAL)
+        )
+        assertEquals(
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_IN, TxnKind.LOAN_DISBURSEMENT)
+        )
+        assertEquals(
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_OUT, TxnKind.LOAN_REPAYMENT)
+        )
+        assertEquals(
+            TransactionDisplayClass.NOT_A_SPEND,
+            TransactionDisplayClassifier.classify(TxnSubType.TRANSFER_IN, TxnKind.STORED_VALUE_TOPUP)
+        )
+        assertEquals(
             TransactionDisplayClass.REFUND,
             TransactionDisplayClassifier.classify(TxnSubType.EXPENSE, TxnKind.REFUND_REVERSAL)
         )

@@ -317,7 +317,7 @@ class AccountTypeLifecycleTest {
     }
 
     @Test
-    fun principalMovementsAreTransfersNeverIncomeOrSpend() = runBlocking {
+    fun principalMovementsAreNotSpendsAndNeverBecomeTransfersOrIncome() = runBlocking {
         val cases = listOf(
             Triple(AccountType.LOAN, true, TxnKind.LOAN_DISBURSEMENT),
             Triple(AccountType.LOAN, false, TxnKind.LOAN_REPAYMENT),
@@ -344,7 +344,7 @@ class AccountTypeLifecycleTest {
             val txn = db.transactionDao().findById(txnId)!!
             assertEquals(expectedKind, txn.txnKind)
             assertEquals(if (isIncome) TxnSubType.TRANSFER_IN else TxnSubType.TRANSFER_OUT, txn.txnSubType)
-            assertEquals(TransactionDisplayClass.TRANSFER, TransactionDisplayClassifier.classify(txn))
+            assertEquals(TransactionDisplayClass.NOT_A_SPEND, TransactionDisplayClassifier.classify(txn))
 
             // Even a misleading import correction cannot promote a transfer to spend/income.
             val overridden = txn.copy(reportingClassOverride = if (isIncome) "INCOME" else "EXPENSE")
