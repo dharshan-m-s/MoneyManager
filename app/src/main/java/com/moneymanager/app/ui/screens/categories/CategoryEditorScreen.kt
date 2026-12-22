@@ -381,4 +381,4 @@ fun CategoryEditorScreen(
 }
 
 private fun categorySwatch(hex: String): Color =
-    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF5C6E7B))
+    runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrDefault(Color(0xFF8C7355))

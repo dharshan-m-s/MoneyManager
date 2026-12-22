@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.moneymanager.app.ui.theme.MmColors
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -52,19 +53,19 @@ fun FinanceArtwork(
     // Muted secondary hues drawn from the same restrained family as the category palette.
     // Financial meaning stays in the tint supplied by the caller; this is only decorative.
     val secondary = when {
-        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> Color(0xFF1689C9)
-        normalized.contains("bill_electricity") -> Color(0xFFE8A52C)
-        normalized.contains("bill_water") -> Color(0xFF1689C9)
-        normalized.contains("bill_gas") -> Color(0xFFF06F61)
-        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> Color(0xFF2457D6)
-        normalized.contains("bill_rent") -> Color(0xFFE8A52C)
-        normalized.contains("bill_insurance") -> Color(0xFFDB648C)
-        normalized.contains("bill_loan") -> Color(0xFFE8A52C)
-        normalized.contains("income") -> Color(0xFF159C83)
-        normalized.contains("cash") || normalized.contains("wallet") -> Color(0xFF1689C9)
-        normalized.contains("investment") -> Color(0xFF159C83)
-        normalized.contains("loan") -> Color(0xFFE8A52C)
-        else -> Color(0xFF2457D6)
+        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> MmColors.ocean
+        normalized.contains("bill_electricity") -> MmColors.amber
+        normalized.contains("bill_water") -> MmColors.cyan
+        normalized.contains("bill_gas") -> MmColors.coral
+        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> MmColors.ocean
+        normalized.contains("bill_rent") -> MmColors.amber
+        normalized.contains("bill_insurance") -> MmColors.rose
+        normalized.contains("bill_loan") -> MmColors.amber
+        normalized.contains("income") -> MmColors.mint
+        normalized.contains("cash") || normalized.contains("wallet") -> MmColors.cyan
+        normalized.contains("investment") -> MmColors.teal
+        normalized.contains("loan") -> MmColors.amber
+        else -> MmColors.ocean
     }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {

@@ -88,7 +88,7 @@ fun BudgetScreen(
     val remaining = budget - spendThisMonth
     val progress = if (budget > 0L) (spendThisMonth.toFloat() / budget.toFloat()) else 0f
     val statusColor = when {
-        budget <= 0L -> MmColors.brand
+        budget <= 0L -> MmColors.budget
         progress < 0.75f -> MmColors.income
         progress < 1f -> MmColors.warning
         else -> MmColors.expense
@@ -239,7 +239,7 @@ fun BudgetScreen(
                         )
                         if (budget > 0L) {
                             Spacer(Modifier.padding(start = MmSpacing.md))
-                            MmLegendDot(MmColors.expense)
+                            MmLegendDot(MmColors.budget)
                             Spacer(Modifier.padding(start = 6.dp))
                             Text(
                                 "Budget",

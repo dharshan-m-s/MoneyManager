@@ -196,5 +196,4 @@ fun categoryIcon(name: String, key: String = ""): androidx.compose.ui.graphics.v
     }
 }
 
-private fun parseColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }
-    .getOrDefault(Color(0xFF5C6E7B))
+private fun parseColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(Color(0xFF8C7355))

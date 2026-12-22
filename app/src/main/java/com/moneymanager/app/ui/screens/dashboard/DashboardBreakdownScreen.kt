@@ -523,14 +523,14 @@ private fun BalanceCompositionCard(
 
 @Composable
 private fun accountTypeTint(type: AccountType): androidx.compose.ui.graphics.Color = when (type) {
-    AccountType.BANK -> MmColors.brand
-    AccountType.CREDIT_CARD -> MmColors.textSecondary
-    AccountType.DEBIT_CARD -> MmColors.transfer
-    AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
-    AccountType.CASH, AccountType.WALLET -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
-    AccountType.LOAN -> MmColors.warning
-    AccountType.INVESTMENT -> MmColors.categoryPalette[3 % MmColors.categoryPalette.size]
-    else -> MmColors.brand
+    AccountType.BANK -> MmColors.ocean
+    AccountType.CREDIT_CARD -> MmColors.coral
+    AccountType.DEBIT_CARD -> MmColors.teal
+    AccountType.PREPAID_CARD -> MmColors.amber
+    AccountType.CASH, AccountType.WALLET -> MmColors.cyan
+    AccountType.LOAN -> MmColors.rose
+    AccountType.INVESTMENT -> MmColors.mint
+    else -> MmColors.textSecondary
 }
 
 @Composable

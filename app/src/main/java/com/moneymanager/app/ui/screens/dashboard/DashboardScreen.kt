@@ -537,10 +537,10 @@ private fun CircleAction(
 }
 
 /**
- * The balance hero: a deep graphite card carrying the only number that matters at a glance,
- * with the balance-visibility control and the real breakdown affordance. The surface is
- * deliberately neutral — a faint slate cast and a hairline highlight, never a green wash.
- * The decorative card art is a pure Canvas illustration (no data).
+ * The balance hero: a rich green-to-teal brand card carrying the only number that matters at a
+ * glance, with the balance-visibility control and the real breakdown affordance. White text and
+ * icons stay readable on the deep gradient in both modes. The decorative card art is a pure
+ * Canvas illustration (no data).
  */
 @Composable
 private fun BalanceHeroCard(
@@ -559,16 +559,7 @@ private fun BalanceHeroCard(
             .fillMaxWidth()
             .padding(horizontal = MmSpacing.lg)
             .clip(mmSquircle(32.dp))
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        MmColors.surfaceContainerHigh,
-                        MmColors.surfaceContainer,
-                        MmColors.surface
-                    )
-                )
-            )
-            .border(0.6.dp, MmColors.outline.copy(alpha = 0.28f), mmSquircle(32.dp))
+            .background(Brush.linearGradient(MmColors.heroGradient))
             .pressableClick(onClick = onOpenBreakdown)
             .testTag("dashboard.balance")
     ) {
@@ -578,8 +569,8 @@ private fun BalanceHeroCard(
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            MmColors.brand.copy(alpha = 0.10f),
-                            MmColors.brand.copy(alpha = 0.03f),
+                            Color.White.copy(alpha = 0.16f),
+                            Color.White.copy(alpha = 0.04f),
                             Color.Transparent
                         ),
                         center = Offset(320f, 40f),
@@ -587,13 +578,12 @@ private fun BalanceHeroCard(
                     )
                 )
         )
-        val heroBrand = MmColors.brand
         Canvas(Modifier.matchParentSize()) {
             val center = Offset(size.width * 0.87f, size.height * 0.46f)
             rotate(orbitalShift.value, pivot = center) {
                 for (ring in 0..2) {
                     drawArc(
-                        color = heroBrand.copy(alpha = 0.05f + ring * 0.02f),
+                        color = Color.White.copy(alpha = 0.10f + ring * 0.04f),
                         startAngle = 194f,
                         sweepAngle = 138f,
                         useCenter = false,
@@ -603,7 +593,7 @@ private fun BalanceHeroCard(
                     )
                 }
                 drawCircle(
-                    color = heroBrand.copy(alpha = 0.55f),
+                    color = Color.White.copy(alpha = 0.75f),
                     radius = 2.5.dp.toPx(),
                     center = Offset(center.x + size.width * 0.14f, center.y - size.height * 0.22f)
                 )
@@ -614,7 +604,7 @@ private fun BalanceHeroCard(
                 Text(
                     "Total balance",
                     style = MmType.label,
-                    color = MmColors.textSecondary
+                    color = Color.White.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.width(4.dp))
                 Box(
@@ -627,7 +617,7 @@ private fun BalanceHeroCard(
                     Icon(
                         if (hideAmounts) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                         contentDescription = if (hideAmounts) "Show amounts" else "Hide amounts",
-                        tint = MmColors.textSecondary,
+                        tint = Color.White.copy(alpha = 0.9f),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -636,15 +626,15 @@ private fun BalanceHeroCard(
                     Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(MmColors.surfaceContainerHigh.copy(alpha = 0.72f))
-                        .border(1.dp, MmColors.outline.copy(alpha = 0.62f), CircleShape)
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
                         .pressableClick(onClick = onOpenBreakdown),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Filled.ChevronRight,
                         contentDescription = "Open balance breakdown",
-                        tint = MmColors.textSecondary,
+                        tint = Color.White,
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -654,7 +644,7 @@ private fun BalanceHeroCard(
                 Text(
                     "••••••",
                     style = MmType.amountHero,
-                    color = MmColors.textPrimary,
+                    color = Color.White,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -663,7 +653,7 @@ private fun BalanceHeroCard(
                     value = state.netWorth.minorUnits,
                     formatter = { MoneyFormat.rupeesNoDecimals(Money(it)) },
                     style = MmType.amountHero,
-                    color = MmColors.textPrimary
+                    color = Color.White
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -672,7 +662,7 @@ private fun BalanceHeroCard(
                     Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(MmColors.brand)
+                        .background(Color.White)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -683,7 +673,7 @@ private fun BalanceHeroCard(
                         "Net worth across your accounts"
                     },
                     style = MmType.caption,
-                    color = MmColors.textSecondary,
+                    color = Color.White.copy(alpha = 0.86f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -704,9 +694,8 @@ private fun MonthSummaryCards(
     onOpenSpent: () -> Unit,
     onOpenIncome: () -> Unit
 ) {
-    // One neutral surface for the month's two directions instead of two tinted gradient
-    // cards. The figures still open their own breakdown; the dashboard just stops reading as a
-    // wall of competing tiles.
+    // Both directions share one card, but each cell carries its own soft semantic wash
+    // (rose for spend, teal for income) so the month reads as two clear identities.
     MmCard(
         modifier = Modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.md),
         contentPadding = PaddingValues(0.dp)
@@ -750,10 +739,14 @@ private fun MonthSummaryCell(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLight = androidx.compose.material.MaterialTheme.colors.isLight
     Column(
         modifier
+            .padding(4.dp)
+            .clip(mmSquircle(20.dp))
+            .background(tint.copy(alpha = if (isLight) 0.09f else 0.20f))
             .pressableClick(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 15.dp)
+            .padding(horizontal = 13.dp, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -812,10 +805,11 @@ private fun BudgetCard(
     modifier: Modifier = Modifier
 ) {
     MmCard(modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
+        val isLight = androidx.compose.material.MaterialTheme.colors.isLight
         val hasBudget = state.budget.minorUnits > 0L
         val progress = state.budgetProgress
         val ringColor = when {
-            !hasBudget -> MmColors.textTertiary
+            !hasBudget -> MmColors.budget
             progress < 0.75f -> MmColors.income
             progress < 1f -> MmColors.warning
             else -> MmColors.expense
@@ -826,7 +820,8 @@ private fun BudgetCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(mmSquircle(MmSpacing.radiusRow))
-                    .background(MmColors.surfaceMuted)
+                    // Warm amber wash: budgets keep one distinct colour identity everywhere.
+                    .background(MmColors.budget.copy(alpha = if (isLight) 0.10f else 0.18f))
                     .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
             ) {
                 Column(Modifier.weight(1f)) {

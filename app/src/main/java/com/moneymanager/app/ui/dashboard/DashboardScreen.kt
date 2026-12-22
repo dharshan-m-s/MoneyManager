@@ -396,9 +396,9 @@ fun DashboardScreen(
 }
 
 /**
- * The dashboard hero: cobalt brand gradient carrying the month, the net worth and the three
- * headline numbers on translucent tiles. Rounded bottom corners let it sit over the scrolling
- * content below, and white status-bar icons always have contrast on the cobalt.
+ * The dashboard hero: green-to-teal brand gradient carrying the month, the net worth and the
+ * three headline numbers on translucent tiles. Rounded bottom corners let it sit over the
+ * scrolling content below, and white status-bar icons keep contrast on the deep gradient.
  */
 @Composable
 private fun DashboardHero(
@@ -598,7 +598,7 @@ private fun QuickActions(
     ) {
         MmQuickAction(Icons.AutoMirrored.Filled.CallMade, "Add expense", MmColors.expense, onAddExpense, Modifier.weight(1f))
         MmQuickAction(Icons.AutoMirrored.Filled.CallReceived, "Add income", MmColors.income, onAddIncome, Modifier.weight(1f))
-        MmQuickAction(Icons.Filled.AccountBalanceWallet, "Cash", MmColors.accent, onCash, Modifier.weight(1f))
+        MmQuickAction(Icons.Filled.AccountBalanceWallet, "Cash", MmColors.cyan, onCash, Modifier.weight(1f))
         // Recurring destination. The one-time CSV import lives in Settings → Data.
         MmQuickAction(Icons.Filled.Description, "Bills", MmColors.warning, onBills, Modifier.weight(1f))
     }
@@ -616,7 +616,7 @@ private fun BudgetCard(
         val hasBudget = state.budget.minorUnits > 0L
         val progress = state.budgetProgress
         val ringColor = when {
-            !hasBudget -> MmColors.accent
+            !hasBudget -> MmColors.budget
             progress < 0.75f -> MmColors.income
             progress < 1f -> MmColors.warning
             else -> MmColors.expense
@@ -719,7 +719,7 @@ private fun SafeToSpendCard(
     } else {
         "Cash left after ${MoneyFormat.rupeesNoDecimals(state.upcomingBillsTotal)} of scheduled bills"
     }
-    // Deliberate secondary gradient (coral -> amber) on this one supporting card so the cobalt
+    // Deliberate secondary gradient (amber -> coral) on this one supporting card so the green
     // hero remains the primary identity while financial supporting numbers feel expressive.
     MmCard(
         modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm),

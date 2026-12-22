@@ -247,7 +247,7 @@ private const val MM_MENU_SATURATION = 1.25f
  */
 internal const val MM_MENU_DARK_ALPHA = 0.96f
 internal val MmMenuFillLight = Color(0xFFFFFFFF)
-internal val MmMenuFillDark = Color(0xFF202A3A)
+internal val MmMenuFillDark = Color(0xFF26211E)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {

@@ -613,14 +613,17 @@ private fun AccountRow(
         masked?.takeIf { it.isNotBlank() },
         subtitle
     ).joinToString(" · ")
+    // Account-type identity stays consistent everywhere: ocean bank, coral credit, teal debit,
+    // amber prepaid, cyan cash/wallet, mint investment, rose loan.
     val tint = when (account.accountType) {
-        AccountType.BANK -> MmColors.brand
-        AccountType.CREDIT_CARD -> MmColors.textSecondary
-        AccountType.DEBIT_CARD -> MmColors.transfer
-        AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
-        AccountType.CASH -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
-        AccountType.LOAN -> MmColors.warning
-        else -> MmColors.brand
+        AccountType.BANK -> MmColors.ocean
+        AccountType.CREDIT_CARD -> MmColors.coral
+        AccountType.DEBIT_CARD -> MmColors.teal
+        AccountType.PREPAID_CARD -> MmColors.amber
+        AccountType.CASH, AccountType.WALLET -> MmColors.cyan
+        AccountType.INVESTMENT -> MmColors.mint
+        AccountType.LOAN -> MmColors.rose
+        else -> MmColors.textSecondary
     }
 
     Column(modifier.fillMaxWidth()) {
@@ -713,13 +716,14 @@ private fun ModernAllAccountTypesBrowser(
             val count = list.size
             val total = totalMinorForTab(list, AccountsTab.forType(type), inactive = false)
             val tint = when (type) {
-                AccountType.BANK -> MmColors.brand
-                AccountType.CREDIT_CARD -> MmColors.textSecondary
-                AccountType.DEBIT_CARD -> MmColors.transfer
-                AccountType.PREPAID_CARD -> MmColors.categoryPalette[5 % MmColors.categoryPalette.size]
-                AccountType.CASH, AccountType.WALLET -> MmColors.categoryPalette[4 % MmColors.categoryPalette.size]
-                AccountType.LOAN -> MmColors.warning
-                else -> MmColors.brand
+                AccountType.BANK -> MmColors.ocean
+                AccountType.CREDIT_CARD -> MmColors.coral
+                AccountType.DEBIT_CARD -> MmColors.teal
+                AccountType.PREPAID_CARD -> MmColors.amber
+                AccountType.CASH, AccountType.WALLET -> MmColors.cyan
+                AccountType.INVESTMENT -> MmColors.mint
+                AccountType.LOAN -> MmColors.rose
+                else -> MmColors.textSecondary
             }
             Box(
                 modifier = Modifier
