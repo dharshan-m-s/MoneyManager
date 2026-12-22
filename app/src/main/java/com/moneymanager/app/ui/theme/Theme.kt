@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.sp
 import com.moneymanager.app.ui.components.MmSquircleShape
 
 // Colourful finance identity with separate light and AMOLED-dark tuning.
-// Light mode uses porcelain surfaces and crisp ocean actions; dark mode uses true black,
-// layered cool graphite and brighter jewel accents. Financial meanings stay consistent.
+// Dark mode uses a pure-black canvas and strictly neutral charcoal elevation surfaces;
+// green is the brand/action accent, while financial categories keep distinct semantic colours.
 
 // ---------------------------------------------------------------------------------------------
 // Light and AMOLED-dark foundations
@@ -39,34 +39,34 @@ internal val LightAccountTile = Color(0xFFFFFFFF)
 internal val LightAccountTileBorder = Color(0xFFD5E0E8)
 
 internal val AmoledBackground = Color(0xFF000000)
-internal val AmoledSurface = Color(0xFF0D141A)
-internal val AmoledSurfaceContainer = Color(0xFF151F27)
-internal val AmoledSurfaceContainerHigh = Color(0xFF1F2C35)
-internal val AmoledSurfaceStrong = Color(0xFF2B3B46)
-internal val AmoledOutline = Color(0xFF344651)
-internal val AmoledOutlineVariant = Color(0xFF202E37)
-internal val AmoledAccountTile = Color(0xFF121B22)
-internal val AmoledAccountTileBorder = Color(0xFF2A3A45)
-internal val AmoledDisabled = Color(0xFF8B9BA6)
-internal val AmoledSwitchTrackOff = Color(0xFF35434C)
-internal val DarkTextPrimary = Color(0xFFF4F8FA)
-internal val DarkTextSecondary = Color(0xFFB5C3CC)
+internal val AmoledSurface = Color(0xFF101010)
+internal val AmoledSurfaceContainer = Color(0xFF181818)
+internal val AmoledSurfaceContainerHigh = Color(0xFF222222)
+internal val AmoledSurfaceStrong = Color(0xFF2D2D2D)
+internal val AmoledOutline = Color(0xFF383838)
+internal val AmoledOutlineVariant = Color(0xFF262626)
+internal val AmoledAccountTile = Color(0xFF141414)
+internal val AmoledAccountTileBorder = Color(0xFF303030)
+internal val AmoledDisabled = Color(0xFF929292)
+internal val AmoledSwitchTrackOff = Color(0xFF3A3A3A)
+internal val DarkTextPrimary = Color(0xFFF5F5F5)
+internal val DarkTextSecondary = Color(0xFFBDBDBD)
 
 // ---------------------------------------------------------------------------------------------
 // Brand, semantic and feature accents
 // ---------------------------------------------------------------------------------------------
-internal val BrandLight = Color(0xFF126B98)
-internal val BrandDark = Color(0xFF75C8F2)
-internal val BrandFillLight = Color(0xFF087EAC)
-internal val BrandFillEndLight = Color(0xFF075D84)
-internal val BrandFillDark = Color(0xFF126E91)
-internal val BrandFillDarkEnd = Color(0xFF0C4F6B)
-internal val BrandSecondaryLight = Color(0xFFC75A43)
+internal val BrandLight = Color(0xFF388E3C)
+internal val BrandDark = Color(0xFF81C784)
+internal val BrandFillLight = Color(0xFF388E3C)
+internal val BrandFillEndLight = Color(0xFF2E7D32)
+internal val BrandFillDark = Color(0xFF388E3C)
+internal val BrandFillDarkEnd = Color(0xFF2E7D32)
+internal val BrandSecondaryLight = Color(0xFFE07A52)
 internal val BrandSecondaryDark = Color(0xFFFFA17F)
-internal val BrandPressedLight = Color(0xFF075A7F)
-internal val BrandPressedDark = Color(0xFF9ADCF7)
-internal val BrandSubtleLight = Color(0xFFE1F1F7)
-internal val BrandSubtleAmoled = Color(0xFF102B39)
+internal val BrandPressedLight = Color(0xFF2E7D32)
+internal val BrandPressedDark = Color(0xFFA5D6A7)
+internal val BrandSubtleLight = Color(0xFFE8F5E9)
+internal val BrandSubtleAmoled = Color(0xFF142016)
 
 internal val EmeraldLight = Color(0xFF137A59)
 internal val EmeraldDark = Color(0xFF42D7A5)
@@ -105,8 +105,8 @@ internal val BudgetContainerLight = Color(0xFFFFF3DD)
 internal val BudgetContainerDark = Color(0xFF2A2113)
 
 // Soft spring green for enabled toggles; off tracks remain neutral.
-internal val SwitchEnabledLight = Color(0xFF529A65)
-internal val SwitchEnabledDark = Color(0xFF4CB875)
+internal val SwitchEnabledLight = Color(0xFF8BC34A)
+internal val SwitchEnabledDark = Color(0xFF9CCC65)
 
 // A distinct teal identity for the floating Add orb.
 internal val AddOrbFillLight = Color(0xFF078D7C)
@@ -144,7 +144,7 @@ internal val CategoryDark = listOf(
 
 // Legacy alias: old top bars paint this and then draw white glyphs on it. Kept cool graphite
 // so white content stays readable without introducing another warm neutral.
-val MMGreenDark: Color = Color(0xFF2B3540)
+val MMGreenDark: Color = Color(0xFF2B2B2B)
 val MMWhite: Color = Color(0xFFFFFFFF)
 
 object MmColors {
@@ -187,7 +187,7 @@ object MmColors {
     val brandSubtle: Color @Composable get() = if (light) BrandSubtleLight else BrandSubtleAmoled
     /** Filled primary control fill start. */
     val brandFill: Color @Composable get() = if (light) BrandFillLight else BrandFillDark
-    /** Filled primary control gradient end (slightly deeper cobalt, still white-text safe). */
+    /** Filled primary control gradient end (deeper natural green, still white-text safe). */
     val brandFillEnd: Color @Composable get() = if (light) BrandFillEndLight else BrandFillDarkEnd
     val onBrand: Color @Composable get() = if (light) OnBrandLight else OnBrandDark
     val selection: Color @Composable get() = brandSubtle
@@ -255,11 +255,11 @@ object MmColors {
 
     // ---- Gradients --------------------------------------------------------------------------
     // Each gradient has one visual purpose and its own stops. No alias collapses them together.
-    /** Dashboard balance hero: deep ocean to blue to cyan-teal, white-text safe in both modes. */
+    /** Dashboard balance hero: natural green identity, white-text safe in both modes. */
     val heroGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0A3466), Color(0xFF0E5A86), Color(0xFF0C6B75))
+        listOf(Color(0xFF245B32), Color(0xFF347B3D), Color(0xFF1D512B))
     } else {
-        listOf(Color(0xFF08284C), Color(0xFF0B4563), Color(0xFF0A5C63))
+        listOf(Color(0xFF174523), Color(0xFF236331), Color(0xFF12391D))
     }
     /** Transaction-detail heroes: one deep gradient per financial class, white-text safe. */
     val heroIncomeGradient: List<Color> @Composable get() = if (light) {
@@ -278,9 +278,9 @@ object MmColors {
         listOf(Color(0xFF123F68), Color(0xFF1A6A9A), Color(0xFF0D2E50))
     }
     val heroNeutralGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF334C60), Color(0xFF4D687D), Color(0xFF263D50))
+        listOf(Color(0xFF3A3A3A), Color(0xFF505050), Color(0xFF292929))
     } else {
-        listOf(Color(0xFF202F3B), Color(0xFF2D4352), Color(0xFF172631))
+        listOf(Color(0xFF292929), Color(0xFF3A3A3A), Color(0xFF202020))
     }
     /** Savings / goal / safe-to-spend identity: warm amber to coral, white-text safe. */
     val secondaryGradient: List<Color> @Composable get() = if (light) {
@@ -288,23 +288,23 @@ object MmColors {
     } else {
         listOf(Color(0xFFA85414), Color(0xFFBF5324), Color(0xFF7E3216))
     }
-    /** Primary brand statement surfaces (cobalt), separate from the dashboard hero. */
+    /** Primary brand statement surfaces (natural green), separate from the dashboard hero. */
     val brandGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF075C83), Color(0xFF087E9B), Color(0xFF0B477A))
+        listOf(Color(0xFF2E7D32), Color(0xFF43A047), Color(0xFF1B5E20))
     } else {
-        listOf(Color(0xFF0A4A68), Color(0xFF0C637A), Color(0xFF0A385D))
+        listOf(Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF174D1B))
     }
-    /** Glass hero: cooler ocean-cyan tint for glass panels that carry a hero amount. */
+    /** Glass hero: restrained green accent for panels that carry a hero amount. */
     val glassHeroGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF0C2F5E), Color(0xFF114F78), Color(0xFF0D6570))
+        listOf(Color(0xFF1D512B), Color(0xFF2E7040), Color(0xFF164126))
     } else {
-        listOf(Color(0xFF071F3E), Color(0xFF0A3A56), Color(0xFF0A545C))
+        listOf(Color(0xFF153B20), Color(0xFF20552D), Color(0xFF102D18))
     }
-    /** Card detail header: deep slate-cobalt, quieter than the balance hero. */
+    /** Card detail header: neutral charcoal, quieter than the balance hero. */
     val cardHeaderGradient: List<Color> @Composable get() = if (light) {
-        listOf(Color(0xFF153D66), Color(0xFF1C6792), Color(0xFF102C4E))
+        listOf(Color(0xFF333333), Color(0xFF484848), Color(0xFF242424))
     } else {
-        listOf(Color(0xFF123754), Color(0xFF185A7B), Color(0xFF0B263F))
+        listOf(Color(0xFF242424), Color(0xFF363636), Color(0xFF1A1A1A))
     }
     val glassChromeGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFFFFFFFF), LightSurfaceContainer, LightSurfaceContainerHigh)
