@@ -1,6 +1,7 @@
 package com.moneymanager.app.domain.reporting
 
 import com.moneymanager.app.data.local.entity.TransactionEntity
+import com.moneymanager.app.domain.model.TxnKind
 import com.moneymanager.app.domain.model.TxnSubType
 
 /**
@@ -38,8 +39,22 @@ sealed interface TransactionListEntry {
     }
 }
 
+/** Principal movements (investment/loan/top-up) use transfer subtypes for their ledger effect,
+ *  but they are single-sided account events, NOT linked transfer pairs. Never pair or edit them as
+ *  transfers, and never let a "Not a spend" or category choice reclassify them into a transfer. */
+fun isPrincipalMovement(txn: TransactionEntity): Boolean =
+    txn.txnKind == TxnKind.INVESTMENT_CONTRIBUTION ||
+        txn.txnKind == TxnKind.INVESTMENT_WITHDRAWAL ||
+        txn.txnKind == TxnKind.LOAN_DISBURSEMENT ||
+        txn.txnKind == TxnKind.LOAN_REPAYMENT ||
+        txn.txnKind == TxnKind.STORED_VALUE_TOPUP
+
+/** True only for a genuine linked transfer leg (not an investment/loan principal movement). */
 fun isTransferLeg(txn: TransactionEntity): Boolean =
-    txn.txnSubType == TxnSubType.TRANSFER_IN || txn.txnSubType == TxnSubType.TRANSFER_OUT
+    (txn.txnSubType == TxnSubType.TRANSFER_IN || txn.txnSubType == TxnSubType.TRANSFER_OUT) &&
+        !isPrincipalMovement(txn) &&
+        (txn.linkedTransferTransactionId != null ||
+            txn.isCreditCardBillPayment || txn.paysOffAccountId != null)
 
 /**
  * Collapses linked transfer legs into one logical item. Unlinked/legacy transfer rows are kept

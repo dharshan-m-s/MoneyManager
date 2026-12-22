@@ -66,6 +66,7 @@ import com.moneymanager.app.ui.components.MmAnimatedAmount
 import com.moneymanager.app.ui.components.MmBottomSheet
 import com.moneymanager.app.ui.components.MmQuickAction
 import com.moneymanager.app.ui.components.MmCard
+import com.moneymanager.app.ui.components.mmSquircle
 import com.moneymanager.app.ui.components.MmChip
 import com.moneymanager.app.ui.components.MmDateField
 import com.moneymanager.app.ui.components.MmEmptyState
@@ -395,9 +396,9 @@ fun DashboardScreen(
 }
 
 /**
- * The dashboard hero: brand-green gradient carrying the month, the net worth and the three
+ * The dashboard hero: cobalt brand gradient carrying the month, the net worth and the three
  * headline numbers on translucent tiles. Rounded bottom corners let it sit over the scrolling
- * content below, and white status-bar icons always have contrast on the green.
+ * content below, and white status-bar icons always have contrast on the cobalt.
  */
 @Composable
 private fun DashboardHero(
@@ -718,30 +719,43 @@ private fun SafeToSpendCard(
     } else {
         "Cash left after ${MoneyFormat.rupeesNoDecimals(state.upcomingBillsTotal)} of scheduled bills"
     }
-    MmCard(modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MmIconBadge(icon = Icons.Filled.Savings, tint = MmColors.accent)
-            Spacer(Modifier.width(MmSpacing.md))
-            Column(Modifier.weight(1f)) {
-                Text("Safe to spend", style = MmType.caption, color = MmColors.textSecondary)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    if (hideAmounts) "••••••" else MoneyFormat.rupeesNoDecimals(state.safeToSpend),
-                    style = MmType.sectionTitle,
-                    color = MmColors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(caption, style = MmType.caption, color = MmColors.textTertiary)
-            }
-            if (!hasBudget) {
-                IconButton(onClick = onOpenBudget) {
-                    Icon(
-                        Icons.Filled.ChevronRight,
-                        contentDescription = "Set a budget",
-                        tint = MmColors.textSecondary
+    // Deliberate secondary gradient (coral -> amber) on this one supporting card so the cobalt
+    // hero remains the primary identity while financial supporting numbers feel expressive.
+    MmCard(
+        modifier = modifier.padding(horizontal = MmSpacing.lg, vertical = MmSpacing.sm),
+        backgroundColor = Color.Transparent
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(mmSquircle(MmSpacing.radiusCard))
+                .background(Brush.horizontalGradient(MmColors.secondaryGradient))
+                .padding(MmSpacing.card)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                MmIconBadge(icon = Icons.Filled.Savings, tint = MMWhite)
+                Spacer(Modifier.width(MmSpacing.md))
+                Column(Modifier.weight(1f)) {
+                    Text("Safe to spend", style = MmType.caption, color = MMWhite.copy(alpha = 0.86f))
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (hideAmounts) "••••••" else MoneyFormat.rupeesNoDecimals(state.safeToSpend),
+                        style = MmType.sectionTitle,
+                        color = MMWhite,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(Modifier.height(2.dp))
+                    Text(caption, style = MmType.caption, color = MMWhite.copy(alpha = 0.82f))
+                }
+                if (!hasBudget) {
+                    IconButton(onClick = onOpenBudget) {
+                        Icon(
+                            Icons.Filled.ChevronRight,
+                            contentDescription = "Set a budget",
+                            tint = MMWhite
+                        )
+                    }
                 }
             }
         }

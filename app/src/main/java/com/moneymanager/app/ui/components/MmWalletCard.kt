@@ -1,5 +1,6 @@
 package com.moneymanager.app.ui.components
 
+import com.moneymanager.app.ui.theme.MmColors
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -376,9 +377,10 @@ fun MmAccountArtworkCard(account: AccountEntity, modifier: Modifier = Modifier) 
         account.outstandingMinorUnits ?: account.currentBalanceMinorUnits
     } else account.currentBalanceMinorUnits
     val palette = when (account.accountType) {
-        AccountType.WALLET -> listOf(Color(0xFF4A4034), Color(0xFF6B5B48), Color(0xFF2E2822))
-        AccountType.INVESTMENT -> listOf(Color(0xFF33454F), Color(0xFF48626E), Color(0xFF223038))
-        AccountType.LOAN -> listOf(Color(0xFF4B3A22), Color(0xFF7A6440), Color(0xFF362D22))
+        // Distinct account-type identities: cyan wallet, teal investment, amber loan.
+        AccountType.WALLET -> MmColors.walletArtworkGradient
+        AccountType.INVESTMENT -> MmColors.investmentArtworkGradient
+        AccountType.LOAN -> MmColors.loanArtworkGradient
         else -> walletPalette(account.institutionName.ifBlank { account.nickname })
     }
     val shape = mmSquircle(27.dp)
@@ -760,8 +762,7 @@ private fun bankAccountPalette(issuer: String): List<Color> = when {
         listOf(Color(0xFF6C2736), Color(0xFFAD5261), Color(0xFF391D2C))
     issuer.contains("BANK OF BARODA", ignoreCase = true) ->
         listOf(Color(0xFF85431F), Color(0xFFC07A3B), Color(0xFF4A2B22))
-    else ->
-        listOf(Color(0xFF32485D), Color(0xFF5E778B), Color(0xFF1B2D40))
+    else -> com.moneymanager.app.ui.theme.BankArtworkFallback
 }
 
 /** Returns a display-safe last-four value; the original identifier is never returned. */
@@ -782,8 +783,7 @@ private fun walletPalette(issuer: String): List<Color> = when {
         listOf(Color(0xFF3E1E2A), Color(0xFF733B45), Color(0xFF25141F))
     issuer.contains("PNB", ignoreCase = true) || issuer.contains("PUNJAB", ignoreCase = true) ->
         listOf(Color(0xFF3C234E), Color(0xFF704B7E), Color(0xFF21172F))
-    else ->
-        listOf(Color(0xFF27384A), Color(0xFF50677B), Color(0xFF172331))
+    else -> com.moneymanager.app.ui.theme.BankWalletFallback
 }
 
 @Composable

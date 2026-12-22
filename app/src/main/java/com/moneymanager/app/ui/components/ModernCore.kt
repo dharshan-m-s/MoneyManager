@@ -504,7 +504,7 @@ fun MmSectionHeader(
 fun MmIconBadge(
     icon: ImageVector,
     tint: Color = MmColors.accent,
-    backgroundColor: Color = tint.copy(alpha = 0.12f),
+    backgroundColor: Color = tint.copy(alpha = MmColors.badgeSurfaceAlpha),
     size: androidx.compose.ui.unit.Dp = 44.dp,
     modifier: Modifier = Modifier
 ) {
@@ -764,7 +764,7 @@ fun MmErrorState(
         MmIconBadge(
             icon = Icons.Filled.Close,
             tint = MmColors.expense,
-            backgroundColor = MmColors.expense.copy(alpha = 0.10f),
+            backgroundColor = MmColors.expense.copy(alpha = MmColors.badgeSurfaceAlpha),
             size = 52.dp
         )
         Text(message, style = MmType.body, color = MmColors.textSecondary, textAlign = TextAlign.Center)
@@ -1060,7 +1060,7 @@ fun MmQuickAction(
     ) {
         Surface(
             shape = CircleShape,
-            color = tint.copy(alpha = 0.12f),
+            color = tint.copy(alpha = MmColors.badgeSurfaceAlpha),
             border = BorderStroke(1.dp, tint.copy(alpha = 0.25f))
         ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(44.dp).padding(10.dp))

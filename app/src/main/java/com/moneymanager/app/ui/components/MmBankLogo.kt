@@ -108,9 +108,9 @@ fun MmBankLogo(
     // mode, so account list rows never read as bright white squares at night.
     val light = lightPlate || MaterialTheme.colors.isLight
     val plate = if (light) {
-        if (logo != null) Color.White else Color(0xFFF0F2F6)
+        if (logo != null) Color.White else com.moneymanager.app.ui.theme.LightSurfaceContainer
     } else {
-        Color(0xFF1C1C1E)
+        com.moneymanager.app.ui.theme.AmoledSurfaceContainerHigh
     }
     val shape = RoundedCornerShape(9.dp)
     Box(
@@ -149,7 +149,7 @@ fun MmBankLogo(
                 .ifBlank { "BK" }
             Text(
                 initials,
-                color = if (light) Color(0xFF39475C) else Color.White,
+                color = if (light) com.moneymanager.app.ui.theme.LightTextSecondary else Color.White,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.35.sp,

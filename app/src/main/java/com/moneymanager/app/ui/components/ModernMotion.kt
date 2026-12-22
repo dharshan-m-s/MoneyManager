@@ -242,7 +242,7 @@ fun MmSkeleton(
 }
 
 /**
- * The primary action: a solid slate-petrol capsule with a restrained rim highlight. The
+ * The primary action: a solid cobalt capsule with a restrained rim highlight. The
  * highlight is drawn on the surface, so it never occupies its own band or shifts the layout.
  */
 @Composable

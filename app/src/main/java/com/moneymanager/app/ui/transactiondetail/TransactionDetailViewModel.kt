@@ -15,6 +15,7 @@ import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.transfer.TransferFeeMetadata
 import com.moneymanager.app.domain.model.TxnSubType
+import com.moneymanager.app.domain.reporting.isTransferLeg
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -65,16 +66,16 @@ class TransactionDetailViewModel @Inject constructor(
                     val billMarker = runCatching { billDao.findByPaymentTransactionId(txn.id) }.getOrNull()?.let {
                         "Settles a bill payment"
                     }
-                    val isTransferLeg = txn.txnSubType == TxnSubType.TRANSFER_IN || txn.txnSubType == TxnSubType.TRANSFER_OUT
-                    val peer = if (isTransferLeg) txn.linkedTransferTransactionId?.let { transactionDao.findById(it) } else null
+                    val isLinkedTransfer = isTransferLeg(txn)
+                    val peer = if (isLinkedTransfer) txn.linkedTransferTransactionId?.let { transactionDao.findById(it) } else null
                     val outLeg = when {
-                        txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
-                        peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
+                        isLinkedTransfer && txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
+                        isLinkedTransfer && peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
                         else -> null
                     }
                     val inLeg = when {
-                        txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
-                        peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
+                        isLinkedTransfer && txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
+                        isLinkedTransfer && peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
                         else -> null
                     }
                     val transferAmount = outLeg?.let { Money(kotlin.math.abs(it.debitMinorUnits)) }

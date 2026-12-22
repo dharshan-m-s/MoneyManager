@@ -84,12 +84,14 @@ fun CategoryVisual(
     val image = rememberImageBitmap(category.imageUri)
     val tint = parseColor(category.colorHex)
     val shape = mmSquircle(18.dp)
+    val isLight = MaterialTheme.colors.isLight
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(tint.copy(alpha = if (MaterialTheme.colors.isLight) 0.14f else 0.22f))
-            .border(1.dp, tint.copy(alpha = 0.22f), shape),
+            // Light: pleasant tinted pastel-like tile; Dark: rich saturated jewel-tone tile.
+            .background(if (isLight) tint.copy(alpha = 0.22f) else tint)
+            .border(1.dp, if (isLight) tint.copy(alpha = 0.28f) else Color.Transparent, shape),
         contentAlignment = Alignment.Center
     ) {
         if (image != null) {
@@ -103,7 +105,8 @@ fun CategoryVisual(
             Icon(
                 imageVector = categoryIcon(category.name, category.iconKey),
                 contentDescription = category.name,
-                tint = tint,
+                // Crisp tinted icon on light pastel; crisp white icon on dark jewel/tinted tile.
+                tint = if (isLight) tint else Color.White,
                 modifier = Modifier.size(size * .48f)
             )
         }

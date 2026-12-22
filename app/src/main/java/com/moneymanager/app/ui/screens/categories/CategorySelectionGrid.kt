@@ -3,6 +3,7 @@ package com.moneymanager.app.ui.screens.categories
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moneymanager.app.data.local.entity.CategoryEntity
+import com.moneymanager.app.ui.components.MmTextField
 import com.moneymanager.app.ui.components.mmSquircle
 import com.moneymanager.app.ui.components.pressableClick
 import com.moneymanager.app.ui.theme.MmColors
@@ -63,15 +69,18 @@ fun CategorySelectionGrid(
         categories.firstOrNull { it.id == selectedCategoryId }
     }
     val selectedIsInactive = selectedCategory != null && !selectedCategory.active
+    var query by rememberSaveable { mutableStateOf("") }
+    val filteredCategories = remember(activeCategories, query) {
+        val q = query.trim()
+        if (q.isBlank()) activeCategories else activeCategories.filter { it.name.contains(q, ignoreCase = true) }
+    }
     // Preview capacity is responsive: up to 12 (4x3) on normal phones, 9 (3x3) on narrow widths.
-    // We compute the actual column count from the same width rule used by the grid below so the
-    // "Showing X of Y" count is accurate.
     fun previewLimit(maxWidthDp: Int): Int = if (maxWidthDp < 340) 9 else 12
 
-    fun buildPreview(limit: Int): List<CategoryEntity> {
-        if (activeCategories.isEmpty()) return emptyList()
-        val base = activeCategories.take(limit).toMutableList()
-        val selected = activeCategories.firstOrNull { it.id == selectedCategoryId }
+    fun buildPreview(limit: Int, source: List<CategoryEntity>): List<CategoryEntity> {
+        if (source.isEmpty()) return emptyList()
+        val base = source.take(limit).toMutableList()
+        val selected = source.firstOrNull { it.id == selectedCategoryId }
         if (selected != null && base.none { it.id == selected.id }) {
             if (base.isNotEmpty()) base[base.lastIndex] = selected else base.add(selected)
         }
@@ -134,6 +143,16 @@ fun CategorySelectionGrid(
             )
         }
 
+        Spacer(Modifier.height(MmSpacing.md))
+        Box(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
+            MmTextField(
+                value = query,
+                onValueChange = { query = it },
+                label = "Search categories",
+                placeholder = "Type to find a category"
+            )
+        }
+
         if (selectedIsInactive) {
             Spacer(Modifier.height(MmSpacing.sm))
             Row(
@@ -167,8 +186,9 @@ fun CategorySelectionGrid(
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = MmSpacing.card)) {
             val maxWidthDp = this@BoxWithConstraints.maxWidth.value.toInt()
             val columns = if (maxWidthDp < 340) 3 else 4
-            val limit = previewLimit(maxWidthDp)
-            val previewCategories = remember(activeCategories, selectedCategoryId, limit) { buildPreview(limit) }
+            // A search searches ALL eligible categories, never just the idle preview.
+            val limit = if (query.isBlank()) previewLimit(maxWidthDp) else Int.MAX_VALUE
+            val previewCategories = remember(filteredCategories, selectedCategoryId, limit) { buildPreview(limit, filteredCategories) }
             // The grid and its supporting caption are in one vertical layout so the caption
             // follows the last row instead of sharing the same Box space with it.
             Column(Modifier.fillMaxWidth()) {
@@ -178,6 +198,14 @@ fun CategorySelectionGrid(
                         style = MmType.caption,
                         color = MmColors.textSecondary,
                         maxLines = 3,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (filteredCategories.isEmpty()) {
+                    Text(
+                        "No category matches \"${query.trim()}\".",
+                        style = MmType.caption,
+                        color = MmColors.textSecondary,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 } else {
@@ -251,10 +279,11 @@ fun CategorySelectionGrid(
                             }
                         }
                     }
-                    if (activeCategories.size > previewCategories.size) {
+                    if (filteredCategories.size > previewCategories.size) {
                         Spacer(Modifier.height(MmSpacing.xs))
                         Text(
-                            "Showing ${previewCategories.size} of ${activeCategories.size} categories · View all to search",
+                            if (query.isBlank()) "Showing ${previewCategories.size} of ${filteredCategories.size} categories · View all for full list"
+                            else "Showing ${previewCategories.size} of ${filteredCategories.size} matches",
                             style = MmType.caption,
                             color = MmColors.textTertiary,
                             modifier = Modifier.padding(top = 2.dp)

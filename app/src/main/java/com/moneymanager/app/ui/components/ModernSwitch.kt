@@ -52,8 +52,8 @@ import com.moneymanager.app.ui.theme.MmColors
  *  - haptics only when the value actually changes, not on the first composition;
  *  - a full disabled treatment.
  *
- * Colours follow the platform switch language rather than the app brand: the track is iOS
- * green when on, neutral grey when off, and the thumb stays white in both appearances.
+ * Colours follow the app's cobalt brand when on, a cool neutral track when off, and the thumb
+ * stays white in both appearances.
  */
 @Composable
 fun MmIosSwitch(

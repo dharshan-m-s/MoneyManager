@@ -505,12 +505,12 @@ private fun CardBalancePage(
     val paymentCard = account.accountType == AccountType.CREDIT_CARD ||
         account.accountType == AccountType.DEBIT_CARD ||
         account.accountType == AccountType.PREPAID_CARD
-    // Card summary artwork stays inside the fixed palette: graphite for credit, slate-petrol
-    // for debit, muted bronze for prepaid. Issuer-specific artwork lives in MmWalletCard.
+    // Card summary artwork uses the shared account-type gradients: cobalt credit, cyan debit,
+    // coral->amber prepaid. Issuer-specific artwork lives in MmWalletCard.
     val cardColors = when (account.accountType) {
-        AccountType.CREDIT_CARD -> listOf(Color(0xFF2A3134), Color(0xFF3D474A), Color(0xFF1E2629))
-        AccountType.DEBIT_CARD -> listOf(Color(0xFF244955), Color(0xFF315C6B), Color(0xFF1B3942))
-        AccountType.PREPAID_CARD -> listOf(Color(0xFF463A28), Color(0xFF7A6440), Color(0xFF362D22))
+        AccountType.CREDIT_CARD -> MmColors.creditCardGradient
+        AccountType.DEBIT_CARD -> MmColors.debitCardGradient
+        AccountType.PREPAID_CARD -> MmColors.prepaidCardGradient
         else -> listOf(MmColors.surfaceContainer, MmColors.surfaceContainerHigh, MmColors.surfaceContainer)
     }
     val primaryOnCard = if (paymentCard) Color.White else MmColors.textPrimary

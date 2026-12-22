@@ -52,19 +52,19 @@ fun FinanceArtwork(
     // Muted secondary hues drawn from the same restrained family as the category palette.
     // Financial meaning stays in the tint supplied by the caller; this is only decorative.
     val secondary = when {
-        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> Color(0xFF7A9CC4)
-        normalized.contains("bill_electricity") -> Color(0xFFD9B36A)
-        normalized.contains("bill_water") -> Color(0xFF82B4DA)
-        normalized.contains("bill_gas") -> Color(0xFFD9A05E)
-        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> Color(0xFF95A9B7)
-        normalized.contains("bill_rent") -> Color(0xFF6FB7AA)
-        normalized.contains("bill_insurance") -> Color(0xFF82B4DA)
-        normalized.contains("bill_loan") -> Color(0xFFD9A05E)
-        normalized.contains("income") -> Color(0xFF65C7A0)
-        normalized.contains("cash") || normalized.contains("wallet") -> Color(0xFFB7A791)
-        normalized.contains("investment") -> Color(0xFF82B4DA)
-        normalized.contains("loan") -> Color(0xFFD9B36A)
-        else -> Color(0xFF95A9B7)
+        normalized.contains("credit") || normalized.contains("debit") || normalized.contains("card") -> Color(0xFF1689C9)
+        normalized.contains("bill_electricity") -> Color(0xFFE8A52C)
+        normalized.contains("bill_water") -> Color(0xFF1689C9)
+        normalized.contains("bill_gas") -> Color(0xFFF06F61)
+        normalized.contains("bill_mobile") || normalized.contains("bill_broadband") -> Color(0xFF2457D6)
+        normalized.contains("bill_rent") -> Color(0xFFE8A52C)
+        normalized.contains("bill_insurance") -> Color(0xFFDB648C)
+        normalized.contains("bill_loan") -> Color(0xFFE8A52C)
+        normalized.contains("income") -> Color(0xFF159C83)
+        normalized.contains("cash") || normalized.contains("wallet") -> Color(0xFF1689C9)
+        normalized.contains("investment") -> Color(0xFF159C83)
+        normalized.contains("loan") -> Color(0xFFE8A52C)
+        else -> Color(0xFF2457D6)
     }
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {

@@ -118,7 +118,7 @@ fun MmTransferRow(
  *   [tinted tile]  Merchant            +₹25,000
  *                  Category • 12:20 PM
  *
- * The signed amount carries the direction (red − / green +), so no extra arrow glyph competes with
+ * The signed amount carries the direction (coral − / income green +), so no extra arrow glyph competes with
  * the number. The title is single-line ellipsised and the amount column has a fixed minimum width,
  * so a long merchant name can never push the amount off-screen.
  *

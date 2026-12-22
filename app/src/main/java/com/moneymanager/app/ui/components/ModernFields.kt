@@ -84,7 +84,7 @@ internal fun formatDateTime(epochMillis: Long): String =
     DateTimeFormatter.ofPattern("dd MMM yyyy • HH:mm").format(Instant.ofEpochMilli(epochMillis).atZone(mmZone))
 
 /**
- * Standard text input: a filled, rounded field with a hairline edge that becomes the slate-petrol
+ * Standard text input: a filled, rounded field with a hairline edge that becomes the cobalt
  * brand on focus. Labels stay outside the field (like the reference's filter sheet), so they never
  * float over the value.
  */

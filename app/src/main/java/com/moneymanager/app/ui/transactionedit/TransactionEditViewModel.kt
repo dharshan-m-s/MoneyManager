@@ -13,6 +13,7 @@ import com.moneymanager.app.data.repository.TransactionRepository
 import com.moneymanager.app.domain.model.Money
 import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnSubType
+import com.moneymanager.app.domain.reporting.isTransferLeg
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,18 +134,21 @@ class TransactionEditViewModel @Inject constructor(
     fun load(id: Long) {
         viewModelScope.launch {
             val txn = transactionDao.findById(id) ?: return@launch
-            val isTransfer = txn.txnSubType == TxnSubType.TRANSFER_IN || txn.txnSubType == TxnSubType.TRANSFER_OUT
+            // Investment/loan principal movements use transfer ledger subtypes but are single-sided
+            // account events. Only a genuine linked transfer (or card bill-payment pair) gets
+            // transfer-pair editing, fee syncing and paired account fields.
+            val isTransfer = isTransferLeg(txn) && txn.linkedTransferTransactionId != null
             val peer = if (isTransfer) txn.linkedTransferTransactionId?.let { transactionDao.findById(it) } else null
             val isBillPaymentPair = txn.isCreditCardBillPayment || txn.paysOffAccountId != null ||
                 peer?.isCreditCardBillPayment == true || (peer != null && peer.paysOffAccountId != null)
             val outLeg = when {
-                txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
-                peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
+                isTransfer && txn.txnSubType == TxnSubType.TRANSFER_OUT -> txn
+                isTransfer && peer?.txnSubType == TxnSubType.TRANSFER_OUT -> peer
                 else -> null
             }
             val inLeg = when {
-                txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
-                peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
+                isTransfer && txn.txnSubType == TxnSubType.TRANSFER_IN -> txn
+                isTransfer && peer?.txnSubType == TxnSubType.TRANSFER_IN -> peer
                 else -> null
             }
             val feeRow = outLeg?.let { transactionDao.findTransferFeeFor(it.id) }
@@ -239,6 +243,9 @@ class TransactionEditViewModel @Inject constructor(
                     reimbursable = s.reimbursable,
                     includeInStatistics = s.includeInStatistics,
                     categoryId = if (s.isTransfer) null else s.categoryId,
+                    // The edit form's Clear category button is an explicit removal, not an
+                    // untouched field — and it must never reclassify the row as a transfer.
+                    clearCategory = !s.isTransfer && s.categoryId == null,
                     occurredAtEpochMillis = s.epochMillis,
                     accountId = if (s.isTransfer) null else s.accountId,
                     transferFromAccountId = if (s.isTransfer && s.sourceAccountId != s.originalSourceAccountId) s.sourceAccountId else null,

@@ -359,24 +359,26 @@ private fun AppearancePreview(
     val preview = if (darkMode) {
         AppearancePreviewPalette(
             name = "Dark",
-            canvas = Color(0xFF000000),
-            surface = Color(0xFF14191A),
-            line = Color(0xFF2A3234),
-            text = Color(0xFFF1F3F2),
-            sub = Color(0xFFA5AEAE),
-            income = Color(0xFF65D39A),
-            expense = Color(0xFFF18B83)
+            canvas = com.moneymanager.app.ui.theme.AmoledBackground,
+            surface = com.moneymanager.app.ui.theme.AmoledSurface,
+            line = com.moneymanager.app.ui.theme.AmoledOutline,
+            text = com.moneymanager.app.ui.theme.DarkTextPrimary,
+            sub = com.moneymanager.app.ui.theme.DarkTextSecondary,
+            income = com.moneymanager.app.ui.theme.IncomeDark,
+            expense = com.moneymanager.app.ui.theme.ExpenseDark,
+            brand = com.moneymanager.app.ui.theme.BrandDark
         )
     } else {
         AppearancePreviewPalette(
             name = "Light",
-            canvas = Color(0xFFF5F5F2),
-            surface = Color(0xFFFFFFFF),
-            line = Color(0xFFDDE1DD),
-            text = Color(0xFF202729),
-            sub = Color(0xFF6C7475),
-            income = Color(0xFF21865B),
-            expense = Color(0xFFB84343)
+            canvas = com.moneymanager.app.ui.theme.LightBackground,
+            surface = com.moneymanager.app.ui.theme.LightSurface,
+            line = com.moneymanager.app.ui.theme.LightOutline,
+            text = com.moneymanager.app.ui.theme.LightTextPrimary,
+            sub = com.moneymanager.app.ui.theme.LightTextSecondary,
+            income = com.moneymanager.app.ui.theme.IncomeLight,
+            expense = com.moneymanager.app.ui.theme.ExpenseLight,
+            brand = com.moneymanager.app.ui.theme.BrandLight
         )
     }
     val shape = mmSquircle(24.dp)
@@ -425,14 +427,14 @@ private fun AppearancePreview(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PreviewAmountChip("Income", preview.income)
                 PreviewAmountChip("Spent", preview.expense)
-                PreviewAmountChip("Transfer", preview.sub)
+                PreviewAmountChip("Transfer", preview.brand)
             }
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(MmSpacing.sm)) {
             AppearanceChoice(
                 label = "Light",
-                dot = Color(0xFFF6F2EC),
+                dot = com.moneymanager.app.ui.theme.LightBackground,
                 selected = !darkMode,
                 textColor = preview.text,
                 subColor = preview.sub,
@@ -440,7 +442,7 @@ private fun AppearancePreview(
             ) { onSelectDark(false) }
             AppearanceChoice(
                 label = "Dark",
-                dot = Color(0xFF000000),
+                dot = com.moneymanager.app.ui.theme.AmoledBackground,
                 selected = darkMode,
                 textColor = preview.text,
                 subColor = preview.sub,
@@ -458,7 +460,8 @@ private data class AppearancePreviewPalette(
     val text: Color,
     val sub: Color,
     val income: Color,
-    val expense: Color
+    val expense: Color,
+    val brand: Color
 )
 
 @Composable
@@ -563,7 +566,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
             SettingsGroup {
                 SettingsSwitchRow(
                     title = "Dark mode",
-                    subtitle = "Pure black canvas with graphite surfaces and softer contrast at night",
+                    subtitle = "Deep navy canvas with saturated cobalt, coral and jewel accents at night",
                     icon = Icons.Filled.DarkMode,
                     checked = darkMode,
                     onCheckedChange = {

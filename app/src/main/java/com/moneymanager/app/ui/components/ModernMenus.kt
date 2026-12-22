@@ -113,9 +113,9 @@ private val DarkMenu = MmMenuColors(
     // backdrop and one that can keep the identical dark material.
     fill = MmMenuFillDark,
     rim = Color.White.copy(alpha = 0.04f),
-    label = Color(0xFFF1F3F2),
-    secondaryLabel = Color(0xFFA5AEAE),
-    separator = Color(0xFF242B2D),
+    label = Color(0xFFF4F6FC),
+    secondaryLabel = Color(0xFFB1B9C8),
+    separator = Color(0xFF303A4B),
     pressed = Color.White.copy(alpha = 0.06f),
 )
 
@@ -123,10 +123,10 @@ private val LightMenu = MmMenuColors(
     dark = false,
     fill = Color(0xFFFFFFFF),
     rim = Color.Black.copy(alpha = 0.07f),
-    label = Color(0xFF202729),
-    secondaryLabel = Color(0xFF6C7475),
-    separator = Color(0xFFE5E8E5),
-    pressed = Color(0xFFF0F1EE),
+    label = Color(0xFF171D2A),
+    secondaryLabel = Color(0xFF667085),
+    separator = Color(0xFFEAEDF3),
+    pressed = Color(0xFFEDF0F6),
 )
 
 @Composable

@@ -15,6 +15,9 @@ import com.moneymanager.app.data.repository.AttachmentRepository
 import com.moneymanager.app.data.repository.BackupManager
 import com.moneymanager.app.data.repository.BillRepository
 import com.moneymanager.app.data.repository.TransactionRepository
+import com.moneymanager.app.data.local.entity.CategoryEntity
+import com.moneymanager.app.data.local.entity.CategoryKind
+import com.moneymanager.app.data.repository.NewTransactionInput
 import com.moneymanager.app.domain.billing.BillRecurrenceService
 import com.moneymanager.app.domain.billing.BillSchedule
 import com.moneymanager.app.domain.model.AccountType
@@ -29,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -38,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.math.BigDecimal
 import java.time.LocalDate
 import com.moneymanager.app.data.accountingService
 import com.moneymanager.app.data.billRecurrenceService
@@ -116,6 +121,25 @@ class TransactionEditViewModelTransferTest {
             createdAtEpochMillis = 0,
             updatedAtEpochMillis = 0
         )
+    )
+
+    private suspend fun insertAccountOf(type: AccountType): Long = db.accountDao().insert(
+        AccountEntity(
+            sourceAccountId = "${type.name}-${System.nanoTime()}",
+            institutionName = "Test",
+            nickname = "Test ${type.name}",
+            accountType = type,
+            businessPersonal = BusinessPersonal.PERSONAL,
+            openingBalanceMinorUnits = 0,
+            currentBalanceMinorUnits = 0,
+            interactionBalanceCheckpointMinorUnits = 0,
+            createdAtEpochMillis = 0,
+            updatedAtEpochMillis = 0
+        )
+    )
+
+    private suspend fun insertCategory(name: String): Long = db.categoryDao().insert(
+        CategoryEntity(name = name, kind = CategoryKind.BOTH, iconKey = "misc", colorHex = "#2457D6")
     )
 
     private fun pumpUntil(description: String, condition: () -> Boolean) {
@@ -300,5 +324,155 @@ class TransactionEditViewModelTransferTest {
 
         assertFalse(viewModel.ui.value.saved)
         assertTrue(viewModel.ui.value.error!!.contains("no longer exists"))
+    }
+
+    /**
+     * Investment principal movements use transfer ledger subtypes (TRANSFER_IN/OUT) even though
+     * they are single-sided account events. Editing a category or toggling "Not a spend" on one
+     * must NEVER load or save it as a linked transfer, and must preserve its principal kind.
+     */
+    @Test
+    fun editingAnInvestmentContributionPreservesItsKindAndCategoryWithoutBecomingATransfer() = runBlocking {
+        val investmentId = insertAccountOf(AccountType.INVESTMENT)
+        val firstCategory = insertCategory("SIP")
+        val secondCategory = insertCategory("Lump sum")
+        val txnId = transactionRepository.addTransaction(
+            NewTransactionInput(
+                occurredAtEpochMillis = at(3),
+                accountId = investmentId,
+                categoryId = firstCategory,
+                rawCategoryName = "SIP",
+                merchantReceiverSender = "Mutual fund",
+                amount = Money.fromRupees(BigDecimal("500")),
+                isIncome = true,
+                paymentType = PaymentType.UPI,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                notes = "monthly SIP",
+                reimbursable = false,
+                includeInStatistics = false
+            )
+        )
+        val original = db.transactionDao().findById(txnId)!!
+        assertEquals(TxnKind.INVESTMENT_CONTRIBUTION, original.txnKind)
+        assertEquals(TxnSubType.TRANSFER_IN, original.txnSubType)
+        assertEquals(firstCategory, original.categoryId)
+        assertFalse(original.includeInStatistics)
+
+        viewModel.load(txnId)
+        pumpUntil("edit form loaded") { viewModel.ui.value.loaded }
+        assertFalse("principal movement must not load as a linked transfer", viewModel.ui.value.isTransfer)
+        assertEquals(firstCategory, viewModel.ui.value.categoryId)
+        assertFalse(viewModel.ui.value.includeInStatistics)
+        assertTrue(viewModel.ui.value.feeText.isEmpty())
+
+        // Change category, merchant and the statistical opt-out: none of these may turn it into a transfer.
+        viewModel.onField { copy(categoryId = secondCategory, merchant = "Index fund", includeInStatistics = true, amount = "750") }
+        viewModel.save()
+        pumpUntil("save completes") { viewModel.ui.value.saved }
+
+        val after = db.transactionDao().findById(txnId)!!
+        assertEquals(txnId, after.id)
+        assertEquals(TxnKind.INVESTMENT_CONTRIBUTION, after.txnKind)
+        assertEquals(TxnSubType.TRANSFER_IN, after.txnSubType)
+        assertNull(after.linkedTransferTransactionId)
+        assertFalse(after.isCreditCardBillPayment)
+        assertEquals(secondCategory, after.categoryId)
+        assertEquals("Index fund", after.merchantReceiverSender)
+        assertTrue(after.includeInStatistics)
+        assertEquals(75_000L, after.creditMinorUnits)
+        assertEquals(0L, after.debitMinorUnits)
+        assertEquals(75_000L, balance(investmentId))
+        assertNull(db.transactionDao().findTransferFeeFor(txnId))
+    }
+
+    @Test
+    fun removingACategoryFromAnInvestmentWithdrawalKeepsItsPrincipalKind() = runBlocking {
+        val investmentId = insertAccountOf(AccountType.INVESTMENT)
+        val category = insertCategory("Redemption")
+        val txnId = transactionRepository.addTransaction(
+            NewTransactionInput(
+                occurredAtEpochMillis = at(4),
+                accountId = investmentId,
+                categoryId = category,
+                rawCategoryName = "Redemption",
+                merchantReceiverSender = "Redeem units",
+                amount = Money.fromRupees(BigDecimal("200")),
+                isIncome = false,
+                paymentType = PaymentType.UPI,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                notes = null,
+                reimbursable = false,
+                includeInStatistics = false
+            )
+        )
+        assertEquals(TxnKind.INVESTMENT_WITHDRAWAL, db.transactionDao().findById(txnId)!!.txnKind)
+        assertEquals(TxnSubType.TRANSFER_OUT, db.transactionDao().findById(txnId)!!.txnSubType)
+
+        viewModel.load(txnId)
+        pumpUntil("edit form loaded") { viewModel.ui.value.loaded }
+        assertFalse(viewModel.ui.value.isTransfer)
+
+        viewModel.onField { copy(categoryId = null) }
+        viewModel.save()
+        pumpUntil("save completes") { viewModel.ui.value.saved }
+
+        val after = db.transactionDao().findById(txnId)!!
+        assertEquals(TxnKind.INVESTMENT_WITHDRAWAL, after.txnKind)
+        assertEquals(TxnSubType.TRANSFER_OUT, after.txnSubType)
+        assertNull(after.linkedTransferTransactionId)
+        assertNull(after.categoryId)
+        assertFalse(after.includeInStatistics)
+        assertEquals(-20_000L, balance(investmentId))
+    }
+
+    @Test
+    fun selectingOrRemovingACategoryOnAnOrdinaryExpenseNeverCreatesATransfer() = runBlocking {
+        val bankId = insertAccountOf(AccountType.BANK)
+        val category = insertCategory("Groceries")
+        val txnId = transactionRepository.addTransaction(
+            NewTransactionInput(
+                occurredAtEpochMillis = at(5),
+                accountId = bankId,
+                categoryId = null,
+                rawCategoryName = null,
+                merchantReceiverSender = "Market",
+                amount = Money.fromRupees(BigDecimal("150")),
+                isIncome = false,
+                paymentType = PaymentType.UPI,
+                businessPersonal = BusinessPersonal.PERSONAL,
+                notes = null,
+                reimbursable = false,
+                includeInStatistics = false
+            )
+        )
+
+        viewModel.load(txnId)
+        pumpUntil("edit form loaded") { viewModel.ui.value.loaded }
+        assertFalse(viewModel.ui.value.isTransfer)
+        viewModel.onField { copy(categoryId = category) }
+        viewModel.save()
+        pumpUntil("first save completes") { viewModel.ui.value.saved }
+
+        val chosen = db.transactionDao().findById(txnId)!!
+        assertEquals(TxnSubType.EXPENSE, chosen.txnSubType)
+        assertEquals(TxnKind.REGULAR, chosen.txnKind)
+        assertNull(chosen.linkedTransferTransactionId)
+        assertFalse(chosen.includeInStatistics)
+        assertEquals(category, chosen.categoryId)
+
+        viewModel.load(txnId)
+        pumpUntil("edit form reloaded") { viewModel.ui.value.loaded }
+        assertFalse(viewModel.ui.value.isTransfer)
+        viewModel.onField { copy(categoryId = null) }
+        viewModel.save()
+        pumpUntil("second save completes") { viewModel.ui.value.saved }
+
+        val cleared = db.transactionDao().findById(txnId)!!
+        assertEquals(TxnSubType.EXPENSE, cleared.txnSubType)
+        assertEquals(TxnKind.REGULAR, cleared.txnKind)
+        assertNull(cleared.linkedTransferTransactionId)
+        assertNull(cleared.categoryId)
+        assertFalse(cleared.includeInStatistics)
+        assertEquals(-15_000L, balance(bankId))
     }
 }

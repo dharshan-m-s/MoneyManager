@@ -241,13 +241,13 @@ private const val MM_MENU_BLUR_DP = 24f
 private const val MM_MENU_BACKDROP_SCALE = 0.25f
 private const val MM_MENU_SATURATION = 1.25f
 /**
- * Dark menus sit on a pure-black canvas. The slab is near-black and almost opaque so a bright
- * card or artwork behind it can never wash the panel into a pale grey veil; the small remaining
- * transparency keeps a hint of the frosted reading without lifting it off the AMOLED canvas.
+ * Dark menus sit on the AMOLED-black canvas. The slab is a deep navy and almost opaque so a
+ * bright card or artwork behind it can never wash the panel into a pale grey veil; the small
+ * remaining transparency keeps a hint of the frosted reading without lifting it off the canvas.
  */
 internal const val MM_MENU_DARK_ALPHA = 0.96f
-internal val MmMenuFillLight = Color(0xFFF7F7F4)
-internal val MmMenuFillDark = Color(0xFF0A0C0D)
+internal val MmMenuFillLight = Color(0xFFFFFFFF)
+internal val MmMenuFillDark = Color(0xFF202A3A)
 
 @Composable
 fun Modifier.mmMenuFrost(shape: CornerBasedShape): Modifier {

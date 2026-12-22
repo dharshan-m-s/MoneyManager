@@ -14,6 +14,7 @@ import com.moneymanager.app.domain.model.PaymentType
 import com.moneymanager.app.domain.model.TxnKind
 import com.moneymanager.app.domain.model.TxnSubType
 import com.moneymanager.app.domain.model.TxnType
+import com.moneymanager.app.domain.reporting.isPrincipalMovement
 import com.moneymanager.app.domain.transfer.TransferFeeMetadata
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -174,6 +175,9 @@ class TransactionRepository @Inject constructor(
         /** Set by the shared transfer edit flow. Null leaves an existing fee untouched. */
         transferFee: Money? = null,
         feeCategoryId: Long? = null,
+        /** True when the user deliberately chose "No category" for the transaction itself.
+         *  Without it, a null [categoryId] means "leave the stored category untouched". */
+        clearCategory: Boolean = false,
         /** True when the user deliberately chose "No category" for an existing fee. */
         clearFeeCategory: Boolean = false,
         /** True when the caller intentionally changed the fee (including removing it). */
@@ -183,7 +187,9 @@ class TransactionRepository @Inject constructor(
             val existing = transactionDao.findById(transactionId)
                 ?: throw NoSuchElementException("This transaction no longer exists")
             val now = System.currentTimeMillis()
-            val isTransfer = existing.txnSubType == TxnSubType.TRANSFER_IN || existing.txnSubType == TxnSubType.TRANSFER_OUT
+            val isTransfer = (existing.txnSubType == TxnSubType.TRANSFER_IN || existing.txnSubType == TxnSubType.TRANSFER_OUT) &&
+                !isPrincipalMovement(existing) &&
+                existing.linkedTransferTransactionId != null
             val peer = if (isTransfer) {
                 existing.linkedTransferTransactionId?.let { transactionDao.findById(it) }
             } else null
@@ -276,8 +282,13 @@ class TransactionRepository @Inject constructor(
                     if (existing.debitMinorUnits < 0L) -magnitude else magnitude
                 } else 0L
             }
-            val newCategoryId = if (categoryId == null && existing.categoryId != null) existing.categoryId else categoryId
-            val categoryName = newCategoryId?.let { categoryDao.findById(it)?.name } ?: existing.rawCategoryName
+            val newCategoryId = when {
+                clearCategory -> null
+                categoryId == null && existing.categoryId != null -> existing.categoryId
+                else -> categoryId
+            }
+            val categoryName = if (clearCategory) null
+            else newCategoryId?.let { categoryDao.findById(it)?.name } ?: existing.rawCategoryName
             if (transferAccountsChanging) {
                 require(isTransfer && peer != null && outLegForEdit != null && inLegForEdit != null) {
                     "Transfer accounts can only be changed on a linked transfer"
@@ -422,7 +433,7 @@ class TransactionRepository @Inject constructor(
                     occurredAtEpochMillis = newDate,
                     fee = effectiveFee,
                     feeCategoryId = effectiveCategoryId,
-                    clearCategory = clearFeeCategory,
+                    clearCategory = clearFeeCategory || (updateTransferFee && feeCategoryId == null),
                     existingFee = oldFee,
                     now = now
                 )?.let { feeRow ->

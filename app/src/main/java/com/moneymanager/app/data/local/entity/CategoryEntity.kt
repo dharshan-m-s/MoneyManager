@@ -66,8 +66,8 @@ data class CategoryEntity(
          * name-based picker and the user-facing colour swatches so every entry point agrees.
          */
         val COLOR_PALETTE = listOf(
-            "#A8554C", "#2F7D6B", "#A87A2C", "#3F7295", "#7C6A56", "#8A5A44",
-            "#2F827B", "#586A96", "#A05672", "#64804A", "#A76C2C", "#5C6E7B"
+            "#F07A5A", "#DB648C", "#2457D6", "#1689C9", "#159C83", "#E8A52C",
+            "#3A7BD5", "#7A6AE6", "#2FA86E", "#B86A4B", "#5B6FD6", "#8A6A4F"
         )
     }
 }

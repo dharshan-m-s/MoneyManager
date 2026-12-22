@@ -489,7 +489,7 @@ private fun ReceiptImageViewer(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color(0xFF070910))
+                .background(com.moneymanager.app.ui.theme.AmoledBackground)
         ) {
             if (!file.exists()) {
                 Text(

@@ -400,6 +400,70 @@ class LinkedTransferEditingTest {
         assertEquals(1, db.transactionDao().findAllForExport().count { it.txnSubType == TxnSubType.EXPENSE })
     }
 
+    /**
+     * The shared edit screen sends the loaded fee category back on EVERY transfer save
+     * (updateTransferFee = true, feeCategoryId = loaded value). An amount/date/account edit must
+     * therefore keep the stored category rather than silently dropping it, with exactly one fee row.
+     */
+    @Test
+    fun feeCategorySurvivesAmountDateAndAccountEditsWithoutDuplicatesOrOrphans() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val c = insertAccount(AccountType.BANK)
+        val gst = insertFeeCategory("GST")
+        val (outId, inId) = transferWithFee(a, b, categoryId = gst)
+        val feeId = db.transactionDao().findTransferFeeFor(outId)!!.id
+
+        transactionRepository.updateEditableTransaction(
+            outId,
+            amount = Money(12_000),
+            occurredAtEpochMillis = at(8),
+            transferFromAccountId = c,
+            transferFee = Money(600),
+            feeCategoryId = gst,
+            updateTransferFee = true
+        )
+
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(feeId, fee.id)
+        assertEquals(gst, fee.categoryId)
+        assertEquals("GST", fee.rawCategoryName)
+        assertEquals(600L, fee.debitMinorUnits)
+        assertEquals(at(8), fee.occurredAtEpochMillis)
+        assertEquals(c, fee.accountId)
+        assertEquals(1, db.transactionDao().findAllForExport().count { it.txnSubType == TxnSubType.EXPENSE })
+        assertEquals(feeId, TransferFeeMetadata.feeIdOf(txn(outId).metadataJson))
+        assertEquals(-12_600L, balance(c))
+        assertEquals(12_000L, balance(b))
+        assertEquals(0L, balance(a))
+    }
+
+    /** An explicit "No category" in the fee picker clears the category but keeps the fee expense. */
+    @Test
+    fun clearingTheFeeCategoryExplicitlyKeepsTheFeeExpenseWithoutCategory() = runBlocking {
+        val a = insertAccount(AccountType.BANK)
+        val b = insertAccount(AccountType.BANK)
+        val gst = insertFeeCategory("GST")
+        val (outId, _) = transferWithFee(a, b, categoryId = gst)
+        val feeId = db.transactionDao().findTransferFeeFor(outId)!!.id
+
+        // Mimics TransactionEditViewModel.save() when originalFeeCategoryId != null and picker is cleared.
+        transactionRepository.updateEditableTransaction(
+            outId,
+            transferFee = Money(500),
+            feeCategoryId = null,
+            clearFeeCategory = true,
+            updateTransferFee = true
+        )
+
+        val fee = db.transactionDao().findTransferFeeFor(outId)!!
+        assertEquals(feeId, fee.id)
+        assertNull(fee.categoryId)
+        assertEquals("Transfer fee", fee.rawCategoryName)
+        assertEquals(1, db.transactionDao().findAllForExport().count { it.txnSubType == TxnSubType.EXPENSE })
+        assertEquals(-10_500L, balance(a))
+    }
+
     @Test
     fun removingTheFeeDeletesTheExpenseAndRestoresTheSourceBalance() = runBlocking {
         val a = insertAccount(AccountType.BANK)
