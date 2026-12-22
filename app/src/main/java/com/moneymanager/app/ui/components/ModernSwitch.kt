@@ -52,8 +52,8 @@ import com.moneymanager.app.ui.theme.MmColors
  *  - haptics only when the value actually changes, not on the first composition;
  *  - a full disabled treatment.
  *
- * Colours follow the app's cobalt brand when on, a cool neutral track when off, and the thumb
- * stays white in both appearances.
+ * The track uses a calm emerald only to signal that the switch is on; when off it stays a neutral
+ * charcoal track. The thumb stays white in both appearances.
  */
 @Composable
 fun MmIosSwitch(

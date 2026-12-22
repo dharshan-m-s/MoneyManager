@@ -625,7 +625,7 @@ private fun AccountRow(
     }
 
     // Each account is its own compact raised tile: a neutral charcoal surface with a restrained
-    // rim in dark mode, a clean white tile on the warm canvas in light mode. The account-type
+    // rim in dark mode, a clean white tile on the cool-neutral canvas in light mode. The account-type
     // colour stays on the fallback icon badge only, never on the whole tile.
     Row(
             modifier = modifier.fillMaxWidth()

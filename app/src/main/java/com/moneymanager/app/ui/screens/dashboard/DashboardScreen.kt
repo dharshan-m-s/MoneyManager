@@ -538,7 +538,7 @@ private fun CircleAction(
 }
 
 /**
- * The balance hero: a deep ocean-to-blue-to-cyan gradient card carrying the one number that
+ * The balance hero: a deep emerald-teal to ocean gradient card carrying the one number that
  * matters at a glance, with the balance-visibility control and the real breakdown affordance.
  * White text and icons stay readable on every stop in both modes. The decorative card art is a
  * pure Canvas illustration (no data).
@@ -821,7 +821,7 @@ private fun BudgetCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(mmSquircle(MmSpacing.radiusRow))
-                    // Warm amber wash: budgets keep one distinct colour identity everywhere.
+                    // Neutral container: amber remains the budget accent, without tinting the whole surface.
                     .background(MmColors.budgetContainer)
                     .padding(horizontal = MmSpacing.md, vertical = MmSpacing.md)
             ) {

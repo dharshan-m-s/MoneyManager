@@ -116,7 +116,7 @@ fun BudgetScreen(
         ) {
             MmCard(
                 contentPadding = PaddingValues(MmSpacing.xl),
-                // Soft amber wash carries the budget feature identity; progress states below use
+                // Neutral container keeps the budget card aligned with the surface system; amber marks the budget identity, while progress states use
                 // their own semantic colours (teal on track, amber near limit, rose over).
                 backgroundColor = MmColors.budgetContainer
             ) {

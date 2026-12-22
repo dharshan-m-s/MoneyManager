@@ -21,8 +21,8 @@ import androidx.compose.ui.unit.dp
 import com.moneymanager.app.ui.theme.MmColors
 
 /**
- * A radio mark in the app's own language: a hairline ring that takes the accent when chosen and
- * a dot that springs into it. The whole 48dp box is the target, not just the 22dp mark, so it
+ * A radio mark in the app's own language: a neutral hairline ring that takes the high-contrast ink
+ * when chosen, with a neutral dot that springs into it. The whole 48dp box is the target, not just the 22dp mark, so it
  * behaves like the rest of the touch surfaces even inside a dense picker row.
  */
 @Composable
@@ -35,7 +35,7 @@ fun MmRadioButton(
     val ring by animateColorAsState(
         targetValue = when {
             !enabled -> MmColors.outline.copy(alpha = 0.5f)
-            selected -> MmColors.accent
+            selected -> MmColors.textPrimary
             else -> MmColors.outline
         },
         animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
@@ -64,7 +64,7 @@ fun MmRadioButton(
                 .clip(CircleShape)
                 .border(2.dp, ring, CircleShape)
                 .background(
-                    if (selected) MmColors.accent.copy(alpha = 0.08f) else Color.Transparent
+                    if (selected) MmColors.selection else Color.Transparent
                 ),
             contentAlignment = Alignment.Center
         ) {
@@ -76,7 +76,7 @@ fun MmRadioButton(
                         scaleY = dot
                     }
                     .clip(CircleShape)
-                    .background(if (enabled) MmColors.accent else MmColors.textTertiary)
+                    .background(if (enabled) MmColors.textPrimary else MmColors.textTertiary)
             )
         }
     }

@@ -566,7 +566,7 @@ fun AppearanceSettingsScreen(onBack: () -> Unit) {
             SettingsGroup {
                 SettingsSwitchRow(
                     title = "Dark mode",
-                    subtitle = "Deep navy canvas with saturated cobalt, coral and jewel accents at night",
+                    subtitle = "Pure black canvas with neutral charcoal and vivid accents at night",
                     icon = Icons.Filled.DarkMode,
                     checked = darkMode,
                     onCheckedChange = {

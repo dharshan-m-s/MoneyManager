@@ -505,7 +505,7 @@ private fun CardBalancePage(
     val paymentCard = account.accountType == AccountType.CREDIT_CARD ||
         account.accountType == AccountType.DEBIT_CARD ||
         account.accountType == AccountType.PREPAID_CARD
-    // Card summary artwork uses the shared account-type gradients: cobalt credit, cyan debit,
+    // Card summary artwork uses the shared account-type gradients: ocean credit, teal debit,
     // coral->amber prepaid. Issuer-specific artwork lives in MmWalletCard.
     val cardColors = when (account.accountType) {
         AccountType.CREDIT_CARD -> MmColors.creditCardGradient

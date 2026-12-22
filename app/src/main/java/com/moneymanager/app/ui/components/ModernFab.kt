@@ -24,8 +24,8 @@ import com.moneymanager.app.ui.theme.MmColors
 private val MmFabShape = mmSquircle(18.dp)
 
 /**
- * The app's primary floating action. A continuous-corner, accent-filled surface with a soft
- * glow and the same press scale as other touch controls, instead of Material's stock FAB.
+ * The app's primary floating action. A continuous-corner emerald-teal surface with a soft glow
+ * and the same press scale as other touch controls, distinct from the neutral primary buttons.
  */
 @Composable
 fun MmFab(
@@ -33,8 +33,8 @@ fun MmFab(
     icon: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    containerColor: Color = MmColors.accentFill,
-    contentColor: Color = MmColors.onAccent,
+    containerColor: Color = MmColors.addOrbFill,
+    contentColor: Color = MmColors.onAddOrb,
     size: Dp = 56.dp
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -69,7 +69,7 @@ private fun MmFabGlow(content: @Composable () -> Unit) {
             .background(
                 Brush.radialGradient(
                     colors = listOf(
-                        MmColors.accentGlow.copy(alpha = 0.18f),
+                        MmColors.addOrbFill.copy(alpha = 0.22f),
                         Color.Transparent
                     )
                 )
@@ -80,7 +80,7 @@ private fun MmFabGlow(content: @Composable () -> Unit) {
 
 /**
  * FAB for the Cash screen. Opens the Add Transaction screen with the cash entry point.
- * The icon sits on the fixed cobalt brand fill, so [MmColors.onAccent] keeps it legible in both themes.
+ * The icon sits on the fixed emerald-teal fill, so [MmColors.onAddOrb] keeps it legible in both themes.
  */
 @Composable
 fun CashFab(

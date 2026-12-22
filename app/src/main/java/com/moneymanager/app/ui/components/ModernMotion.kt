@@ -242,7 +242,7 @@ fun MmSkeleton(
 }
 
 /**
- * The primary action: a solid cobalt capsule with a restrained rim highlight. The
+ * The primary action: a neutral ink capsule with a restrained rim highlight. The
  * highlight is drawn on the surface, so it never occupies its own band or shifts the layout.
  */
 @Composable
@@ -260,7 +260,7 @@ fun MmPrimaryButton(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val view = LocalView.current
-    // Second gradient stop: the theme's fill-end emerald, white-text safe in both modes.
+    // Second gradient stop: the theme's neutral ink fill end, white-text safe in both modes.
     val glow = MmColors.brandFillEnd
     Box(
         modifier = modifier
