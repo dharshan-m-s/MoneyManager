@@ -132,32 +132,14 @@ internal val ChartPaletteDark = listOf(
 // Dark values are saturated jewel tones on AMOLED, not pale/washed.
 // ---------------------------------------------------------------------------------------------
 internal val CategoryLight = listOf(
-    Color(0xFFDD5A3E), // food: warm coral
-    Color(0xFFC2476F), // shopping: rose
-    Color(0xFF2F6FD0), // transport: ocean blue
-    Color(0xFF1E8FAD), // entertainment: cyan
-    Color(0xFF1F8F80), // health: teal
-    Color(0xFFB57812), // home: deep amber
-    Color(0xFF4763C4), // education: indigo (supporting, never the brand)
-    Color(0xFFAD5C8A), // personal: plum rose
-    Color(0xFF2E9E6B), // groceries: mint
-    Color(0xFFA9694A), // dining: terracotta
-    Color(0xFF55718E), // utilities: slate
-    Color(0xFF8C7355)  // other: warm neutral
+    Color(0xFFDE6844), Color(0xFFD6537E), Color(0xFF2878B7), Color(0xFF238FA0),
+    Color(0xFF1D8D74), Color(0xFFD08A26), Color(0xFF527DBB), Color(0xFFBE5C80),
+    Color(0xFF318C68), Color(0xFFC6533E), Color(0xFF477D9C), Color(0xFF65798A)
 )
 internal val CategoryDark = listOf(
-    Color(0xFFFF7A52),
-    Color(0xFFF07EAA),
-    Color(0xFF559AFF),
-    Color(0xFF48C9E5),
-    Color(0xFF32C6A4),
-    Color(0xFFFFC05A),
-    Color(0xFF7C97FF),
-    Color(0xFFE98BB8),
-    Color(0xFF65D99C),
-    Color(0xFFD98E63),
-    Color(0xFF7FA8C9),
-    Color(0xFFC9A27A)
+    Color(0xFFFFA477), Color(0xFFF39AB9), Color(0xFF6BCDE0), Color(0xFF77D8E0),
+    Color(0xFF7BDBB7), Color(0xFFFFD16E), Color(0xFFA7C9EF), Color(0xFFF5B0C5),
+    Color(0xFF7CE0B2), Color(0xFFFFA27C), Color(0xFF9ABBD0), Color(0xFFB9C6CF)
 )
 
 // Legacy alias: old top bars paint this and then draw white glyphs on it. Kept cool graphite
@@ -298,7 +280,7 @@ object MmColors {
     val heroNeutralGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF334C60), Color(0xFF4D687D), Color(0xFF263D50))
     } else {
-        listOf(Color(0xFF202F3B), Color(0xFF2D4352), Color(0xFF172631)
+        listOf(Color(0xFF202F3B), Color(0xFF2D4352), Color(0xFF172631))
     }
     /** Savings / goal / safe-to-spend identity: warm amber to coral, white-text safe. */
     val secondaryGradient: List<Color> @Composable get() = if (light) {
@@ -310,7 +292,7 @@ object MmColors {
     val brandGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF075C83), Color(0xFF087E9B), Color(0xFF0B477A))
     } else {
-        listOf(Color(0xFF0A4A68), Color(0xFF0C637A), Color(0xFF0A385D)
+        listOf(Color(0xFF0A4A68), Color(0xFF0C637A), Color(0xFF0A385D))
     }
     /** Glass hero: cooler ocean-cyan tint for glass panels that carry a hero amount. */
     val glassHeroGradient: List<Color> @Composable get() = if (light) {
@@ -322,7 +304,7 @@ object MmColors {
     val cardHeaderGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF153D66), Color(0xFF1C6792), Color(0xFF102C4E))
     } else {
-        listOf(Color(0xFF123754), Color(0xFF185A7B), Color(0xFF0B263F)
+        listOf(Color(0xFF123754), Color(0xFF185A7B), Color(0xFF0B263F))
     }
     val glassChromeGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFFFFFFFF), LightSurfaceContainer, LightSurfaceContainerHigh)
