@@ -56,7 +56,7 @@ internal val DarkTextSecondary = Color(0xFFBDBDBD)
 // Brand, semantic and feature accents
 // ---------------------------------------------------------------------------------------------
 internal val BrandLight = Color(0xFF388E3C)
-internal val BrandDark = Color(0xFF81C784)
+internal val BrandDark = Color(0xFF66BB6A)
 internal val BrandFillLight = Color(0xFF388E3C)
 internal val BrandFillEndLight = Color(0xFF2E7D32)
 internal val BrandFillDark = Color(0xFF388E3C)
@@ -64,26 +64,26 @@ internal val BrandFillDarkEnd = Color(0xFF2E7D32)
 internal val BrandSecondaryLight = Color(0xFFE07A52)
 internal val BrandSecondaryDark = Color(0xFFFFA17F)
 internal val BrandPressedLight = Color(0xFF2E7D32)
-internal val BrandPressedDark = Color(0xFFA5D6A7)
+internal val BrandPressedDark = Color(0xFF81C784)
 internal val BrandSubtleLight = Color(0xFFE8F5E9)
 internal val BrandSubtleAmoled = Color(0xFF142016)
 
 internal val EmeraldLight = Color(0xFF137A59)
-internal val EmeraldDark = Color(0xFF42D7A5)
+internal val EmeraldDark = Color(0xFF27C982)
 internal val CoralLight = Color(0xFFC6533E)
-internal val CoralDark = Color(0xFFFF8C73)
+internal val CoralDark = Color(0xFFFF7043)
 internal val AmberLight = Color(0xFFA76B0B)
-internal val AmberDark = Color(0xFFFFC766)
+internal val AmberDark = Color(0xFFFFB52E)
 internal val TealLight = Color(0xFF087C78)
-internal val TealDark = Color(0xFF42D5C4)
+internal val TealDark = Color(0xFF00BFA5)
 internal val OceanLight = Color(0xFF176CA8)
-internal val OceanDark = Color(0xFF67B7F2)
+internal val OceanDark = Color(0xFF42A5F5)
 internal val CyanLight = Color(0xFF137D95)
-internal val CyanDark = Color(0xFF63D7EA)
+internal val CyanDark = Color(0xFF26C6DA)
 internal val MintLight = Color(0xFF278354)
-internal val MintDark = Color(0xFF9BE5A9)
+internal val MintDark = Color(0xFF55C878)
 internal val RoseLight = Color(0xFFB94470)
-internal val RoseDark = Color(0xFFF18FB6)
+internal val RoseDark = Color(0xFFF06292)
 
 internal val OnBrandLight = Color(0xFFFFFFFF)
 internal val OnBrandDark = Color(0xFFFFFFFF)
@@ -106,7 +106,7 @@ internal val BudgetContainerDark = Color(0xFF2A2113)
 
 // Soft spring green for enabled toggles; off tracks remain neutral.
 internal val SwitchEnabledLight = Color(0xFF8BC34A)
-internal val SwitchEnabledDark = Color(0xFF9CCC65)
+internal val SwitchEnabledDark = Color(0xFF8BC34A)
 
 // A distinct teal identity for the floating Add orb.
 internal val AddOrbFillLight = Color(0xFF078D7C)
@@ -137,9 +137,9 @@ internal val CategoryLight = listOf(
     Color(0xFF318C68), Color(0xFFC6533E), Color(0xFF477D9C), Color(0xFF65798A)
 )
 internal val CategoryDark = listOf(
-    Color(0xFFFFA477), Color(0xFFF39AB9), Color(0xFF6BCDE0), Color(0xFF77D8E0),
-    Color(0xFF7BDBB7), Color(0xFFFFD16E), Color(0xFFA7C9EF), Color(0xFFF5B0C5),
-    Color(0xFF7CE0B2), Color(0xFFFFA27C), Color(0xFF9ABBD0), Color(0xFFB9C6CF)
+    Color(0xFFFF7043), Color(0xFFEC407A), Color(0xFF29B6F6), Color(0xFF26C6DA),
+    Color(0xFF26A69A), Color(0xFFFFB300), Color(0xFF5C8DEB), Color(0xFFE85D8F),
+    Color(0xFF43A76B), Color(0xFFF05B45), Color(0xFF4F91B8), Color(0xFF78909C)
 )
 
 // Legacy alias: old top bars paint this and then draw white glyphs on it. Kept cool graphite
