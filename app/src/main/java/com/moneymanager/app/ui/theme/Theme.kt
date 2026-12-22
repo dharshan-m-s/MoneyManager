@@ -36,7 +36,7 @@ internal val LightSelected = Color(0xFFE7EFF0)
 internal val LightDisabled = Color(0xFFA6ACAB)
 internal val LightSwitchTrackOff = Color(0xFFD8DCD9)
 internal val LightAccountTile = Color(0xFFFFFFFF)
-internal val LightAccountTileBorder = Color(0xFFD5E0E8)
+internal val LightAccountTileBorder = Color(0xFFDCE1DC)
 
 internal val AmoledBackground = Color(0xFF000000)
 internal val AmoledSurface = Color(0xFF101010)
@@ -104,11 +104,11 @@ internal val AmoledSelected = BrandSubtleAmoled
 internal val BudgetContainerLight = Color(0xFFFFF3DD)
 internal val BudgetContainerDark = Color(0xFF2A2113)
 
-// Soft spring green for enabled toggles; off tracks remain neutral.
+// Match the original iOS-style bright green switch treatment from v3.1.3.
 internal val SwitchEnabledLight = Color(0xFF34C759)
 internal val SwitchEnabledDark = Color(0xFF30D158)
 
-// A distinct teal identity for the floating Add orb.
+// Preserve the original deep teal Add orb from v3.1.3; it is an isolated action accent.
 internal val AddOrbFillLight = Color(0xFF176B65)
 internal val AddOrbFillAmoled = Color(0xFF285D54)
 internal val OnAddOrb = Color(0xFFFFFFFF)
@@ -187,7 +187,7 @@ object MmColors {
     val brandSubtle: Color @Composable get() = if (light) BrandSubtleLight else BrandSubtleAmoled
     /** Filled primary control fill start. */
     val brandFill: Color @Composable get() = if (light) BrandFillLight else BrandFillDark
-    /** Filled primary control gradient end (deeper natural green, still white-text safe). */
+    /** Filled primary control gradient end (deeper slate-blue, still white-text safe). */
     val brandFillEnd: Color @Composable get() = if (light) BrandFillEndLight else BrandFillDarkEnd
     val onBrand: Color @Composable get() = if (light) OnBrandLight else OnBrandDark
     val selection: Color @Composable get() = brandSubtle
@@ -255,7 +255,7 @@ object MmColors {
 
     // ---- Gradients --------------------------------------------------------------------------
     // Each gradient has one visual purpose and its own stops. No alias collapses them together.
-    /** Dashboard balance hero: natural green identity, white-text safe in both modes. */
+    /** Dashboard balance hero: slate-blue identity, white-text safe in both modes. */
     val heroGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF315F7F), Color(0xFF477DA5), Color(0xFF244E6B))
     } else {
@@ -288,13 +288,13 @@ object MmColors {
     } else {
         listOf(Color(0xFFA85414), Color(0xFFBF5324), Color(0xFF7E3216))
     }
-    /** Primary brand statement surfaces (natural green), separate from the dashboard hero. */
+    /** Primary brand statement surfaces (slate blue), separate from the dashboard hero. */
     val brandGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF315F7F), Color(0xFF477DA5), Color(0xFF244E6B))
     } else {
         listOf(Color(0xFF17486B), Color(0xFF245F8A), Color(0xFF103653))
     }
-    /** Glass hero: restrained green accent for panels that carry a hero amount. */
+    /** Glass hero: restrained blue-charcoal accent for panels that carry a hero amount. */
     val glassHeroGradient: List<Color> @Composable get() = if (light) {
         listOf(Color(0xFF3A5365), Color(0xFF526F84), Color(0xFF2B4355))
     } else {
