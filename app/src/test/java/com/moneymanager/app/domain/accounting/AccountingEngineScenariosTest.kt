@@ -481,4 +481,24 @@ class AccountingEngineScenariosTest {
         assertEquals(15_000L, summary.netBalanceMinorUnits)
     }
 
+
+    @Test
+    fun `investment interest is classified as income regardless of imported subtype`() {
+        assertEquals(
+            TransactionSemantics.INCOME,
+            TransactionClassifier.classify(
+                TxnSubType.EXPENSE,
+                TxnKind.INTEREST,
+                AccountType.INVESTMENT
+            )
+        )
+        assertEquals(
+            TransactionSemantics.INCOME,
+            TransactionClassifier.classify(
+                TxnSubType.TRANSFER_IN,
+                TxnKind.INTEREST,
+                AccountType.INVESTMENT
+            )
+        )
+    }
 }

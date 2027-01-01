@@ -345,6 +345,9 @@ class TransactionRepository @Inject constructor(
                 businessPersonal = businessPersonal ?: existing.businessPersonal,
                 reimbursable = reimbursable ?: existing.reimbursable,
                 includeInStatistics = includeInStatistics ?: existing.includeInStatistics,
+                // An explicit direction change is authoritative. Clear an imported reporting
+                // override that would otherwise keep forcing the old income/expense class.
+                reportingClassOverride = if (isIncome != null) null else existing.reportingClassOverride,
                 isCreditCardBillPayment = isCardBillPayment,
                 paysOffAccountId = paysOffAccountId,
                 dedupeFingerprint = fingerprint,

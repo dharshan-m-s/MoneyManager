@@ -63,15 +63,19 @@ object TransactionDisplayClassifier {
             return TransactionDisplayClass.NOT_A_SPEND
         }
 
-        if (linkedTransfer ||
-            subType == TxnSubType.TRANSFER_IN ||
-            subType == TxnSubType.TRANSFER_OUT ||
-            kind == TxnKind.CC_BILL_PAYMENT
-        ) {
+        if (linkedTransfer || kind == TxnKind.CC_BILL_PAYMENT) {
             return TransactionDisplayClass.TRANSFER
         }
 
         if (!includeInStatistics) return TransactionDisplayClass.NOT_A_SPEND
+
+        // Interest is earned income even when an imported SubType is transfer-in/expense.
+        // A genuinely linked transfer was already handled above.
+        if (kind == TxnKind.INTEREST) return TransactionDisplayClass.INCOME
+
+        if (subType == TxnSubType.TRANSFER_IN || subType == TxnSubType.TRANSFER_OUT) {
+            return TransactionDisplayClass.TRANSFER
+        }
 
         // Only an explicit import correction can reach here with an override. It is applied
         // after the opt-out check, so turning a row's statistics off always wins.
