@@ -91,6 +91,11 @@ object TransactionClassifier {
         // effect as money returning, not an ordinary expense of a negative amount.
         if (txnKind == TxnKind.REFUND_REVERSAL) return TransactionSemantics.REFUND_REVERSAL
 
+        // Interest credited to an investment is earned income, even when an imported
+        // statement labels its SubType as expense or transfer-in. It remains a single
+        // investment-account credit; no second cash transaction is manufactured.
+        if (txnKind == TxnKind.INTEREST) return TransactionSemantics.INCOME
+
         // Cash-forward reconciliation markers are never card payments, even when they appear on
         // a card-shaped imported row.
         if (subType == TxnSubType.DEBIT_CASH_FORWARD) return TransactionSemantics.CASH_FORWARD_CARRY

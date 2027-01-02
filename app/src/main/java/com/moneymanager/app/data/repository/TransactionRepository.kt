@@ -70,14 +70,13 @@ class TransactionRepository @Inject constructor(
 
             val accountType = accountDao.findById(input.accountId)?.accountType ?: AccountType.UNKNOWN
             val isCard = accountType == AccountType.CREDIT_CARD
-            // Principal movements are account-type facts, never text/category guesses. They move
-            // a balance without being reported as income or spending.
+            // Loan disbursements/repayments are account-type principal movements. Investment
+            // account Add Income/Add Spend entries are still ordinary income/expense: the user's
+            // chosen entry point and Include in statistics toggle define their reporting class.
             val principalKind = when {
                 isCard -> null
                 input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_DISBURSEMENT
                 !input.isIncome && accountType == AccountType.LOAN -> TxnKind.LOAN_REPAYMENT
-                input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_CONTRIBUTION
-                !input.isIncome && accountType == AccountType.INVESTMENT -> TxnKind.INVESTMENT_WITHDRAWAL
                 // A wallet/prepaid income entry is real income, not an implicit transfer. Loading
                 // stored value from another account goes through the linked transfer flow, which
                 // records a transfer-in leg; the income screen must not hijack it.
@@ -345,6 +344,9 @@ class TransactionRepository @Inject constructor(
                 businessPersonal = businessPersonal ?: existing.businessPersonal,
                 reimbursable = reimbursable ?: existing.reimbursable,
                 includeInStatistics = includeInStatistics ?: existing.includeInStatistics,
+                // An explicit direction change is authoritative. Clear an imported reporting
+                // override that would otherwise keep forcing the old income/expense class.
+                reportingClassOverride = if (isIncome != null) null else existing.reportingClassOverride,
                 isCreditCardBillPayment = isCardBillPayment,
                 paysOffAccountId = paysOffAccountId,
                 dedupeFingerprint = fingerprint,

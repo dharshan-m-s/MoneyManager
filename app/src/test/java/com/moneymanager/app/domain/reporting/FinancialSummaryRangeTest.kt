@@ -98,6 +98,43 @@ class FinancialSummaryRangeTest {
         )
     )
 
+
+    private suspend fun insertInterest(
+        occurredAt: Long,
+        amount: Long,
+        subType: TxnSubType,
+        linkedTransferId: Long? = null
+    ) = db.transactionDao().insert(
+        TransactionEntity(
+            occurredAtEpochMillis = occurredAt,
+            rawDateString = "",
+            txnType = TxnType.CREDIT_TRANSACTION,
+            txnSubType = subType,
+            txnKind = TxnKind.INTEREST,
+            paymentType = PaymentType.NETBANKING,
+            rawPaymentType = PaymentType.NETBANKING.raw,
+            businessPersonal = BusinessPersonal.PERSONAL,
+            merchantReceiverSender = "Investment interest",
+            categoryId = null,
+            rawCategoryName = "Interest",
+            accountId = bankId,
+            creditMinorUnits = amount,
+            debitMinorUnits = 0,
+            balanceSnapshotMinorUnits = null,
+            outstandingSnapshotMinorUnits = null,
+            availableLimitSnapshotMinorUnits = null,
+            notes = null,
+            reimbursable = false,
+            reimbursed = false,
+            linkedTransferTransactionId = linkedTransferId,
+            isHistoricalImport = false,
+            dedupeFingerprint = "fp-interest-${System.nanoTime()}",
+            includeInStatistics = true,
+            createdAtEpochMillis = 0,
+            updatedAtEpochMillis = 0
+        )
+    )
+
     /** Epoch millis of the first instant of a given month in Asia/Kolkata. */
     private fun monthStart(year: Int, month: Int): Long =
         YearMonth.of(year, month).atDay(1).atStartOfDay(FinancialSummary.zone).toInstant().toEpochMilli()
@@ -222,5 +259,20 @@ class FinancialSummaryRangeTest {
 
         assertEquals(800L, sqlTotal)
         assertEquals("the in-memory summary must apply the same visibility filter", sqlTotal, memoryTotal)
+    }
+
+    @Test
+    fun interestTransferInIsIncludedInIncomeSqlAndMatchesIncomeList() = runBlocking {
+        val start = monthStart(2025, 6)
+        val end = monthStart(2025, 7)
+        insertInterest(start + 1_000L, 12_500L, TxnSubType.TRANSFER_IN)
+        insertInterest(start + 2_000L, 99_900L, TxnSubType.TRANSFER_IN, linkedTransferId = 999L)
+
+        val total = db.transactionDao().observeTotalIncomeInRange(start, end).first()
+        val rows = db.transactionDao().observeIncomeList(100).first()
+
+        assertEquals(12_500L, total)
+        assertEquals(1, rows.size)
+        assertEquals(TxnKind.INTEREST, rows.single().txnKind)
     }
 }

@@ -129,7 +129,8 @@ object FinancialSummary {
             (transaction.txnSubType in setOf(
                 com.moneymanager.app.domain.model.TxnSubType.TRANSFER_IN,
                 com.moneymanager.app.domain.model.TxnSubType.TRANSFER_OUT
-            ) && !isPrincipalMovement(transaction))
+            ) && !isPrincipalMovement(transaction) &&
+                transaction.txnKind != com.moneymanager.app.domain.model.TxnKind.INTEREST)
 
     fun isSpendRow(transaction: TransactionEntity, accounts: Map<Long, AccountEntity>): Boolean {
         if (!transaction.includeInStatistics) return false
@@ -155,6 +156,9 @@ object FinancialSummary {
         if (!transaction.includeInStatistics) return false
         if (!accountIncludedForStats(transaction, accounts)) return false
         if (isNonReportingMovement(transaction)) return false
+        // Interest is earned income even when an export labels it transfer-in/expense or
+        // carries a stale reporting override. A genuinely linked transfer was excluded above.
+        if (transaction.txnKind == com.moneymanager.app.domain.model.TxnKind.INTEREST) return true
         when (overrideClass(transaction)) {
             TransactionDisplayClass.INCOME -> return true
             TransactionDisplayClass.EXPENSE,

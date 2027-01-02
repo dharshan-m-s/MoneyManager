@@ -317,12 +317,10 @@ class AccountTypeLifecycleTest {
     }
 
     @Test
-    fun principalMovementsAreNotSpendsAndNeverBecomeTransfersOrIncome() = runBlocking {
+    fun loanPrincipalMovementsAreNotSpendsAndNeverBecomeTransfersOrIncome() = runBlocking {
         val cases = listOf(
             Triple(AccountType.LOAN, true, TxnKind.LOAN_DISBURSEMENT),
-            Triple(AccountType.LOAN, false, TxnKind.LOAN_REPAYMENT),
-            Triple(AccountType.INVESTMENT, true, TxnKind.INVESTMENT_CONTRIBUTION),
-            Triple(AccountType.INVESTMENT, false, TxnKind.INVESTMENT_WITHDRAWAL)
+            Triple(AccountType.LOAN, false, TxnKind.LOAN_REPAYMENT)
         )
         cases.forEach { (type, isIncome, expectedKind) ->
             val accountId = insertAccount(type)
@@ -352,6 +350,58 @@ class AccountTypeLifecycleTest {
             assertFalse(FinancialSummary.isIncomeRow(overridden, accounts))
             assertFalse(FinancialSummary.isSpendRow(overridden, accounts))
         }
+    }
+
+    @Test
+    fun investmentAccountIncomeAndSpendFollowEntryDirectionAndStatisticsToggle() = runBlocking {
+        val investmentId = insertAccount(AccountType.INVESTMENT)
+        val accounts = mapOf(investmentId to db.accountDao().findById(investmentId)!!)
+
+        suspend fun add(isIncome: Boolean, include: Boolean): com.moneymanager.app.data.local.entity.TransactionEntity {
+            val id = transactionRepository.addTransaction(
+                NewTransactionInput(
+                    occurredAtEpochMillis = 1_760_000_000_000L,
+                    accountId = investmentId,
+                    categoryId = null,
+                    rawCategoryName = if (isIncome) "Interest" else "Fees",
+                    merchantReceiverSender = "Investment entry",
+                    amount = Money.fromRupees(BigDecimal("100")),
+                    isIncome = isIncome,
+                    paymentType = PaymentType.UPI,
+                    businessPersonal = BusinessPersonal.PERSONAL,
+                    notes = null,
+                    reimbursable = false,
+                    includeInStatistics = include
+                )
+            )
+            return db.transactionDao().findById(id)!!
+        }
+
+        val income = add(isIncome = true, include = true)
+        assertEquals(TxnKind.REGULAR, income.txnKind)
+        assertEquals(TxnSubType.INCOME, income.txnSubType)
+        assertEquals(TransactionDisplayClass.INCOME, TransactionDisplayClassifier.classify(income))
+        assertTrue(FinancialSummary.isIncomeRow(income, accounts))
+        assertFalse(FinancialSummary.isSpendRow(income, accounts))
+
+        val excludedIncome = add(isIncome = true, include = false)
+        assertEquals(TxnSubType.INCOME, excludedIncome.txnSubType)
+        assertEquals(TransactionDisplayClass.NOT_A_SPEND, TransactionDisplayClassifier.classify(excludedIncome))
+        assertFalse(FinancialSummary.isIncomeRow(excludedIncome, accounts))
+        assertFalse(FinancialSummary.isSpendRow(excludedIncome, accounts))
+
+        val spend = add(isIncome = false, include = true)
+        assertEquals(TxnKind.REGULAR, spend.txnKind)
+        assertEquals(TxnSubType.EXPENSE, spend.txnSubType)
+        assertEquals(TransactionDisplayClass.EXPENSE, TransactionDisplayClassifier.classify(spend))
+        assertFalse(FinancialSummary.isIncomeRow(spend, accounts))
+        assertTrue(FinancialSummary.isSpendRow(spend, accounts))
+
+        val excludedSpend = add(isIncome = false, include = false)
+        assertEquals(TxnSubType.EXPENSE, excludedSpend.txnSubType)
+        assertEquals(TransactionDisplayClass.NOT_A_SPEND, TransactionDisplayClassifier.classify(excludedSpend))
+        assertFalse(FinancialSummary.isIncomeRow(excludedSpend, accounts))
+        assertFalse(FinancialSummary.isSpendRow(excludedSpend, accounts))
     }
 
     /**

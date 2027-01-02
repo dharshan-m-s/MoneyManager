@@ -73,7 +73,7 @@ interface TransactionDao {
     @Query("SELECT COUNT(*) FROM transactions WHERE importBatchId = :batchId")
     suspend fun countByImportBatch(batchId: Long): Int
 
-    @Query("SELECT * FROM transactions WHERE txnSubType = 'INCOME' ORDER BY occurredAtEpochMillis DESC LIMIT :limit")
+    @Query("SELECT * FROM transactions WHERE (txnSubType = 'INCOME' OR (txnKind = 'INTEREST' AND linkedTransferTransactionId IS NULL AND isCreditCardBillPayment = 0 AND paysOffAccountId IS NULL)) ORDER BY occurredAtEpochMillis DESC LIMIT :limit")
     fun observeRecentIncome(limit: Int): Flow<List<TransactionEntity>>
 
     /** Canonical income list: same predicate as FinancialSummary.isIncomeRow (income semantics,
@@ -81,7 +81,7 @@ interface TransactionDao {
      *  reconciles with the dashboard income tile. */
     @Query(
         "SELECT t.* FROM transactions t INNER JOIN accounts a ON a.id = t.accountId " +
-            "WHERE t.txnSubType = 'INCOME' AND t.txnKind != 'REFUND_REVERSAL' " +
+            "WHERE (t.txnSubType = 'INCOME' OR (t.txnKind = 'INTEREST' AND t.linkedTransferTransactionId IS NULL AND t.isCreditCardBillPayment = 0 AND t.paysOffAccountId IS NULL)) AND t.txnKind != 'REFUND_REVERSAL' " +
             "AND t.includeInStatistics = 1 " +
             "AND $INCLUDED_ACCOUNT " +
             "ORDER BY t.occurredAtEpochMillis DESC LIMIT :limit"
@@ -217,7 +217,7 @@ interface TransactionDao {
     @Query(
         "SELECT COALESCE(SUM(t.creditMinorUnits - t.debitMinorUnits), 0) " +
             "FROM transactions t INNER JOIN accounts a ON a.id = t.accountId " +
-            "WHERE t.txnSubType = 'INCOME' AND t.txnKind != 'REFUND_REVERSAL' " +
+            "WHERE (t.txnSubType = 'INCOME' OR (t.txnKind = 'INTEREST' AND t.linkedTransferTransactionId IS NULL AND t.isCreditCardBillPayment = 0 AND t.paysOffAccountId IS NULL)) AND t.txnKind != 'REFUND_REVERSAL' " +
             "AND t.includeInStatistics = 1 " +
             "AND $INCLUDED_ACCOUNT " +
             "AND t.occurredAtEpochMillis >= :startInclusive AND t.occurredAtEpochMillis < :endExclusive"

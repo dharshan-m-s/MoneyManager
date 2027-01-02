@@ -327,12 +327,11 @@ class TransactionEditViewModelTransferTest {
     }
 
     /**
-     * Investment principal movements use transfer ledger subtypes (TRANSFER_IN/OUT) even though
-     * they are single-sided account events. Editing a category or toggling "Not a spend" on one
-     * must NEVER load or save it as a linked transfer, and must preserve its principal kind.
+     * Investment-account income remains an ordinary income row when its statistics toggle is
+     * enabled. Editing it must not turn it into a transfer or principal movement.
      */
     @Test
-    fun editingAnInvestmentContributionPreservesItsKindAndCategoryWithoutBecomingATransfer() = runBlocking {
+    fun editingAnInvestmentIncomePreservesItsIncomeClassAndCategory() = runBlocking {
         val investmentId = insertAccountOf(AccountType.INVESTMENT)
         val firstCategory = insertCategory("SIP")
         val secondCategory = insertCategory("Lump sum")
@@ -353,8 +352,8 @@ class TransactionEditViewModelTransferTest {
             )
         )
         val original = db.transactionDao().findById(txnId)!!
-        assertEquals(TxnKind.INVESTMENT_CONTRIBUTION, original.txnKind)
-        assertEquals(TxnSubType.TRANSFER_IN, original.txnSubType)
+        assertEquals(TxnKind.REGULAR, original.txnKind)
+        assertEquals(TxnSubType.INCOME, original.txnSubType)
         assertEquals(firstCategory, original.categoryId)
         assertFalse(original.includeInStatistics)
 
@@ -372,8 +371,8 @@ class TransactionEditViewModelTransferTest {
 
         val after = db.transactionDao().findById(txnId)!!
         assertEquals(txnId, after.id)
-        assertEquals(TxnKind.INVESTMENT_CONTRIBUTION, after.txnKind)
-        assertEquals(TxnSubType.TRANSFER_IN, after.txnSubType)
+        assertEquals(TxnKind.REGULAR, after.txnKind)
+        assertEquals(TxnSubType.INCOME, after.txnSubType)
         assertNull(after.linkedTransferTransactionId)
         assertFalse(after.isCreditCardBillPayment)
         assertEquals(secondCategory, after.categoryId)
@@ -386,7 +385,7 @@ class TransactionEditViewModelTransferTest {
     }
 
     @Test
-    fun removingACategoryFromAnInvestmentWithdrawalKeepsItsPrincipalKind() = runBlocking {
+    fun removingACategoryFromAnInvestmentSpendKeepsItsExpenseClass() = runBlocking {
         val investmentId = insertAccountOf(AccountType.INVESTMENT)
         val category = insertCategory("Redemption")
         val txnId = transactionRepository.addTransaction(
@@ -405,8 +404,8 @@ class TransactionEditViewModelTransferTest {
                 includeInStatistics = false
             )
         )
-        assertEquals(TxnKind.INVESTMENT_WITHDRAWAL, db.transactionDao().findById(txnId)!!.txnKind)
-        assertEquals(TxnSubType.TRANSFER_OUT, db.transactionDao().findById(txnId)!!.txnSubType)
+        assertEquals(TxnKind.REGULAR, db.transactionDao().findById(txnId)!!.txnKind)
+        assertEquals(TxnSubType.EXPENSE, db.transactionDao().findById(txnId)!!.txnSubType)
 
         viewModel.load(txnId)
         pumpUntil("edit form loaded") { viewModel.ui.value.loaded }
@@ -417,8 +416,8 @@ class TransactionEditViewModelTransferTest {
         pumpUntil("save completes") { viewModel.ui.value.saved }
 
         val after = db.transactionDao().findById(txnId)!!
-        assertEquals(TxnKind.INVESTMENT_WITHDRAWAL, after.txnKind)
-        assertEquals(TxnSubType.TRANSFER_OUT, after.txnSubType)
+        assertEquals(TxnKind.REGULAR, after.txnKind)
+        assertEquals(TxnSubType.EXPENSE, after.txnSubType)
         assertNull(after.linkedTransferTransactionId)
         assertNull(after.categoryId)
         assertFalse(after.includeInStatistics)

@@ -181,4 +181,30 @@ class FinancialSummaryTest {
         fun of(date: LocalDate): Long =
             com.moneymanager.app.domain.billing.BillSchedule.epochOf(date)
     }
+
+    @Test
+    fun investmentInterestIsIncomeForExpenseAndTransferInSubtypes() {
+        val investment = account(20, AccountType.INVESTMENT)
+        val accounts = FinancialSummary.accountMap(listOf(investment))
+        val expenseInterest = txn(20, investment.id, credit = 250L, subType = TxnSubType.EXPENSE, kind = TxnKind.INTEREST)
+        val transferInInterest = txn(21, investment.id, credit = 350L, subType = TxnSubType.TRANSFER_IN, kind = TxnKind.INTEREST)
+            .copy(reportingClassOverride = TransactionDisplayClass.EXPENSE.name)
+
+        assertTrue(FinancialSummary.isIncomeRow(expenseInterest, accounts))
+        assertTrue(FinancialSummary.isIncomeRow(transferInInterest, accounts))
+        assertEquals(listOf(21L, 20L), FinancialSummary.incomeRows(listOf(expenseInterest, transferInInterest), accounts, period).map { it.id })
+        assertEquals(600L, FinancialSummary.incomeTotalMinor(listOf(expenseInterest, transferInInterest), accounts, period))
+        assertEquals(TransactionDisplayClass.INCOME, TransactionDisplayClassifier.classify(transferInInterest))
+    }
+
+    @Test
+    fun linkedInterestTransferIsNotReportedAsIncome() {
+        val investment = account(22, AccountType.INVESTMENT)
+        val accounts = FinancialSummary.accountMap(listOf(investment))
+        val linkedInterest = txn(22, investment.id, credit = 100L, subType = TxnSubType.TRANSFER_IN, kind = TxnKind.INTEREST)
+            .copy(linkedTransferTransactionId = 999L)
+
+        assertFalse(FinancialSummary.isIncomeRow(linkedInterest, accounts))
+        assertEquals(TransactionDisplayClass.TRANSFER, TransactionDisplayClassifier.classify(linkedInterest))
+    }
 }
